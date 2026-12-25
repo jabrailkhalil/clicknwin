@@ -1,0 +1,16 @@
+# Only project files and curated documentation go into this repository.
+/*
+!/.gitignore
+!/.gitattributes
+!/README.md
+!/Source/
+!/docs/
+**/bin/
+**/obj/
+**/.vs/
+**/.idea/
+**/*.user
+**/*.pdb
+**/dist/
+**/*.log
+**/.env

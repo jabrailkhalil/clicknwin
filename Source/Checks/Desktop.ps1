@@ -1,0 +1,135 @@
+param([Parameter(Mandatory=$true)][string]$Exe)
+$ErrorActionPreference='Stop'
+Add-Type -AssemblyName WindowsBase,PresentationFramework,PresentationCore,System.Xml.Linq
+$a=[Reflection.Assembly]::LoadFrom($Exe)
+$st=[Reflection.BindingFlags]'Static,NonPublic'
+$ins=[Reflection.BindingFlags]'Instance,NonPublic'
+$guid=[Guid]::NewGuid().ToString('N')
+$base='Software\clicknwin\Tests\'+$guid
+$user=[Microsoft.Win32.Registry]::CurrentUser
+$key=$user.CreateSubKey($base)
+$classes=$key.CreateSubKey('Software\Classes')
+$dir=[IO.Path]::Combine([IO.Path]::GetTempPath(),('clicknwin-desktop-'+$guid))
+[void][IO.Directory]::CreateDirectory($dir)
+$fields=@()
+function RedirectTestField($type,$name,$value){
+    $field=$type.GetField($name,$st)
+    $script:fields+=@([pscustomobject]@{Field=$field;Old=$field.GetValue($null)})
+    $field.SetValue($null,$value)
+}
+try{
+    $vis=$a.GetType('Clicknwin.VisibilityTools')
+    RedirectTestField $vis 'User' $key
+    RedirectTestField $vis 'Classes' $classes
+    RedirectTestField $vis 'Machine' $key
+    $path='Applications\sample.exe'
+    $cmd=$classes.CreateSubKey($path+'\shell\open\command')
+    $cmd.SetValue('','sample.exe "%1"');$cmd.Dispose()
+    foreach($flag in $true,$true,$false){
+        $vis.GetMethod('OpenWith',$st).Invoke($null,@('sample.exe',$flag))
+        $values=$vis.GetMethod('Choices',$st).Invoke($null,$null)
+        if(!$values.ContainsKey('sample.exe') -or $values['sample.exe'] -ne $flag){throw 'OpenWith'}
+    }
+    $link=$classes.OpenSubKey($path,$true)
+    $link.SetValue('NoOpenWith','External')
+    if($vis.GetMethod('Choices',$st).Invoke($null,$null).ContainsKey('sample.exe')){throw 'External value'}
+    $link.Dispose()
+    'PASS Open With, including pre-existing exclusion'
+    $prefix='SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\'
+    foreach($i in 1,2,3,4){
+        $k=$key.CreateSubKey($prefix+$i)
+        $k.SetValue('Publisher','Microsoft Corporation')
+        $k.SetValue('DisplayName','Microsoft Visual C++ 2022 Redistributable (x64)')
+        if($i -eq 2){$k.SetValue('SystemComponent',0)}
+        if($i -eq 3){$k.SetValue('SystemComponent',1)}
+        if($i -eq 4){$k.SetValue('Publisher','Other')}
+        $k.Dispose()
+    }
+    foreach($flag in $true,$true,$false,$false){
+        [void]$vis.GetMethod('SetRuntimes',$st).Invoke($null,@($flag))
+        $states=$vis.GetMethod('Runtimes',$st).Invoke($null,$null)
+        if($states.Count -ne 2 -or $states.ContainsKey($prefix+'3') -or $states.ContainsKey($prefix+'4') -or $states[$prefix+'1'] -ne $flag -or $states[$prefix+'2'] -ne $flag){throw 'VC visibility'}
+    }
+    foreach($i in 1,2,3,4){
+        $k=$key.OpenSubKey($prefix+$i)
+        if($k.GetValue('SystemComponent',-1) -ne @(-1,0,1,-1)[$i-1]){throw 'VC original'}
+        $k.Dispose()
+    }
+    'PASS Visual C++ visibility and exact restore'
+    $timer=$a.GetType('Clicknwin.PowerPlanTimer')
+    foreach($restart in $true,$false){
+        $plan=$timer.GetConstructors($ins)[0].Invoke(@(10,$restart))
+        $due=$timer.GetMethod('Due',$ins)
+        $at=$timer.GetField('Deadline',$ins).GetValue($plan)
+        $expect=if($restart){'/r /t 0'}else{'/s /t 0'}
+        if($null -ne $due.Invoke($plan,@($at.AddSeconds(-1),$false)) -or $due.Invoke($plan,@($at,$false)) -ne $expect -or $due.Invoke($plan,@($at,$true)) -ne '' -or $due.Invoke($plan,@($at.AddMinutes(2),$false)) -ne ''){throw 'Timer'}
+    }
+    'PASS shutdown/restart scheduling, busy and missed timers (no OS command)'
+    $watch=$a.GetType('Clicknwin.DesktopWatch')
+    $instance=$watch.GetConstructors($ins)[0].Invoke(@($dir))
+    try{
+        $part=[IO.Path]::Combine($dir,'download.part')
+        [IO.File]::WriteAllText($part,'sample')
+        Start-Sleep -Milliseconds 850
+        $count=$watch.GetField('Sent',$ins)
+        if($count.GetValue($instance) -ne 0){throw 'Temporary file'}
+        [IO.File]::Move($part,[IO.Path]::Combine($dir,'sample.txt'))
+        for($i=0;$i -lt 40 -and $count.GetValue($instance) -eq 0;$i++){Start-Sleep -Milliseconds 100}
+        if($count.GetValue($instance) -lt 1){throw 'Notification'}
+    }finally{$instance.Dispose()}
+    'PASS desktop file notification after rename'
+    $tray=$a.GetType('Clicknwin.TrayStartup')
+    $apps=$a.GetType('Clicknwin.TrayApp')
+    $profile=$a.GetType('Clicknwin.StartupProfile')
+    RedirectTestField $tray 'Folder' $dir
+    RedirectTestField $apps 'Paths' ('HKEY_CURRENT_USER\'+$base+'\TrayPaths')
+    $entries=$tray.GetMethod('Read',$st).Invoke($null,$null)
+    $path=[IO.Path]::Combine($dir,'test.xml')
+    $profile.GetMethod('Save',$st).Invoke($null,@($path,$entries))
+    $read=$profile.GetMethod('Read',$st)
+    $states=$read.Invoke($null,@($path))
+    if($states.Count -lt 1){throw 'Profile'}
+    foreach($inputText in '<clicknwin version="1"><app id="unknown" enabled="1"/></clicknwin>','<clicknwin version="1"><app id="beam" enabled="1" path="other.exe"/></clicknwin>','<clicknwin version="1"><app id="bin" enabled="1"/><app id="bin" enabled="0"/></clicknwin>','<!DOCTYPE x><x/>'){
+        [IO.File]::WriteAllText($path,$inputText)
+        try{[void]$read.Invoke($null,@($path));throw 'Invalid profile accepted'}catch{if($_.Exception.GetBaseException() -isnot [IO.InvalidDataException] -and $_.Exception.GetBaseException() -isnot [Xml.XmlException]){throw}}
+    }
+    'PASS profile export, validation and rejected unknown commands'
+    $beam=$apps.GetMethod('ById',$st).Invoke($null,@('beam'))
+    $info=$entries|Where-Object {$_.GetType().GetField('App',$ins).GetValue($_) -eq $beam}
+    if($states.ContainsKey('beam') -and !$states['beam'] -and $tray.GetField('Folder',$st).GetValue($null) -eq $dir -and $info.GetType().GetProperty('Installed',$ins).GetValue($info)){
+        $single=[Array]::CreateInstance($a.GetType('Clicknwin.TrayInfo'),1)
+        $single.SetValue($info.PSObject.BaseObject,0)
+        foreach($flag in $true,$false){
+            $states['beam']=$flag
+            [void]$profile.GetMethod('Apply',$st).Invoke($null,@($single,$states))
+            $testLink=[IO.Path]::Combine($dir,'clicknwin-beam.lnk')
+            if([IO.File]::Exists($testLink) -ne $flag){throw 'Startup link'}
+        }
+        'PASS isolated .lnk creation and removal'
+    }else{'SKIP standalone Softbeam missing or already set to start externally'}
+    $adapter=$a.GetType('Clicknwin.SoftbeamAdapter')
+    $target=[IO.Path]::Combine($dir,'Softbeam.exe')
+    [void]$adapter.GetMethod('Extract',$st).Invoke($null,@($target))
+    if(!$adapter.GetMethod('Valid',$st).Invoke($null,@($target))){throw 'Softbeam resource'}
+    $duplicate=Join-Path $dir 'Softbeam (2).exe'
+    try{
+        [IO.File]::Copy($target,$duplicate)
+        if(!$adapter.GetMethod('CopyName',$st).Invoke($null,@([string]$duplicate)) -or $adapter.GetMethod('Old',$st).Invoke($null,@([string]$duplicate))){throw 'Softbeam copy'}
+        $ver=[Diagnostics.FileVersionInfo]::GetVersionInfo($duplicate)
+        if($ver.ProductVersion -ne $adapter.GetField('Version',$st).GetRawConstantValue()){throw 'Softbeam embedded version'}
+        [IO.File]::WriteAllText($duplicate,'text')
+        if($adapter.GetMethod('CopyName',$st).Invoke($null,@([string]$duplicate))){throw 'False duplicate detection'}
+        if($a.GetType('Clicknwin.ShortcutArt').GetMethod('CanColor',$st).Invoke($null,@('beam'))){throw 'Softbeam must own the tray icon'}
+        'PASS Softbeam version, duplicate file name, unrelated file, independent tray icon'
+    }finally{[IO.File]::Delete($duplicate)}
+    'PASS embedded Softbeam digest'
+}finally{
+    foreach($f in $fields){$f.Field.SetValue($null,$f.Old)}
+    $classes.Dispose();$key.Dispose()
+    $user.DeleteSubKeyTree($base,$false)
+    foreach($name in 'test.xml','download.part','sample.txt','clicknwin-beam.lnk','Softbeam.exe'){
+        $p=[IO.Path]::Combine($dir,$name)
+        if([IO.Path]::GetDirectoryName($p) -eq $dir -and [IO.File]::Exists($p)){[IO.File]::Delete($p)}
+    }
+    if([IO.Directory]::Exists($dir)){[IO.Directory]::Delete($dir,$false)}
+}

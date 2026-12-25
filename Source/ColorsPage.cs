@@ -1,0 +1,205 @@
+using System;
+using System.IO;
+using System.Threading.Tasks;
+using System.Linq;
+using System.Collections.Generic;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+
+namespace Clicknwin {
+    internal partial class Shell {
+        string selectedTone=WindowsIconFile.Tone();
+        readonly HashSet<string> paletteTargets=new HashSet<string>();
+        bool restartIcons;
+        static Image Sample(string id,string tone,int size){
+            return new Image{Source=IconPalette.ColorPreview(id,size,tone),Width=size,Height=size,Stretch=Stretch.Uniform};
+        }
+        static UIElement PaletteStrip(string id,string tone,Action<string> select,Func<string,Image> sample=null){
+            var grid=sample==null?V.Grid(-1,-1,-1,-1,-1,-1):V.Grid(-1,-1,-1,-1,-1,-1,-1);grid.Margin=V.M(8,12);
+            var options=new Dictionary<string,Border>();
+            Action<string> change=value=>{
+                foreach(var pair in options){
+                    bool on=pair.Key==value;
+                    pair.Value.SetResourceReference(Border.BorderBrushProperty,on?"Accent":"Line");
+                    pair.Value.SetResourceReference(Border.BackgroundProperty,on?"Selected":"Card");
+                    pair.Value.BorderThickness=new Thickness(on?2:1);pair.Value.Padding=new Thickness(on?0:1);
+                }
+            };
+            foreach(string key in sample==null?IconPalette.Tones:ShortcutArt.Tones){
+                var value=key;var n=V.Text(value=="white"?"Контур":IconPalette.Label(value),12);n.HorizontalAlignment=HorizontalAlignment.Center;n.Margin=V.M(3,0);
+                var b=V.Flat(V.Stack(sample==null?Sample(id,key,42):sample(key),n),()=>{change(value);select(value);},n.Text);b.ToolTip=value=="white"?"Белый контур на прозрачном фоне":"Выбрать цвет · "+n.Text;
+                V.Name(b,"color-"+key,n.Text);b.Padding=new Thickness(0,7,0,7);
+                var frame=V.Box(b,"Card",8);frame.Margin=new Thickness(2,0,2,0);
+                V.At(grid,frame,options.Count);options.Add(key,frame);
+            }
+            change(tone);return grid;
+        }
+        void IconsPage(){
+            var headingTop=V.Grid(-1,0);headingTop.Margin=V.M(0,4);
+            V.At(headingTop,V.Text("Цвет папок",17,"Ink",true));
+            var appButton=V.Btn("Значки программ",()=>ProgramColors(DirectInstall.ReadPrograms()));
+            V.Name(appButton,"open-program-art","Цветные и контурные значки программ");V.At(headingTop,appButton,1);body.Children.Add(headingTop);
+            var all=FolderIcons.PersonalFolders().Where(t=>!String.IsNullOrEmpty(t.Path)&&Directory.Exists(t.Path)).ToList();
+            var checks=new Dictionary<string,CheckBox>();
+            var top=V.Grid(0,-1,0,0);Action update=null;
+            bool batching=false;
+            Action<bool,bool> mark=(personal,on)=>{
+                batching=true;
+                try{foreach(var pair in checks)if(!personal||pair.Key!="global")pair.Value.IsChecked=on;}
+                finally{batching=false;update();}
+            };
+            var master=Master("theme-all",on=>mark(false,on));master.ToolTip="Выбрать или снять выбор со всех папок, включая системный набор";
+            master.Content=V.Text("Все папки",14);V.Name(master,"theme-all","Выбрать все папки и системный набор");
+            var total=V.Text("",12,"Muted");total.Margin=new Thickness(6,0,5,0);
+            Action<bool> run=undo=>ChangeTheme(undo,selectedTone,paletteTargets.Contains("global"),restartIcons&&paletteTargets.Contains("global"),all.Where(t=>paletteTargets.Contains(t.Id)).ToArray());
+            var apply=V.Btn("Применить",()=>run(false),true);V.Name(apply,"theme-apply","Применить выбранный цвет");
+            var undoButton=V.Btn("Вернуть прежние",()=>run(true));undoButton.Margin=new Thickness(0,0,8,0);V.Name(undoButton,"undo-blue","Вернуть прежние значки");
+            V.At(top,master);V.At(top,total,1);V.At(top,undoButton,2);V.At(top,apply,3);FitTotal(top,total);shelf.Children.Add(Bar(top));
+            undoButton.ToolTip="Восстановить прежние значки отмеченных папок";
+            var hint=V.Text("Выберите цвет, отметьте папки ниже и нажмите «Применить».",13,"Muted");hint.Margin=V.M(2,2);body.Children.Add(hint);
+            var samples=new Dictionary<string,Image>();
+            body.Children.Add(PaletteStrip("folder",selectedTone,v=>{selectedTone=v;foreach(var pair in samples)pair.Value.Source=IconPalette.ColorPreview(pair.Key,38,v);}));
+            var heading=V.Grid(-1,0);heading.Margin=V.M(4,8);
+            V.At(heading,V.Text("Где изменить значки",15,"Ink",true));
+            V.At(heading,Preset("folders","Добавить личные папки к выбору. Состояние системного набора сохранится.",()=>{
+                mark(true,true);
+            }),1);body.Children.Add(heading);
+            var shellOptions=V.Grid(-1,-1.35);shellOptions.Margin=V.M(0,14);
+            V.Rows(shellOptions,0,0);
+            shellOptions.SizeChanged+=(s,e)=>{
+                bool narrow=e.NewSize.Width<765;
+                for(int n=0;n<shellOptions.Children.Count;n++){
+                    var box=(Border)shellOptions.Children[n];Grid.SetColumn(box,narrow?0:n);Grid.SetRow(box,narrow?n:0);
+                    Grid.SetColumnSpan(box,narrow?2:1);
+                    box.Margin=narrow?V.M(n==0?0:7,0):new Thickness(n==0?0:4,0,n==0?4:0,0);
+                }
+            };
+            int index=0;
+            foreach(string flag in new[]{"icons-only","hide-arrows"}){
+                var item=Item(flag);bool state=false;string error=null;
+                try{state=item.Read();}catch(Exception e){error=e.GetBaseException().Message;}
+                var labels=V.Stack(V.Text(item.Title,14,"Ink",true),V.Text(error??(flag=="icons-only"?"Сразу скрывает миниатюры файлов":ExplorerOptions.ArrowNote(state)),12,"Muted"));
+                labels.Margin=new Thickness(0,0,6,0);
+                var cb=new CheckBox{Style=(Style)FindResource("Switch"),IsChecked=state,IsEnabled=error==null,ToolTip=error??item.Detail};
+                ToolTipService.SetShowOnDisabled(cb,true);
+                if(flag=="hide-arrows"){
+                    var row=V.Grid(43,-1);V.At(row,ArrowExample(!state,31));V.At(row,labels,1);cb.Content=row;
+                }else cb.Content=labels;
+                cb.Padding=new Thickness(15,10,7,10);cb.HorizontalContentAlignment=HorizontalAlignment.Stretch;V.OnCheck(cb,()=>Operate(item,Marked(cb)));
+                V.Name(cb,"act-"+flag,item.Title);var choice=V.Grid(-1,0);V.At(choice,cb);
+                if(flag=="hide-arrows"&&error==null){
+                    var repair=V.Btn("Исправить",()=>ArrowPreview(true,true));
+                    repair.VerticalAlignment=VerticalAlignment.Center;repair.Padding=new Thickness(9,5,9,5);repair.Margin=new Thickness(0,0,10,0);
+                    repair.ToolTip="Скрыть стрелки и убрать чёрные квадраты. Перед обновлением значков появится подтверждение.";
+                    V.Name(repair,"repair-arrows","Исправить чёрные квадраты на ярлыках");V.At(choice,repair,1);
+                }
+                var wrap=V.Box(choice);wrap.Margin=new Thickness(index==0?0:4,0,index==0?4:0,0);V.At(shellOptions,wrap,index++);
+            }
+            body.Children.Insert(body.Children.IndexOf(heading),shellOptions);
+            var pile=new StackPanel();
+            var restart=Choice("Перезапустить Проводник и сбросить кэш",restartIcons);restart.Margin=new Thickness(45,0,10,12);
+            restart.ToolTip="Обычно значки обновляются без перезапуска. Включите один раз, если остались старые эскизы.";
+            V.Name(restart,"refresh-after-theme","Перезапустить Проводник и сбросить кэш");V.OnCheck(restart,()=>restartIcons=Marked(restart));
+            bool installed=WindowsIconFile.IsInstalled();
+            Action<string,string,string,string> add=(id,icon,label,desc)=>{
+                var line=V.Grid(46,-1);var image=Sample(icon,selectedTone,38);samples[icon]=image;V.At(line,image);
+                var caption=V.Stack(V.Text(label,14,"Ink",true),V.Text(desc,12,"Muted"));caption.Margin=new Thickness(5,0,0,0);V.At(line,caption,1);
+                var box=new CheckBox{Content=line,VerticalContentAlignment=VerticalAlignment.Center,IsChecked=paletteTargets.Contains(id),
+                    HorizontalContentAlignment=HorizontalAlignment.Stretch,Padding=new Thickness(16,10,16,10),ToolTip=label+" · "+desc};
+                V.Name(box,"theme-"+id,label);V.OnCheck(box,()=>{if(!batching)update();});checks[id]=box;
+                if(pile.Children.Count>0)pile.Children.Add(V.Rule());pile.Children.Add(box);
+            };
+            add("global","explorer","Обычные папки, архивы и Проводник",(installed?"Сейчас · "+IconPalette.Label(WindowsIconFile.Tone())+". ":"")+"Системный набор для всех пользователей. Нужны права администратора.");
+            pile.Children.Add(restart);
+            foreach(var t in all){
+                string current=IconPalette.Tones.FirstOrDefault(v=>FolderIcons.Configured(t,false,v));
+                add(t.Id,t.Id,t.Name,current==null?"Свой значок Windows":"Сейчас · "+IconPalette.Label(current));
+            }
+            update=()=>{
+                paletteTargets.Clear();foreach(var pair in checks)if(Marked(pair.Value))paletteTargets.Add(pair.Key);
+                SetMaster(master,checks.Values);apply.IsEnabled=undoButton.IsEnabled=paletteTargets.Count!=0;
+                total.Text=paletteTargets.Count==0?"Отметьте папки ниже":paletteTargets.Contains("global")?"Включён системный набор":"Только личные папки";
+                apply.Content=paletteTargets.Count==0?"Применить":"Применить ("+paletteTargets.Count+")";
+                if(!paletteTargets.Contains("global")){restartIcons=false;restart.IsChecked=false;}
+                restart.Visibility=paletteTargets.Contains("global")?Visibility.Visible:Visibility.Collapsed;
+            };
+            update();var panel=V.Box(pile);panel.Margin=V.M(0,12);body.Children.Add(panel);
+            FeatureGroup("Проверка и отдельные папки",new[]{"folder","blue-view","refresh"}.Select(Item));
+        }
+        static Grid ArrowExample(bool arrow,int size){
+            var icon=new Grid{Width=size,Height=size,FlowDirection=FlowDirection.LeftToRight,VerticalAlignment=VerticalAlignment.Center};
+            icon.Children.Add(Brand.Mark(size));
+            if(arrow){
+                var sign=new System.Windows.Shapes.Path{Data=Geometry.Parse("M 1,13 L 9,5 L 5,5 L 5,2 L 14,2 L 14,11 L 11,11 L 11,7 L 3,15 Z"),
+                    Fill=Skin.Brush("#1551A3"),Stretch=Stretch.Uniform,Margin=new Thickness(size*.045)};
+                var badge=new Border{Child=sign,Background=Brushes.White,BorderBrush=Skin.Brush("#89909D"),BorderThickness=new Thickness(1),
+                    Width=size*.44,Height=size*.44,HorizontalAlignment=HorizontalAlignment.Left,VerticalAlignment=VerticalAlignment.Bottom,CornerRadius=new CornerRadius(2)};
+                icon.Children.Add(badge);
+            }
+            return icon;
+        }
+        void ArrowPreview(bool hide,bool repair){
+            if(busy)return;
+            bool foreign=ExplorerOptions.PreviousMapping();
+            string title=repair?"Исправить значки ярлыков?":hide?"Скрыть стрелки ярлыков?":"Вернуть стрелки ярлыков?";
+            var w=new Sheet(this,title,"Настройка действует для всех пользователей. Потребуются права администратора.");
+            var row=V.Grid(-1,-1);row.Margin=V.M(4,10);
+            for(int i=0;i<2;i++){
+                bool arrow=i==0,selected=arrow!=hide;
+                var label=V.Text(arrow?"Со стрелкой":"Без стрелки",13,selected?"Accent":"Muted",selected);
+                label.HorizontalAlignment=HorizontalAlignment.Center;label.Margin=V.M(9,0);
+                var panel=V.Box(V.Stack(ArrowExample(arrow,54),label),selected?"Selected":"Canvas",9,12);
+                panel.Margin=new Thickness(i==0?0:4,0,i==0?4:0,0);
+                if(selected)panel.SetResourceReference(Border.BorderBrushProperty,"Accent");
+                V.At(row,panel,i);
+            }
+            w.Body.Children.Add(row);
+            var prior=Choice("Восстановить значок другой программы",false);
+            if(foreign){
+                if(hide)w.Body.Children.Add(V.Text("Прежняя настройка другой программы сохранится. Её можно вернуть при отключении.",13,"Muted"));
+                else{
+                    prior.ToolTip="Если прежняя программа оставила чёрный квадрат, оставьте этот пункт выключенным для возврата стандартных стрелок.";
+                    w.Body.Children.Add(prior);
+                    w.Body.Children.Add(V.Text("Оставьте выключенным, чтобы вернуть обычные стрелки Windows.",12,"Muted"));
+                }
+            }
+            if(repair)w.Body.Children.Add(V.Text("Скроем стрелки и проверим тестовый ярлык. Чтобы убрать чёрные квадраты из кэша, оставьте включённым перезапуск.",13,"Muted"));
+            var now=Choice("Перезапустить Проводник и обновить кэш значков",repair);
+            V.Name(now,"arrow-refresh","Перезапустить Проводник и обновить кэш значков");
+            now.ToolTip="Закрывает окна Проводника, затем снова открывает доступные папки. Кэш эскизов фотографий сохранится.";
+            now.Margin=V.M(12,5);w.Body.Children.Add(now);
+            w.Body.Children.Add(V.Text("Окна папок временно закроются. Без перезапуска старые значки могут остаться до следующего входа в Windows.",12,"Muted"));
+            var cancel=w.ActionButton("Отмена",false,false);cancel.IsDefault=true;cancel.IsCancel=true;
+            w.ActionButton(repair?"Исправить":hide?"Скрыть":"Вернуть",true,true);
+            if(w.ShowDialog()!=true){Render(true);return;}
+            bool restart=Marked(now),restore=!hide&&foreign&&Marked(prior);
+            RunAction(repair?"Исправить значки ярлыков":hide?"Скрыть стрелки ярлыков":"Вернуть стрелки ярлыков",async()=>{
+                await Task.Run(()=>ExplorerOptions.SetArrows(hide,!hide&&foreign&&!restore));
+                if(ExplorerOptions.Hidden()!=hide)throw new IOException("Windows не подтвердила настройку ярлыков.");
+                string result="";
+                if(restart){
+                    try{result=await Sta(ExplorerRefresh.RefreshArrows);}
+                    catch(Exception ex){
+                        return new Outcome("Настройка сохранена. "+ex.GetBaseException().Message+
+                            "\r\nДля полного обновления значков выйдите из учётной записи Windows и войдите снова.",
+                            "Настройка сохранена. Кэш обновлён не полностью.",true){Partial=true};
+                    }
+                }
+                int check=await Task.Run(()=>ArrowCheck.CheckShell());
+                if(check==4)return new Outcome("На тестовом ярлыке виден чёрный квадрат. "+
+                    (restore||!restart?"Нажмите «Исправить» и подтвердите обновление кэша значков.":
+                    "Выйдите из учётной записи Windows и войдите снова. Если квадрат останется, верните стандартные стрелки."),
+                    "На тестовом ярлыке остался чёрный квадрат.",true){Partial=true};
+                if(restore)return new Outcome("Восстановлена прежняя настройка другой программы. "+result);
+                bool ok=check==(hide?0:2);
+                if(!ok)return new Outcome("Настройка сохранена. Windows пока не подтвердила вид тестового ярлыка. "+
+                    (restart?"Выйдите из учётной записи и войдите снова.":"Для обновления старых значков перезапустите Проводник или войдите в Windows заново."),
+                    "Настройка сохранена. Вид ярлыка пока не подтверждён.",true){Partial=true};
+                string status=hide?"На тестовом ярлыке нет стрелки или квадрата.":"Стрелки Windows восстановлены.";
+                if(!restart)status+=" Старые значки обновятся при следующем входе.";
+                return new Outcome(status+" "+result,status);
+            });
+        }
+    }
+}

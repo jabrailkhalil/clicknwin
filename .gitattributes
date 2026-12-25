@@ -1,0 +1,5 @@
+# Preserve byte-for-byte resources, PowerShell encodings and embedded hashes.
+* -text
+*.md text eol=lf
+*.cs text eol=lf
+*.xaml text eol=lf
