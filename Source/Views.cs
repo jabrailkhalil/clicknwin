@@ -86,7 +86,7 @@ namespace Clicknwin {
         internal readonly StackPanel Body=new StackPanel();
         internal readonly WrapPanel Actions=new WrapPanel{HorizontalAlignment=HorizontalAlignment.Right};
         internal Sheet(Window parent,string title,string hint,bool big=false){
-            Owner=parent;Title=title+" · Click'n'Win";UseLayoutRounding=true;SnapsToDevicePixels=true;Icon=parent.Icon;WindowStartupLocation=WindowStartupLocation.CenterOwner;
+            Owner=parent;Language=L.Tag;Title=title+" · Click'n'Win";UseLayoutRounding=true;SnapsToDevicePixels=true;Icon=parent.Icon;WindowStartupLocation=WindowStartupLocation.CenterOwner;
             Brand.Attach(this);
             ShowInTaskbar=false;FontFamily=new FontFamily("Segoe UI Variable Text, Segoe UI");FontSize=14;
             Width=Math.Min(big?720:530,SystemParameters.WorkArea.Width-36);MaxHeight=SystemParameters.WorkArea.Height-40;
@@ -107,7 +107,7 @@ namespace Clicknwin {
             Actions.Children.Add(b);return b;
         }
         internal static bool Confirm(Window parent,string title,string detail,string action){
-            var w=new Sheet(parent,title,detail);var cancel=w.ActionButton("Отмена",false,false);cancel.IsCancel=true;cancel.IsDefault=true;
+            var w=new Sheet(parent,title,detail);var cancel=w.ActionButton(L.T("Отмена"),false,false);cancel.IsCancel=true;cancel.IsDefault=true;
             w.ActionButton(action,true,true);return w.ShowDialog()==true;
         }
         internal static void Report(Window parent,string title,string message,bool searchable=false){
@@ -117,14 +117,14 @@ namespace Clicknwin {
                 FontSize=13,Padding=new Thickness(12),VerticalScrollBarVisibility=ScrollBarVisibility.Auto,
                 HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,VerticalContentAlignment=VerticalAlignment.Top,BorderThickness=new Thickness(1)};
             if(searchable){
-                var filter=new TextBox{Padding=new Thickness(9,6,9,6),Margin=V.M(0,8),ToolTip="Фильтр по тексту отчёта"};
-                AutomationProperties.SetName(filter,"Найти в списке");var lbl=V.Text("Фильтр по списку",12,"Muted");lbl.Margin=V.M(0,4);w.Body.Children.Add(lbl);w.Body.Children.Add(filter);
+                var filter=new TextBox{Padding=new Thickness(9,6,9,6),Margin=V.M(0,8),ToolTip=L.T("Фильтр по тексту отчёта")};
+                AutomationProperties.SetName(filter,L.T("Найти в списке"));var lbl=V.Text(L.T("Фильтр по списку"),12,"Muted");lbl.Margin=V.M(0,4);w.Body.Children.Add(lbl);w.Body.Children.Add(filter);
                 string[] lines=message.Split(new[]{"\r\n","\n"},StringSplitOptions.None);
                 filter.TextChanged+=(s,e)=>box.Text=String.IsNullOrWhiteSpace(filter.Text)?message:
                     String.Join(Environment.NewLine,lines.Where(l=>l.IndexOf(filter.Text,StringComparison.CurrentCultureIgnoreCase)>=0));
             }
-            w.Body.Children.Add(box);var copy=V.Btn("Скопировать",()=>{try{Clipboard.SetDataObject(box.Text,true);}catch(System.Runtime.InteropServices.COMException){box.SelectAll();box.Focus();}});
-            w.Actions.Children.Add(copy);w.ActionButton("Закрыть",true,true).IsDefault=true;w.ShowDialog();
+            w.Body.Children.Add(box);var copy=V.Btn(L.T("Скопировать"),()=>{try{Clipboard.SetDataObject(box.Text,true);}catch(System.Runtime.InteropServices.COMException){box.SelectAll();box.Focus();}});
+            w.Actions.Children.Add(copy);w.ActionButton(L.T("Закрыть"),true,true).IsDefault=true;w.ShowDialog();
         }
     }
 }

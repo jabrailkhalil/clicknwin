@@ -6,7 +6,28 @@ using Microsoft.Win32;
 
 namespace Clicknwin {
     internal class Feature {
-        public string Id,Section,Group,Title,Detail,Button,Target,Args,Question;
+        public string Id,Section,Group,Target,Args;
+        string title,detail,button,question;
+        public string Title {get{return L.T(title);} set{title=value;}}
+        public string Detail {get{return L.T(detail);} set{detail=value;}}
+        public string Button {get{return L.T(button);} set{button=value;}}
+        public string Question {get{return question==null?null:L.T(question).Replace("{app}",Title);} set{question=value;}}
+        internal string SearchText {
+            get {
+                var titles=L.Keywords(title);
+                string aliases="";
+                switch(Id){
+                    case "blue":aliases="синие папки синим цветом цветные иконки папок folder colors icons 蓝色文件夹";break;
+                    case "hide-arrows":aliases="убрать стрелочки ярлыки убрать стрелку shortcut arrows 快捷方式箭头";break;
+                    case "startup-list":aliases="автозапуск запуск со стартом windows перетаскивание перетащить ярлык в автозагрузку EXE LNK startup login drag drop 开机启动 拖放";break;
+                    case "awake":aliases="awake sleep сон спящий режим 不休眠 保持唤醒";break;
+                    case "batch-rename":aliases="rename PowerRename переименовать переименование 重命名";break;
+                    case "clipboard-text":aliases="plain text Advanced Paste вставка буфер обмена форматирование переносы строк 剪贴板 纯文本";break;
+                    case "mouse":aliases="find my mouse pointer acceleration курсор мышь точность указателя 鼠标 指针";break;
+                }
+                return titles+" "+titles.Replace(" ","")+" "+L.Keywords(detail)+" "+L.Keywords(Group)+" "+aliases;
+            }
+        }
         public Func<bool> Read;
         public Action<bool> Write;
         public bool Admin,Report;
@@ -14,7 +35,11 @@ namespace Clicknwin {
         public bool IsLink {get{return Target!=null;}}
     }
     internal class Section {
-        public string Id,Name,Glyph,Description,Color;
+        public string Id,Glyph,Color;
+        string name,description;
+        public string Name {get{return L.T(name);} set{name=value;}}
+        public string Description {get{return L.T(description);} set{description=value;}}
+        internal string SearchText {get{return L.Keywords(name);}}
         public Section(string id,string name,string glyph,string desc,string color){Id=id;Name=name;Glyph=glyph;Description=desc;Color=color;}
     }
     internal static class Catalog {
@@ -50,7 +75,7 @@ namespace Clicknwin {
         static void Install(string id,string name,string package){
             Packages.Online[id]=package;
             Add(id,name,DirectInstall.Browser(id)?"Официальный установщик с проверкой подписи издателя.":"Фоновая установка через WinGet и проверка результата. Нужен интернет.","Установить").Question=
-                "Установить "+name+" по условиям издателя? Уже установленный пакет будет пропущен.";
+                "Установить {app} по условиям издателя? Уже установленный пакет будет пропущен.";
         }
         static Feature Reg(string id,string name,string desc,string path,string key,int on,int off,int fallback,string topic="ShellState"){
             return Switch(id,name,desc,()=>Platform.Dword(path,key,fallback)==on,enabled=>{
@@ -265,7 +290,12 @@ namespace Clicknwin {
             Install("dns-jumper","DNS Jumper · выбор DNS-сервера","sordum.DnsJumper");
             Install("sys-autoruns","Autoruns · управление автозагрузкой","Microsoft.Sysinternals.Autoruns");
 
-            sec="tools";group="Этот компьютер";
+            sec="tools";group="Быстрые действия";
+            Add("awake","Не переходить в спящий режим","Временно оставить компьютер включённым без изменения схемы питания.","Настроить");
+            Add("batch-rename","Групповое переименование","Заменить текст в именах файлов с предпросмотром и возможностью отмены.","Выбрать файлы");
+            Add("clipboard-text","Текст без форматирования","Вставить текст без оформления, объединить строки и скопировать результат или сохранить его в TXT.","Открыть");
+            Add("mouse","Настройки мыши","Поиск указателя по Ctrl, скрытие при вводе и ускорение мыши.","Настроить");
+            group="Этот компьютер";
             Add("pc-summary","Системная информация","Windows, процессор, видеокарта, драйвер, оперативная память, BIOS и накопители.","Показать");
             group="Рабочий стол и питание";
             Switch("desktop-watch","Автообновление рабочего стола","Обновлять значки после загрузки и переименования файлов, пока открыт Click'n'Win.",()=>DesktopWatch.Enabled,DesktopWatch.Change);
@@ -286,7 +316,6 @@ namespace Clicknwin {
             Tool("sounds","Системные звуки","Звуковая схема и сигналы для событий Windows.","control.exe","mmsys.cpl,,2");
             Tool("connections","Сетевые адаптеры","Свойства подключений и сетевых протоколов.","control.exe","ncpa.cpl");
             Tool("desktop-icons","Значки рабочего стола","Этот компьютер, корзина, сеть и папки пользователя.","control.exe","desk.cpl,,0");
-            Tool("mouse","Настройки мыши","Кнопки, указатели и скорость перемещения.","control.exe","main.cpl");
             Tool("accounts","Тип учётной записи","Откройте свойства пользователя и вкладку «Членство в группах».","netplwiz.exe");
             Ms("security","Безопасность Windows","Открыть состояние защиты этого устройства.","windowsdefender");
             group="Восстановление";

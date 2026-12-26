@@ -33,24 +33,24 @@ namespace Clicknwin {
         internal static void Prepare(){
             Platform.EnsureNormal(Root);
             var zip=Platform.Resource("TranslucentTB.zip");
-            if(PortableApps.Digest(zip)!=Sha)throw new IOException("Повреждён комплект TranslucentTB 2026.4.");
+            if(PortableApps.Digest(zip)!=Sha)throw new IOException(L.T("Повреждён комплект TranslucentTB 2026.4."));
             Directory.CreateDirectory(Root);
             using(var files=new ZipArchive(new MemoryStream(zip),ZipArchiveMode.Read)){
                 foreach(var entry in files.Entries){
                     if(entry.Name.Length==0)continue;
                     string path=Path.GetFullPath(Path.Combine(Root,entry.FullName));
-                    if(!path.StartsWith(Root+"\\",StringComparison.OrdinalIgnoreCase))throw new InvalidDataException("Путь за пределами каталога.");
+                    if(!path.StartsWith(Root+"\\",StringComparison.OrdinalIgnoreCase))throw new InvalidDataException(L.T("Путь за пределами каталога."));
                     Platform.EnsureNormal(path);
                     using(var input=entry.Open())using(var bytes=new MemoryStream()){
                         input.CopyTo(bytes);var content=bytes.ToArray();
                         if(!File.Exists(path)||!File.ReadAllBytes(path).SequenceEqual(content))Platform.AtomicWrite(path,content);
-                        if(!File.ReadAllBytes(path).SequenceEqual(content))throw new IOException("Не удалось проверить "+entry.Name);
+                        if(!File.ReadAllBytes(path).SequenceEqual(content))throw new IOException(L.T("Не удалось проверить ")+entry.Name);
                     }
                 }
             }
             Platform.AtomicWrite(Path.Combine(Root,"LICENSE.md"),Platform.Resource("TranslucentTB-LICENSE.md"));
             Platform.AtomicWrite(Config,Encoding.UTF8.GetBytes(Settings()));
-            if(!Transparency.IsClear(Config))throw new IOException("Не подтверждена прозрачность панели.");
+            if(!Transparency.IsClear(Config))throw new IOException(L.T("Не подтверждена прозрачность панели."));
         }
         internal static bool HasLink(){
             if(!File.Exists(Link))return false;
@@ -71,7 +71,7 @@ namespace Clicknwin {
             bool mine=HasLink();
             if(!on){if(mine)File.Delete(Link);return;}
             if(mine&&AtLogin())return;
-            if(File.Exists(Link)&&!mine)throw new IOException("В автозагрузке уже есть другой ярлык с этим именем.");
+            if(File.Exists(Link)&&!mine)throw new IOException(L.T("В автозагрузке уже есть другой ярлык с этим именем."));
             if(!mine){
                 Platform.EnsureNormal(Link);Directory.CreateDirectory(Startup);
                 dynamic shell=Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
@@ -79,13 +79,13 @@ namespace Clicknwin {
                     dynamic link=shell.CreateShortcut(Link);
                     try{
                         link.TargetPath=Target;link.WorkingDirectory=Root;
-                        link.Description="Прозрачная панель задач · TranslucentTB для Click'n'Win";link.Save();
+                        link.Description=L.T("Прозрачная панель задач · TranslucentTB для Click'n'Win");link.Save();
                     }finally{Marshal.FinalReleaseComObject(link);}
                 }finally{Marshal.FinalReleaseComObject(shell);}
             }
             if(!AtLogin()){
                 if(!mine&&HasLink())File.Delete(Link);
-                throw new IOException("Windows отключила запуск панели. Откройте «Автозагрузка» и включите его.");
+                throw new IOException(L.T("Windows отключила запуск панели. Откройте «Автозагрузка» и включите его."));
             }
         }
         [DllImport("user32.dll",CharSet=CharSet.Unicode)]static extern IntPtr FindWindow(string cls,string title);
@@ -102,7 +102,7 @@ namespace Clicknwin {
                 if(p.SessionId!=session||!Owned(p.MainModule.FileName))continue;
                 var h=Window(p.Id);
                 if(h==IntPtr.Zero||!PostMessage(h,0x10,IntPtr.Zero,IntPtr.Zero)||!p.WaitForExit(6000))
-                    throw new IOException("TranslucentTB не подтвердил завершение. Повторите после выхода из приложения.");
+                    throw new IOException(L.T("TranslucentTB не подтвердил завершение. Повторите после выхода из приложения."));
             }
         }
         internal static string Change(TrayInfo info,bool on){
@@ -112,25 +112,25 @@ namespace Clicknwin {
                     if(on&&!info.Automatic){TrayStartup.Change(info.App,true);added=true;}
                     string result=Transparency.Change(info,on);
                     if(!on&&info.ExistingLink!=null&&!TrayStartup.External(info))TrayStartup.Change(info.App,false);
-                    return result+(on?" Запуск при входе включён.":"");
+                    return result+(on?L.T(" Запуск при входе включён."):"");
                 }catch{if(added)try{TrayStartup.Change(info.App,false);}catch{}throw;}
             }
             if(!on){
                 CloseLocal();Login(false);
-                return "Панель Windows восстановлена. Ярлык автозапуска убран.";
+                return L.T("Панель Windows восстановлена. Ярлык автозапуска убран.");
             }
-            if(!Supported)throw new IOException("Переносимая панель доступна в Windows 11 x64.");
-            if(!Owned(info.RunningPath)&&info.App.RunningFile()!=null)throw new IOException("Уже работает другая копия TranslucentTB. Обновите состояние клавишей F5.");
+            if(!Supported)throw new IOException(L.T("Переносимая панель доступна в Windows 11 x64."));
+            if(!Owned(info.RunningPath)&&info.App.RunningFile()!=null)throw new IOException(L.T("Уже работает другая копия TranslucentTB. Обновите состояние клавишей F5."));
             bool existed=HasLink();
             Prepare();Login(true);
             try{
                 if(!info.Running)using(var p=Process.Start(new ProcessStartInfo(Target){UseShellExecute=true,WorkingDirectory=Root})){
                     for(int i=0;i<60&&!p.HasExited&&Window(p.Id)==IntPtr.Zero;i++)Thread.Sleep(150);
                     Thread.Sleep(500);
-                    if(p.HasExited||Window(p.Id)==IntPtr.Zero||!Owned(p.MainModule.FileName))throw new IOException("Не удалось запустить компонент панели. Проверьте совместимость Windows и сообщения TranslucentTB.");
+                    if(p.HasExited||Window(p.Id)==IntPtr.Zero||!Owned(p.MainModule.FileName))throw new IOException(L.T("Не удалось запустить компонент панели. Проверьте совместимость Windows и сообщения TranslucentTB."));
                 }
             }catch{if(!existed)Login(false);throw;}
-            return "Панель прозрачная. При входе будет запускаться только компонент TranslucentTB.";
+            return L.T("Панель прозрачная. При входе будет запускаться только компонент TranslucentTB.");
         }
     }
 }

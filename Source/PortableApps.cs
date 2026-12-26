@@ -102,18 +102,18 @@ namespace Clicknwin {
                 path=Manager();if(path!=null)return path;
             }
             var output=ManagedPath;Platform.EnsureNormal(output);
-            if(File.Exists(output))throw new IOException("Файл в папке clicknwin отличается от версии 3.3.3.1. Проверьте "+output);
+            if(File.Exists(output))throw new IOException(L.T("Файл в папке clicknwin отличается от версии 3.3.3.1. Проверьте ")+output);
             Directory.CreateDirectory(Path.GetDirectoryName(output));
             string temp=output+"."+Guid.NewGuid().ToString("N")+".download";
             try{
                 DirectInstall.Download(ManagerUrl,temp);
-                if(!ValidManager(temp))throw new IOException("Контрольная сумма ContextMenuManager не совпадает.");
+                if(!ValidManager(temp))throw new IOException(L.T("Контрольная сумма ContextMenuManager не совпадает."));
                 File.Move(temp,output);
                 return Manager()??Missing();
             }catch(Exception e){throw new IOException((issue==null?"":"WinGet · "+issue+"\r\n")+"GitHub · "+e.Message);}
             finally{if(File.Exists(temp))File.Delete(temp);}
         }
-        static string Missing(){throw new IOException("Файл ContextMenuManager не найден или отличается от выпуска 3.3.3.1.");}
+        static string Missing(){throw new IOException(L.T("Файл ContextMenuManager не найден или отличается от выпуска 3.3.3.1."));}
         internal static bool OpenManager(){
             string file=Manager()??Missing();
             ManagerLanguage.Prepare(file);

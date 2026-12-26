@@ -24,7 +24,7 @@ namespace Clicknwin {
             Array.Copy(BitConverter.GetBytes(-size),0,info,8,4);
             IntPtr bmp=CreateDIBSection(dc,info,0,out ptr,IntPtr.Zero,0),previous=SelectObject(dc,bmp);
             try{
-                if(dc==IntPtr.Zero||bmp==IntPtr.Zero||ptr==IntPtr.Zero||previous==IntPtr.Zero)throw new IOException("Не удалось подготовить проверку значка.");
+                if(dc==IntPtr.Zero||bmp==IntPtr.Zero||ptr==IntPtr.Zero||previous==IntPtr.Zero)throw new IOException(L.T("Не удалось подготовить проверку значка."));
                 var data=new int[size*size];
                 for(int i=0;i<data.Length;i++)data[i]=colour;
                 Marshal.Copy(data,0,ptr,data.Length);
@@ -38,12 +38,12 @@ namespace Clicknwin {
         internal static void Inspect(string file){
             foreach(int size in new[]{16,18,20,22,24,28,30,32,36,40,44,48,56,60,64,72,80,96,112,120,128,192,256}){
                 IntPtr h;uint id;uint n=PrivateExtractIcons(file,0,size,size,out h,out id,1,0);
-                if(n!=1||h==IntPtr.Zero)throw new IOException("Windows не смогла прочитать значок размером "+size+" пикс. Настройка оставлена без изменений.");
+                if(n!=1||h==IntPtr.Zero)throw new IOException(L.T("Windows не смогла прочитать значок размером ")+size+L.T(" пикс. Настройка оставлена без изменений."));
                 try{
                     int dark=Count(Pixels(h,size,0x243650,3),0x243650);
                     int white=Count(Pixels(h,size,0xfae8da,3),0xfae8da);
                     int mask=Count(Pixels(h,size,0,1),0xffffff);
-                    if(dark+white+mask!=0)throw new IOException("Windows рисует непрозрачный значок размером "+size+" пикс. Изменение отменено.");
+                    if(dark+white+mask!=0)throw new IOException(L.T("Windows рисует непрозрачный значок размером ")+size+L.T(" пикс. Изменение отменено."));
                 }finally{DestroyIcon(h);}
             }
         }

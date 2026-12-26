@@ -41,7 +41,7 @@ namespace Clicknwin {
         internal static void CheckOrder(IEnumerable<long> entries){
             var order=entries.ToArray();
             if(order.Length<=265 || order[3]!=3 || order[4]!=4 || order[165]!=174 || order[265]!=5325)
-                throw new InvalidDataException("Порядок значков в этой версии Windows отличается. Системная тема не применена.");
+                throw new InvalidDataException(L.T("Порядок значков в этой версии Windows отличается. Системная тема не применена."));
         }
         static void ValidateOrder(IntPtr module){
             var order=new List<long>();
@@ -59,10 +59,10 @@ namespace Clicknwin {
         }
         static byte[] Read(IntPtr module,int type,int id){
             IntPtr entry=FindResource(module,(IntPtr)id,(IntPtr)type);
-            if(entry==IntPtr.Zero)throw new IOException("Отсутствует графический ресурс "+id+".");
+            if(entry==IntPtr.Zero)throw new IOException(L.T("Отсутствует графический ресурс ")+id+".");
             IntPtr bytes=LockResource(LoadResource(module,entry));
             int size=SizeofResource(module,entry);
-            if(bytes==IntPtr.Zero || size<1 || size>4000000)throw new InvalidDataException("Недоступен ресурс "+id+".");
+            if(bytes==IntPtr.Zero || size<1 || size>4000000)throw new InvalidDataException(L.T("Недоступен ресурс ")+id+".");
             var data=new byte[size];Marshal.Copy(bytes,data,0,size);return data;
         }
         internal static bool IsBlue(string path){
@@ -78,7 +78,7 @@ namespace Clicknwin {
         }
         internal static byte[] Entry(ZipArchive zip,string name){
             var entry=zip.GetEntry(name);
-            if(entry==null || entry.Length<6 || entry.Length>3000000)throw new InvalidDataException("Неверный элемент BlueIcon "+name);
+            if(entry==null || entry.Length<6 || entry.Length>3000000)throw new InvalidDataException(L.T("Неверный элемент BlueIcon ")+name);
             using(var src=entry.Open())using(var dst=new MemoryStream()){src.CopyTo(dst);return dst.ToArray();}
         }
         sealed class Part {
@@ -99,7 +99,7 @@ namespace Clicknwin {
                         EnumResourceLanguages(module,(IntPtr)Group,(IntPtr)id,
                             (m,t,k,lang,p)=>{languages.Add(lang);return true;},IntPtr.Zero);
                         if(languages.Count==0){
-                            if(id<=6 || id==174 || id==5325)throw new IOException("Версия Windows несовместима с BlueIcon. Нет группы "+id+".");
+                            if(id<=6 || id==174 || id==5325)throw new IOException(L.T("Версия Windows несовместима с BlueIcon. Нет группы ")+id+".");
                             continue;
                         }
                     if(id==5 || id==6){
@@ -108,13 +108,13 @@ namespace Clicknwin {
                         byte[] layer=Read(module,Group,id);
                         int frames=BitConverter.ToUInt16(layer,4);
                         if(frames<1 || frames>32 || layer.Length!=6+frames*14 || layer[6]!=0 || layer[7]!=0)
-                            throw new InvalidDataException("Эта версия Windows использует другой размер слоёв папки.");
+                            throw new InvalidDataException(L.T("Эта версия Windows использует другой размер слоёв папки."));
                         for(int i=0;i<frames;i++){
                             int row=6+14*i;
                             int size=layer[row]==0?256:layer[row];
                             int sourceId=BitConverter.ToUInt16(layer,row+12);
                             if(layer[row]!=layer[row+1] || next>=65536 || FindResource(module,(IntPtr)next,(IntPtr)Image)!=IntPtr.Zero)
-                                throw new InvalidDataException("Несовместимый слой папки Windows.");
+                                throw new InvalidDataException(L.T("Несовместимый слой папки Windows."));
                             byte[] pixels=IconPalette.FolderLayer(Read(module,Image,sourceId),size,tone,cover);
                             Array.Copy(BitConverter.GetBytes(pixels.Length),0,layer,row+8,4);
                             Array.Copy(BitConverter.GetBytes((ushort)next),0,layer,row+12,2);
@@ -126,7 +126,7 @@ namespace Clicknwin {
                     }
                     var icon=IconPalette.Recolor(Entry(zip,id+".ico"),tone);
                         int count=BitConverter.ToUInt16(icon,4);
-                        if(count<1 || count>32 || icon.Length<6+16*count)throw new InvalidDataException("Неверный ICO "+id+".");
+                        if(count<1 || count>32 || icon.Length<6+16*count)throw new InvalidDataException(L.T("Неверный ICO ")+id+".");
                         var group=new byte[6+14*count];
                         Array.Copy(icon,group,6);
                         for(int i=0;i<count;i++){
@@ -134,7 +134,7 @@ namespace Clicknwin {
                             int length=BitConverter.ToInt32(icon,src+8),offset=BitConverter.ToInt32(icon,src+12);
                             if(length<=0 || offset<6 || length>icon.Length-offset || next>=65536 ||
                                 FindResource(module,(IntPtr)next,(IntPtr)Image)!=IntPtr.Zero)
-                                throw new InvalidDataException("Несовместимый ресурс значка "+id+".");
+                                throw new InvalidDataException(L.T("Несовместимый ресурс значка ")+id+".");
                             var pixels=new byte[length];Array.Copy(icon,offset,pixels,0,length);
                             Array.Copy(icon,src,group,dst,12);
                             Array.Copy(BitConverter.GetBytes((ushort)next),0,group,dst+12,2);
@@ -155,7 +155,7 @@ namespace Clicknwin {
             if(header.SizeOfCode!=0 || header.AddressOfEntryPoint!=0 || file.Sections.Count!=2 ||
                 file.Sections[0].Name!=".rdata" || file.Sections[1].Name!=".rsrc" ||
                 header.DataDirectories[(int)DataDirectoryIndex.CertificateDirectory].Size!=0)
-                throw new InvalidDataException("Состав системного файла отличается от поддерживаемого набора значков.");
+                throw new InvalidDataException(L.T("Состав системного файла отличается от поддерживаемого набора значков."));
             var root=PEImage.FromFile(file).Resources;
             foreach(var part in changes){
                 var type=root.GetDirectory((uint)part.Type);
@@ -184,15 +184,15 @@ namespace Clicknwin {
         internal static int PrepareTone(string source,string target,string tone){
             var info=FileVersionInfo.GetVersionInfo(source);
             if(info.FileMajorPart!=10 || info.FileBuildPart<22000 || !String.Equals(info.OriginalFilename,"imageres.dll",StringComparison.OrdinalIgnoreCase))
-                throw new IOException("Для этого набора нужен системный файл значков Windows 11.");
+                throw new IOException(L.T("Для этого набора нужен системный файл значков Windows 11."));
             var changes=Artwork(source,tone);
             WriteIcons(source,target,changes);
-            if(FileVersionInfo.GetVersionInfo(target).FileVersion!=info.FileVersion)throw new InvalidDataException("Версия ресурса изменилась.");
+            if(FileVersionInfo.GetVersionInfo(target).FileVersion!=info.FileVersion)throw new InvalidDataException(L.T("Версия ресурса изменилась."));
             IntPtr verify=Open(target);
             try{
                 ValidateOrder(verify);
                 foreach(var part in changes){
-                    if(!Read(verify,part.Type,part.Id).SequenceEqual(part.Bytes))throw new InvalidDataException("Ошибка проверки ресурса "+part.Id+".");
+                    if(!Read(verify,part.Type,part.Id).SequenceEqual(part.Bytes))throw new InvalidDataException(L.T("Ошибка проверки ресурса ")+part.Id+".");
                 }
             }finally{FreeLibrary(verify);}
             return changes.Count(x=>x.Type==Group);

@@ -26,16 +26,16 @@ namespace Clicknwin {
                 new FolderTarget("windows","Windows",Platform.Win),
                 new FolderTarget("x64","Program Files",Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles)),
                 new FolderTarget("x86","Program Files (x86)",Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86)),
-                new FolderTarget("users","Пользователи",Platform.Known("0762D272-C50A-4BB0-A382-697DCD729B80"))};
+                new FolderTarget("users",L.T("Пользователи"),Platform.Known("0762D272-C50A-4BB0-A382-697DCD729B80"))};
         }
         internal static List<FolderTarget> PersonalFolders(){
             return new List<FolderTarget>{
-                new FolderTarget("desktop","Рабочий стол",Platform.Known("B4BFCC3A-DB2C-424C-B029-7FE99A87C641")),
-                new FolderTarget("documents","Документы",Platform.Known("FDD39AD0-238F-46AF-ADB4-6C85480369C7")),
-                new FolderTarget("downloads","Загрузки",Platform.Known("374DE290-123F-4565-9164-39C4925E467B")),
-                new FolderTarget("pictures","Изображения",Platform.Known("33E28130-4E1E-4676-835A-98395C3BC3BB")),
-                new FolderTarget("music","Музыка",Platform.Known("4BD8D571-6D19-48D3-BE97-422220080E43")),
-                new FolderTarget("videos","Видео",Platform.Known("18989B1D-99B5-455B-841C-AB7C74E4DDFC"))};
+                new FolderTarget("desktop",L.T("Рабочий стол"),Platform.Known("B4BFCC3A-DB2C-424C-B029-7FE99A87C641")),
+                new FolderTarget("documents",L.T("Документы"),Platform.Known("FDD39AD0-238F-46AF-ADB4-6C85480369C7")),
+                new FolderTarget("downloads",L.T("Загрузки"),Platform.Known("374DE290-123F-4565-9164-39C4925E467B")),
+                new FolderTarget("pictures",L.T("Изображения"),Platform.Known("33E28130-4E1E-4676-835A-98395C3BC3BB")),
+                new FolderTarget("music",L.T("Музыка"),Platform.Known("4BD8D571-6D19-48D3-BE97-422220080E43")),
+                new FolderTarget("videos",L.T("Видео"),Platform.Known("18989B1D-99B5-455B-841C-AB7C74E4DDFC"))};
         }
         static string Ini(string dir){return Path.Combine(dir,"desktop.ini");}
         internal static bool Matches(string current,string file){
@@ -54,13 +54,13 @@ namespace Clicknwin {
         internal static List<Tuple<string,bool>> Status(string tone="blue"){
             var result=new List<Tuple<string,bool>>();
             bool system=WindowsIconFile.IsInstalled() && WindowsIconFile.Tone()==tone;
-            result.Add(Tuple.Create("Системный набор",system));
-            result.Add(Tuple.Create("Проводник",system && ExplorerIcons.Configured()));
+            result.Add(Tuple.Create(L.T("Системный набор"),system));
+            result.Add(Tuple.Create(L.T("Проводник"),system && ExplorerIcons.Configured()));
             using(var k=Registry.LocalMachine.OpenSubKey(ShellKey)){
                 foreach(string id in new[]{"folder","folder-open"}){
                     string slot=id=="folder"?"3":"4";
                     string v=k==null?null:k.GetValue(slot) as string;
-                    result.Add(Tuple.Create(id=="folder"?"Обычная папка":"Открытая папка", Matches(v,Asset(true,id,tone))||tone=="blue" && Matches(v,Path.Combine(LegacyRoot,"BlueIcon",id+".ico"))));
+                    result.Add(Tuple.Create(id=="folder"?L.T("Обычная папка"):L.T("Открытая папка"), Matches(v,Asset(true,id,tone))||tone=="blue" && Matches(v,Path.Combine(LegacyRoot,"BlueIcon",id+".ico"))));
                 }
             }
             foreach(bool machine in new[]{true,false})
@@ -70,9 +70,9 @@ namespace Clicknwin {
             return result;
         }
         static void ValidateFolder(string dir){
-            if(String.IsNullOrWhiteSpace(dir)||!Directory.Exists(dir))throw new DirectoryNotFoundException("Папка недоступна: "+dir);
+            if(String.IsNullOrWhiteSpace(dir)||!Directory.Exists(dir))throw new DirectoryNotFoundException(L.T("Папка недоступна: ")+dir);
             if(dir.StartsWith(@"\\") || String.Equals(Path.GetPathRoot(dir).TrimEnd('\\'),dir.TrimEnd('\\'),StringComparison.OrdinalIgnoreCase))
-                throw new IOException("Выберите локальную папку внутри диска.");
+                throw new IOException(L.T("Выберите локальную папку внутри диска."));
             Platform.EnsureNormal(dir);Platform.EnsureNormal(Ini(dir));
         }
         static void InstallAsset(bool machine,string id,string tone){
@@ -106,7 +106,7 @@ namespace Clicknwin {
             var newAttr=(attr&~FileAttributes.ReadOnly)|expected;
             if(attr!=newAttr)File.SetAttributes(dir,newAttr);
             var actual=File.Exists(ini)?Platform.IniGet(ini,"IconResource"):null;
-            if(!String.Equals((actual??"").Trim('"'),(value??"").Trim('"'),StringComparison.OrdinalIgnoreCase))throw new IOException("Windows не подтвердила значок папки "+dir);
+            if(!String.Equals((actual??"").Trim('"'),(value??"").Trim('"'),StringComparison.OrdinalIgnoreCase))throw new IOException(L.T("Windows не подтвердила значок папки ")+dir);
             ShellPreview.Invalidate(dir);Platform.Updated(dir);
         }
         // Import only the old icon setting. The incoming XML never supplies a privileged destination.
@@ -163,7 +163,7 @@ namespace Clicknwin {
                         if(undo){
                             if(!machine && !single)KnownFolderIcons.Set(t.Id,asset,true,state,()=>Save(journal,state));
                             if(entry==null && legacy)entry=LegacyFolder(old,t);
-                            if(entry==null){if(single)throw new IOException("Для этой папки нет сохранённого значка.");continue;}
+                            if(entry==null){if(single)throw new IOException(L.T("Для этой папки нет сохранённого значка."));continue;}
                             if(Matches(current,asset)||legacy||previous||String.Equals(current,asset+",0",StringComparison.OrdinalIgnoreCase))SetFolder(t.Path,(string)entry.Element("value"),entry);
                             if(entry.Parent!=null)entry.Remove();
                             Save(journal,state);
@@ -176,7 +176,7 @@ namespace Clicknwin {
                             }
                             SetFolder(t.Path,asset+",0",null);
                             if(!machine && !single)KnownFolderIcons.Set(t.Id,asset,false,state,()=>Save(journal,state));
-                            if(!machine && !ShellPreview.Verify(t.Path,tone))throw new IOException("Проводник пока показывает прежний значок.");
+                            if(!machine && !ShellPreview.Verify(t.Path,tone))throw new IOException(L.T("Проводник пока показывает прежний значок."));
                         }
                         done.Add(t.Name);
                     }catch(Exception e){failed.Add(t.Name+" — "+e.Message);}
@@ -185,7 +185,7 @@ namespace Clicknwin {
             }
             Platform.SHChangeNotify(0x08000000,0,null,IntPtr.Zero);
             string details=String.Join(", ",done);
-            if(failed.Count>0)throw new IOException("Обработано: "+(details==""?"0":details)+".\r\n"+String.Join("\r\n",failed));
+            if(failed.Count>0)throw new IOException(L.T("Обработано: ")+(details==""?"0":details)+".\r\n"+String.Join("\r\n",failed));
             return details;
         }
         static XElement SlotBackup(RegistryKey k,string slot,XElement old,bool legacy){
@@ -195,7 +195,7 @@ namespace Clicknwin {
                 if((bool)LegacyEntry(prior,"present")){row.SetAttributeValue("kind",(string)LegacyEntry(prior,"kind"));row.Value=(string)LegacyEntry(prior,"value");}
             }else if(k.GetValueNames().Contains(slot)){
                 var kind=k.GetValueKind(slot);
-                if(kind!=RegistryValueKind.String && kind!=RegistryValueKind.ExpandString)throw new IOException("Неизвестный тип настройки значка "+slot+".");
+                if(kind!=RegistryValueKind.String && kind!=RegistryValueKind.ExpandString)throw new IOException(L.T("Неизвестный тип настройки значка ")+slot+".");
                 row.SetAttributeValue("kind",kind);row.Value=(string)k.GetValue(slot,null,RegistryValueOptions.DoNotExpandEnvironmentNames);
             }
             return row;
@@ -227,7 +227,7 @@ namespace Clicknwin {
                             state.Add(SlotBackup(k,slot,old,legacy));Save(journal,state);
                         }
                         k.SetValue(slot,file+",0",slot=="179"?RegistryValueKind.ExpandString:RegistryValueKind.String);
-                        if(!Matches(k.GetValue(slot) as string,file))throw new IOException("Реестр не подтвердил значок "+slot+".");
+                        if(!Matches(k.GetValue(slot) as string,file))throw new IOException(L.T("Реестр не подтвердил значок ")+slot+".");
                     }
                 }
                 empty=k.ValueCount==0&&k.SubKeyCount==0;
@@ -240,7 +240,7 @@ namespace Clicknwin {
         }
         internal static string PersonalOnly(bool undo,string tone,string[] ids){
             var selected=PersonalFolders().Where(f=>ids.Contains(f.Id)).ToList();
-            if(selected.Count==0||selected.Any(x=>String.IsNullOrEmpty(x.Path)||!Directory.Exists(x.Path)))throw new IOException("Одна из выбранных папок недоступна.");
+            if(selected.Count==0||selected.Any(x=>String.IsNullOrEmpty(x.Path)||!Directory.Exists(x.Path)))throw new IOException(L.T("Одна из выбранных папок недоступна."));
             return ProcessFolders(false,undo,selected,false,tone);
         }
         internal static FolderTarget PersonalTarget(string dir){

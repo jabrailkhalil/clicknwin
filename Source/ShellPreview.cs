@@ -57,9 +57,9 @@ namespace Clicknwin {
             };
             using(var process=Process.Start(start))using(var stream=new MemoryStream()){
                 var copied=process.StandardOutput.BaseStream.CopyToAsync(stream);
-                if(!process.WaitForExit(15000)){process.Kill();throw new IOException("Истекло время получения эскиза.");}
+                if(!process.WaitForExit(15000)){process.Kill();throw new IOException(L.T("Истекло время получения эскиза."));}
                 copied.GetAwaiter().GetResult();
-                if(process.ExitCode!=0||stream.Length==0)throw new IOException("Проводник не вернул изображение папки.");
+                if(process.ExitCode!=0||stream.Length==0)throw new IOException(L.T("Проводник не вернул изображение папки."));
                 stream.Position=0;
                 var decoder=new PngBitmapDecoder(stream,BitmapCreateOptions.PreservePixelFormat,BitmapCacheOption.OnLoad);
                 var frame=decoder.Frames[0];frame.Freeze();return frame;

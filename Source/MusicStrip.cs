@@ -90,8 +90,8 @@ namespace Clicknwin {
             label=V.Stack(song,artist);label.VerticalAlignment=VerticalAlignment.Center;label.Margin=new Thickness(6,0,6,0);
             art=V.Box(null,"Selected",6,0,false);art.Width=art.Height=30;art.VerticalAlignment=VerticalAlignment.Center;
             V.At(info,art);V.At(info,label,1);
-            source=V.Flat(info,()=>OpenMenu(false),"Выбор плеера");source.Margin=new Thickness(3,1,1,1);source.MinHeight=0;
-            V.Name(source,"music-source","Выбор плеера");V.At(row,source);
+            source=V.Flat(info,()=>OpenMenu(false),L.T("Выбор плеера"));source.Margin=new Thickness(3,1,1,1);source.MinHeight=0;
+            V.Name(source,"music-source",L.T("Выбор плеера"));V.At(row,source);
             controls=new StackPanel{Orientation=Orientation.Horizontal,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(0,0,4,0)};
             previous=TransportButton(Symbol(Skip,false,true),Transport.Previous);
             playGlyph=Symbol(Play,true,false);
@@ -123,26 +123,26 @@ namespace Clicknwin {
             controls.Children.Add(btn);return btn;
         }
         string Caption(Transport command){
-            return command==Transport.Previous?"Предыдущий трек":command==Transport.Next?"Следующий трек":
-                Current==null?"Открыть аудиофайл":Current.Playing?"Пауза":"Воспроизвести";
+            return command==Transport.Previous?L.T("Предыдущий трек"):command==Transport.Next?L.T("Следующий трек"):
+                Current==null?L.T("Открыть аудиофайл"):Current.Playing?L.T("Пауза"):L.T("Воспроизвести");
         }
         void ButtonState(Button b,Transport command){
             string caption=Caption(command);
             bool enabled=Current==null?command==Transport.PlayPause:Current.Allows(command);
             b.IsEnabled=enabled&&!sending;
-            b.ToolTip=enabled?caption:Current==null?"Сначала включите музыку":"Плеер не поддерживает эту команду";
+            b.ToolTip=enabled?caption:Current==null?L.T("Сначала включите музыку"):L.T("Плеер не поддерживает эту команду");
             ToolTipService.SetShowOnDisabled(b,true);V.Name(b,"music-"+command.ToString().ToLowerInvariant(),caption);
         }
         internal void Update(MusicTrack[] tracks,string error){
             items=tracks;
             if(preferred!=null&&!tracks.Any(x=>x.Key==preferred)&&error==null)
-                items=(new[]{new MusicTrack{Key=preferred,App=MusicSessions.Friendly(preferred),Title="Ждём плеер"}}).Concat(tracks).ToArray();
+                items=(new[]{new MusicTrack{Key=preferred,App=MusicSessions.Friendly(preferred),Title=L.T("Ждём плеер")}}).Concat(tracks).ToArray();
             problem=error;
             var t=Current;
-            string title=t==null?"Музыка":String.IsNullOrEmpty(t.Title)?t.App:t.Title;
-            string sub=error??(t==null?"Откройте плеер":String.IsNullOrEmpty(t.Artist)?String.IsNullOrEmpty(t.Title)?t.Playing?"Сейчас играет":"На паузе":t.App:t.Artist);
+            string title=t==null?L.T("Музыка"):String.IsNullOrEmpty(t.Title)?t.App:t.Title;
+            string sub=error??(t==null?L.T("Откройте плеер"):String.IsNullOrEmpty(t.Artist)?String.IsNullOrEmpty(t.Title)?t.Playing?L.T("Сейчас играет"):L.T("На паузе"):t.App:t.Artist);
             song.Text=title;artist.Text=sub;
-            source.ToolTip=title+" · "+sub+"\n"+(widget?"Нажмите для выбора плеера или перетащите вдоль панели":"Выбрать плеер");
+            source.ToolTip=title+" · "+sub+"\n"+(widget?L.T("Нажмите для выбора плеера или перетащите вдоль панели"):L.T("Выбрать плеер"));
             if(t!=null&&t.Cover!=null){
                 art.Child=null;art.Background=new ImageBrush(t.Cover){Stretch=Stretch.UniformToFill};
             }else{
@@ -164,7 +164,7 @@ namespace Clicknwin {
                 MusicLook.Read();LoadChoice();string key=preferred;
                 var tracks=await Task.Run(()=>sessions.Read(key));
                 if(key==preferred&&timer.IsEnabled&&!sending)Update(tracks,null);
-            }catch{if(timer.IsEnabled)Update(new MusicTrack[0],"Windows не отвечает");}
+            }catch{if(timer.IsEnabled)Update(new MusicTrack[0],L.T("Windows не отвечает"));}
             finally{reading=false;if(refreshAgain&&!sending)Refresh();}
         }
         void Failure(string reason){
@@ -173,12 +173,12 @@ namespace Clicknwin {
         }
         void OpenFile(){
             try{
-                var dlg=new OpenFileDialog{Title="Открыть в вашем плеере",Filter="Музыка|*.mp3;*.wav;*.flac;*.m4a;*.ogg;*.opus;*.aac;*.wma",CheckFileExists=true};
+                var dlg=new OpenFileDialog{Title=L.T("Открыть в вашем плеере"),Filter=L.T("Музыка|*.mp3;*.wav;*.flac;*.m4a;*.ogg;*.opus;*.aac;*.wma"),CheckFileExists=true};
                 if(dlg.ShowDialog()!=true)return;
                 string ext=System.IO.Path.GetExtension(dlg.FileName).ToLowerInvariant();
                 if(!new[]{".mp3",".wav",".flac",".m4a",".ogg",".opus",".aac",".wma"}.Contains(ext))return;
                 Platform.Open(dlg.FileName);
-            }catch{Failure("Не удалось открыть файл");}
+            }catch{Failure(L.T("Не удалось открыть файл"));}
         }
         internal async void Execute(Transport command){
             if(sending)return;
@@ -190,7 +190,7 @@ namespace Clicknwin {
             try{ok=await Task.Run(()=>t.Send(command));if(ok)await Task.Delay(130);}catch{}
             finally{sending=false;}
             if(ok){Update(items,null);Refresh();}
-            else Failure("Плеер отклонил команду");
+            else Failure(L.T("Плеер отклонил команду"));
         }
         void MenuItem(System.Windows.Controls.ContextMenu m,string caption,string glyph,Action action,bool selected=false){
             var row=V.Grid(24,-1);
@@ -199,7 +199,7 @@ namespace Clicknwin {
             var item=new MenuItem{Header=row,Style=(Style)FindResource("TrayCommand")};
             V.Name(item,"music-menu-"+m.Items.Count,caption);
             item.Click+=(s,e)=>{m.IsOpen=false;Dispatcher.BeginInvoke(new Action(()=>{
-                try{action();}catch{Failure("Не удалось выполнить действие");}
+                try{action();}catch{Failure(L.T("Не удалось выполнить действие"));}
             }));};
             m.Items.Add(item);
         }
@@ -219,23 +219,23 @@ namespace Clicknwin {
                     if(Current.Allows(c))MenuItem(m,Caption(c),c==Transport.Previous?"\uE892":c==Transport.Next?"\uE893":Current.Playing?"\uE769":"\uE768",()=>Execute(c));
                 }
                 if(Current.CanPlay||Current.CanBack||Current.CanNext)Divider(m);
-                MenuItem(m,"Активный плеер","\uE8D6",()=>Choose(null),preferred==null);
+                MenuItem(m,L.T("Активный плеер"),"\uE8D6",()=>Choose(null),preferred==null);
                 foreach(var track in items){
-                    string name=track.App+(track.Playing?"  ·  играет":"");
+                    string name=track.App+(track.Playing?L.T("  ·  играет"):"");
                     if(items.Count(t=>t.App==track.App)>1)name+="  "+(Array.IndexOf(items,track)+1);
                     MenuItem(m,name,"\uE8D6",()=>Choose(track.Key),preferred==track.Key);
                 }
                 Divider(m);
             }
-            if(Current==null&&preferred!=null)MenuItem(m,"Сбросить выбор плеера","\uE895",()=>Choose(null));
-            MenuItem(m,"Открыть аудиофайл","\uE8E5",OpenFile);
+            if(Current==null&&preferred!=null)MenuItem(m,L.T("Сбросить выбор плеера"),"\uE895",()=>Choose(null));
+            MenuItem(m,L.T("Открыть аудиофайл"),"\uE8E5",OpenFile);
             if(widget){
                 Divider(m);
                 var tuning=new MusicTuning(true);
                 m.Items.Add(new MenuItem{Header=tuning,StaysOpenOnClick=true,Style=(Style)FindResource("TrayCommand")});
                 Divider(m);
             }
-            if(widget)MenuItem(m,"Выключить панель и автозапуск","\uE711",MusicHost.Disable);
+            if(widget)MenuItem(m,L.T("Выключить панель и автозапуск"),"\uE711",MusicHost.Disable);
             m.Opened+=(s,e)=>{
                 var h=PresentationSource.FromVisual(m) as HwndSource;
                 if(h!=null&&widget){

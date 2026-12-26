@@ -19,7 +19,7 @@ namespace Clicknwin {
         internal ExplorerRestart(Process shell){
             if(!String.Equals(shell.MainModule.FileName,Path.Combine(Platform.Win,"explorer.exe"),StringComparison.OrdinalIgnoreCase) ||
                 shell.SessionId!=Process.GetCurrentProcess().SessionId)
-                throw new IOException("Окно Проводника принадлежит другому процессу или сеансу.");
+                throw new IOException(L.T("Окно Проводника принадлежит другому процессу или сеансу."));
             long ticks=shell.StartTime.ToFileTimeUtc();
             var app=new LockOwners.Unique{Id=(uint)shell.Id,Start=new System.Runtime.InteropServices.ComTypes.FILETIME{
                 dwLowDateTime=(int)ticks,dwHighDateTime=(int)(ticks>>32)}};
@@ -35,7 +35,7 @@ namespace Clicknwin {
                 if(error!=0 || flags!=0 || count!=1 || !info.Restartable || info.Type!=RmExplorer ||
                    info.Proc.Id!=app.Id || info.Session!=shell.SessionId ||
                    info.Proc.Start.dwHighDateTime!=app.Start.dwHighDateTime || info.Proc.Start.dwLowDateTime!=app.Start.dwLowDateTime)
-                    throw new IOException("Windows не подтвердила возможность перезапуска Проводника. Окна оставлены открытыми.");
+                    throw new IOException(L.T("Windows не подтвердила возможность перезапуска Проводника. Окна оставлены открытыми."));
             }catch{Dispose();throw;}
         }
         internal int Shutdown(){return RmShutdown(session,RmShutdownOnlyRegistered,IntPtr.Zero);}

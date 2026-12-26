@@ -19,8 +19,8 @@ namespace Clicknwin {
                 Source.Text=Plan.Caption;
                 Hint.Text=Plan.Hint;
                 if(Button!=null){
-                    Button.ToolTip=Plan.Selected=="local"?Plan.LocalFile:"Выбрать источник для "+Plan.App.Name;
-                    V.Name(Button,"provider-"+Plan.App.Id,"Источник для "+Plan.App.Name+" · "+Plan.Caption);
+                    Button.ToolTip=Plan.Selected=="local"?Plan.LocalFile:L.T("Выбрать источник для ")+Plan.App.Name;
+                    V.Name(Button,"provider-"+Plan.App.Id,L.T("Источник для ")+Plan.App.Name+" · "+Plan.Caption);
                 }
                 Show(null,false);
             }
@@ -36,12 +36,12 @@ namespace Clicknwin {
             var plan=item.Plan;
             foreach(string route in plan.Choices()){
                 string key=route;
-                string label=key=="auto"?"Автоматически":key=="local"?"Выбрать файл на ПК…":plan.Name(key);
+                string label=key=="auto"?L.T("Автоматически"):key=="local"?L.T("Выбрать файл на ПК…"):plan.Name(key);
                 string current=plan.Pick=="auto"&&!plan.Alternative?plan.Primary:plan.Pick;
                 AddTrayItem(menu,label,key==current?"\uE73E":"",()=>{
                     if(!w.IsVisible)return;
                     if(key=="local"){
-                        var file=new Microsoft.Win32.OpenFileDialog{Title="Выберите установщик Click'n'Translate 1.8.3",Filter="Установщик Windows|*.exe",CheckFileExists=true};
+                        var file=new Microsoft.Win32.OpenFileDialog{Title=L.T("Выберите установщик Click'n'Translate 1.8.3"),Filter=L.T("Установщик Windows|*.exe"),CheckFileExists=true};
                         if(file.ShowDialog(w)!=true)return;
                         plan.LocalFile=file.FileName;
                     }
@@ -52,9 +52,9 @@ namespace Clicknwin {
             menu.IsOpen=true;
         }
         bool SelectInstallSources(InstallPlan[] plans,bool inspect=false){
-            var w=new Sheet(this,inspect?"Источники установки":"Установить программы?",inspect?
-                "Проверьте доступность файлов и каталогов. Выбор источника в этом окне действует только для проверки. Установка не запустится.":
-                "Проверьте список и источники. Продолжая, вы принимаете условия издателей.",true);
+            var w=new Sheet(this,inspect?L.T("Источники установки"):L.T("Установить программы?"),inspect?
+                L.T("Проверьте доступность файлов и каталогов. Выбор источника в этом окне действует только для проверки. Установка не запустится."):
+                L.T("Проверьте список и источники. Продолжая, вы принимаете условия издателей."),true);
             var lines=new List<InstallLine>();
             foreach(var p in plans){
                 var item=new InstallLine{Plan=p,Source=OneLine("",13,"Accent",true),Hint=V.Text("",12,"Muted"),State=V.Text("",12,"Good",true)};
@@ -66,7 +66,7 @@ namespace Clicknwin {
                 if(p.Choices().Skip(1).Any()){
                     var choice=V.Grid(-1,22);
                     V.At(choice,item.Source);V.At(choice,V.Icon("\uE70D",11,"Accent"),1);
-                    item.Button=V.Flat(choice,()=>ChooseProvider(w,item),"Источник");
+                    item.Button=V.Flat(choice,()=>ChooseProvider(w,item),L.T("Источник"));
                     item.Button.Padding=new Thickness(8,6,2,6);item.Button.VerticalAlignment=VerticalAlignment.Center;
                     V.At(row,item.Button,1);
                 }else{item.Source.Margin=new Thickness(5,0,7,0);V.At(row,item.Source,1);}
@@ -75,19 +75,19 @@ namespace Clicknwin {
             }
             var color=inspect?null:OfferColor(w,plans);
             var cancel=new CancellationTokenSource();
-            var check=V.Btn("Проверить источники",()=>{});
-            V.Name(check,"sources-check","Проверить доступность выбранных источников");
-            check.ToolTip="Проверим доступ к файлу или наличие пакета в каталоге. Установка не запустится.";
+            var check=V.Btn(L.T("Проверить источники"),()=>{});
+            V.Name(check,"sources-check",L.T("Проверить доступность выбранных источников"));
+            check.ToolTip=L.T("Проверим доступ к файлу или наличие пакета в каталоге. Установка не запустится.");
             check.Margin=new Thickness(0,0,6,0);w.Actions.Children.Add(check);
-            w.ActionButton(inspect?"Закрыть":"Отмена",false,false).IsCancel=true;
-            var confirm=inspect?null:w.ActionButton("Установить",true,true);
-            if(confirm!=null)V.Name(confirm,"sources-accept","Установить выбранные программы");
+            w.ActionButton(inspect?L.T("Закрыть"):L.T("Отмена"),false,false).IsCancel=true;
+            var confirm=inspect?null:w.ActionButton(L.T("Установить"),true,true);
+            if(confirm!=null)V.Name(confirm,"sources-accept",L.T("Установить выбранные программы"));
             w.Closed+=(s,e)=>cancel.Cancel();
             check.Click+=async(s,e)=>{
-                check.IsEnabled=false;if(confirm!=null)confirm.IsEnabled=false;check.Content="Проверяем…";
+                check.IsEnabled=false;if(confirm!=null)confirm.IsEnabled=false;check.Content=L.T("Проверяем…");
                 foreach(var line in lines){
                     if(line.Button!=null)line.Button.IsEnabled=false;
-                    line.Show("Проверяем…",false);line.State.SetResourceReference(TextBlock.ForegroundProperty,"Muted");
+                    line.Show(L.T("Проверяем…"),false);line.State.SetResourceReference(TextBlock.ForegroundProperty,"Muted");
                 }
                 var ct=cancel.Token;
                 using(var slots=new SemaphoreSlim(3)){
@@ -103,14 +103,14 @@ namespace Clicknwin {
                             catch(Exception ex){
                                 if(!ct.IsCancellationRequested){
                                     string detail=ex.GetBaseException().Message;
-                                    line.Show(ex is System.Net.WebException?"Нет доступа к источнику":ex is IOException||ex is TimeoutException?ex.Message:"Проверка не удалась",true);
+                                    line.Show(ex is System.Net.WebException?L.T("Нет доступа к источнику"):ex is IOException||ex is TimeoutException?ex.Message:L.T("Проверка не удалась"),true);
                                     line.State.ToolTip=detail;
                                 }
                             }
                         }));
                     }finally{
                         if(!ct.IsCancellationRequested){
-                            check.IsEnabled=true;if(confirm!=null)confirm.IsEnabled=true;check.Content="Проверить снова";
+                            check.IsEnabled=true;if(confirm!=null)confirm.IsEnabled=true;check.Content=L.T("Проверить снова");
                             foreach(var line in lines)if(line.Button!=null)line.Button.IsEnabled=true;
                         }
                     }

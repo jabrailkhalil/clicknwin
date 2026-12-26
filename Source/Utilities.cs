@@ -20,7 +20,7 @@ namespace Clicknwin {
         internal static string CacheRoot(string id){
             if(id=="edge-cache")return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),@"Microsoft\EdgeUpdate\Download");
             if(id=="windows-cache")return Path.Combine(Platform.Win,@"SoftwareDistribution\Download");
-            throw new ArgumentException("Неизвестный каталог кэша.");
+            throw new ArgumentException(L.T("Неизвестный каталог кэша."));
         }
         internal static TempScan Inspect(string root,bool updateCache){
             var scan=new TempScan();var queue=new Stack<string>(); Platform.EnsureNormal(root);
@@ -50,9 +50,9 @@ namespace Clicknwin {
         internal static string CleanCache(string target,string digest){
             string root=CacheRoot(target);
             string[] busy=target=="edge-cache"?new[]{"MicrosoftEdgeUpdate","MicrosoftEdgeUpdateCore"}:new[]{"MoUsoCoreWorker","TiWorker","SetupHost","wuauclt"};
-            if(busy.Any(n=>Process.GetProcessesByName(n).Length>0))throw new IOException("Сейчас работает средство обновления. Повторите после завершения.");
+            if(busy.Any(n=>Process.GetProcessesByName(n).Length>0))throw new IOException(L.T("Сейчас работает средство обновления. Повторите после завершения."));
             var scan=Inspect(root,true);
-            if(scan.Digest()!=digest)throw new IOException("Список файлов изменился. Повторите сканирование.");
+            if(scan.Digest()!=digest)throw new IOException(L.T("Список файлов изменился. Повторите сканирование."));
             return scan.Clean(root);
         }
         internal string Clean(string root){
@@ -61,14 +61,14 @@ namespace Clicknwin {
             foreach(var entry in Files){
                 try{
                     string path=Path.GetFullPath(entry.Path);
-                    if(!path.StartsWith(prefix,StringComparison.OrdinalIgnoreCase))throw new IOException("Путь вне временной папки.");
+                    if(!path.StartsWith(prefix,StringComparison.OrdinalIgnoreCase))throw new IOException(L.T("Путь вне временной папки."));
                     Platform.EnsureNormal(path);var f=new FileInfo(path);
                     if(!f.Exists||f.Length!=entry.Length||f.LastWriteTimeUtc!=entry.Modified||
                         (f.Attributes&(FileAttributes.ReadOnly|FileAttributes.System|FileAttributes.ReparsePoint))!=0){skip++;continue;}
                     f.Delete();removed++;bytes+=entry.Length;
                 }catch(UnauthorizedAccessException){skip++;}catch(IOException){skip++;}
             }
-            return "Удалено файлов: "+removed+" ("+Platform.Size(bytes)+"). Пропущено: "+skip+".";
+            return L.T("Удалено файлов: ")+removed+" ("+Platform.Size(bytes)+L.T("). Пропущено: ")+skip+".";
         }
     }
     internal class PowerPlan {
@@ -78,7 +78,7 @@ namespace Clicknwin {
         [DllImport("powrprof.dll")]static extern uint PowerGetActiveScheme(IntPtr root,out IntPtr guid);
         [DllImport("powrprof.dll")]static extern uint PowerSetActiveScheme(IntPtr root,ref Guid scheme);
         [DllImport("kernel32.dll")]static extern IntPtr LocalFree(IntPtr p);
-        public override string ToString(){return Name+(Active?"  ·  активна":"");}
+        public override string ToString(){return Name+(Active?L.T("  ·  активна"):"");}
         internal static List<PowerPlan> All(){
             IntPtr p;uint err=PowerGetActiveScheme(IntPtr.Zero,out p);if(err!=0)throw new Win32Exception((int)err);
             Guid active;try{active=(Guid)Marshal.PtrToStructure(p,typeof(Guid));}finally{LocalFree(p);}
@@ -94,7 +94,7 @@ namespace Clicknwin {
         }
         internal void Activate(){
             uint err=PowerSetActiveScheme(IntPtr.Zero,ref Id);if(err!=0)throw new Win32Exception((int)err);
-            if(!All().Any(p=>p.Id==Id&&p.Active))throw new IOException("Активная схема не изменилась.");
+            if(!All().Any(p=>p.Id==Id&&p.Active))throw new IOException(L.T("Активная схема не изменилась."));
         }
     }
     internal static class PinWindows {
@@ -109,17 +109,17 @@ namespace Clicknwin {
         internal static bool Enabled;
         internal static void Enable(IntPtr window,bool value){
             if(value==Enabled)return;
-            if(value && !RegisterHotKey(window,Id,0x4002,0x20))throw new Win32Exception(Marshal.GetLastWin32Error(),"Ctrl + Пробел уже занято. Освободите сочетание и повторите.");
+            if(value && !RegisterHotKey(window,Id,0x4002,0x20))throw new Win32Exception(Marshal.GetLastWin32Error(),L.T("Ctrl + Пробел уже занято. Освободите сочетание и повторите."));
             if(!value)UnregisterHotKey(window,Id);Enabled=value;
         }
         internal static string Toggle(){
             IntPtr target=GetForegroundWindow();var cls=new StringBuilder(160);GetClassName(target,cls,160);
             if(target==IntPtr.Zero||target==GetShellWindow()||new[]{"Progman","WorkerW","Shell_TrayWnd","Shell_SecondaryTrayWnd"}.Contains(cls.ToString()))
-                throw new InvalidOperationException("Сначала выберите окно приложения.");
+                throw new InvalidOperationException(L.T("Сначала выберите окно приложения."));
             bool pinned=(GetWindowLong(target,-20)&8)!=0;
             if(!SetWindowPos(target,new IntPtr(pinned?-2:-1),0,0,0,0,0x13))throw new Win32Exception();
-            if(((GetWindowLong(target,-20)&8)!=0)==pinned)throw new IOException("Windows не изменила положение окна. Проверьте права приложения.");
-            return pinned?"Закрепление снято.":"Окно закреплено.";
+            if(((GetWindowLong(target,-20)&8)!=0)==pinned)throw new IOException(L.T("Windows не изменила положение окна. Проверьте права приложения."));
+            return pinned?L.T("Закрепление снято."):L.T("Окно закреплено.");
         }
     }
     internal static class LockOwners {
@@ -137,7 +137,7 @@ namespace Clicknwin {
         [DllImport("rstrtmgr.dll")]internal static extern int RmEndSession(uint handle);
         internal static string Find(string path){
             var all=Owners(path);
-            return all.Length==0?"Restart Manager не обнаружил приложений, удерживающих этот файл.":
+            return all.Length==0?L.T("Restart Manager не обнаружил приложений, удерживающих этот файл."):
                 String.Join("\r\n",all.Select(v=>v.Name+"  ·  PID "+v.Proc.Id));
         }
         internal static List<Tuple<string,int,long>> Windows(string path){
@@ -186,12 +186,12 @@ namespace Clicknwin {
                 }
             }else if(Active(copy)){
                 using(var root=ShellCommands.User.OpenSubKey(path)){
-                    if(root.GetSubKeyNames().Any(n=>n!="command"))throw new IOException("Другие команды в разделе "+path+".");
+                    if(root.GetSubKeyNames().Any(n=>n!="command"))throw new IOException(L.T("Другие команды в разделе ")+path+".");
                 }
                 ShellCommands.User.DeleteSubKey(path+@"\command",false);
                 ShellCommands.User.DeleteSubKey(path,false);
             }
-            if(Active(copy)!=value)throw new IOException("Команда меню не изменилась.");
+            if(Active(copy)!=value)throw new IOException(L.T("Команда меню не изменилась."));
             if(ShellCommands.User==Registry.CurrentUser)Platform.SHChangeNotify(0x08000000,0,null,IntPtr.Zero);
         }
     }
@@ -209,7 +209,7 @@ namespace Clicknwin {
                     rows.Add(title+"    "+Convert.ToString(app.GetValue("DisplayVersion")));
                 }
             }
-            return "Зарегистрировано программ: "+rows.Count+"\r\n\r\n"+String.Join("\r\n",rows);
+            return L.T("Зарегистрировано программ: ")+rows.Count+"\r\n\r\n"+String.Join("\r\n",rows);
         }
     }
 }

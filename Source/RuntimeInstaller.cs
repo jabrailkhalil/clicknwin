@@ -25,17 +25,17 @@ namespace Clicknwin {
         internal static void VerifyMicrosoft(string path){VerifyPublisher(path,"Microsoft Corporation");}
         internal static void VerifyPublisher(string path,string publisher){
             string full=Path.GetFullPath(path);
-            if(!Path.GetExtension(full).Equals(".exe",StringComparison.OrdinalIgnoreCase))throw new IOException("Ожидается установщик EXE.");
+            if(!Path.GetExtension(full).Equals(".exe",StringComparison.OrdinalIgnoreCase))throw new IOException(L.T("Ожидается установщик EXE."));
             using(var guard=new FileStream(full,FileMode.Open,FileAccess.Read,FileShare.Read)){
                 var file=new WinFile{Path=full,Handle=guard.SafeFileHandle.DangerousGetHandle()};var ptr=Marshal.AllocHGlobal(Marshal.SizeOf(file));
                 try{
                     Marshal.StructureToPtr(file,ptr,false);
                     var action=new Guid("00AAC56B-CD44-11D0-8CC2-00C04FC295EE");
-                    if(WinVerifyTrust(new IntPtr(-1),ref action,new TrustData{File=ptr})!=0)throw new IOException("Windows не подтвердила подпись выбранного файла.");
+                    if(WinVerifyTrust(new IntPtr(-1),ref action,new TrustData{File=ptr})!=0)throw new IOException(L.T("Windows не подтвердила подпись выбранного файла."));
                 }finally{Marshal.DestroyStructure(ptr,typeof(WinFile));Marshal.FreeHGlobal(ptr);}
                 using(var cert=new X509Certificate2(X509Certificate.CreateFromSignedFile(full))){
                     if(!cert.GetNameInfo(X509NameType.SimpleName,false).Equals(publisher,StringComparison.OrdinalIgnoreCase))
-                        throw new IOException("Установщик должен быть подписан "+publisher+".");
+                        throw new IOException(L.T("Установщик должен быть подписан ")+publisher+".");
                 }
             }
         }

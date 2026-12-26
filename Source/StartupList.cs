@@ -7,7 +7,7 @@ using Microsoft.Win32;
 
 namespace Clicknwin {
     internal sealed class StartupRow {
-        internal string Name,Source,Path,Group,Entry,Identity,TrayId,Family,Reason,IconPath,DisplayPath,TaskProfile;
+        internal string Name,Source,Path,Group,Entry,Identity,TrayId,Family,Reason,IconPath,DisplayPath,TaskProfile,ShortcutArguments;
         internal System.Windows.Media.Imaging.BitmapSource PackageImage;
         internal bool On,Locked,Personal,Missing,NeedsAdmin;
         internal bool Editable {get{return !Locked && (TrayId!=null||Group!=null);}}
@@ -19,7 +19,7 @@ namespace Clicknwin {
         internal static RegistryKey User=Registry.CurrentUser,Machine=Registry.LocalMachine;
         internal static string SharedFolder=Environment.GetFolderPath(Environment.SpecialFolder.CommonStartup);
         internal static string Folder=Environment.GetFolderPath(Environment.SpecialFolder.Startup);
-        static void Release(object obj){if(obj!=null && Marshal.IsComObject(obj))Marshal.FinalReleaseComObject(obj);}
+        static void Release(object obj){if(obj!=null && Marshal.IsComObject(obj))Marshal.ReleaseComObject(obj);}
         static string LocalExe(string command){
             if(String.IsNullOrWhiteSpace(command))return null;
             string text=Environment.ExpandEnvironmentVariables(command.Trim());
@@ -40,10 +40,10 @@ namespace Clicknwin {
             var b=raw as byte[];
             bool canEdit=raw==null || b!=null && b.Length==12 && (b[0]==2||b[0]==3||b[0]==6||b[0]==7) && (BitConverter.ToInt32(b,0)==b[0]);
             bool active=b==null||b.Length==0||(b[0]&1)==0;
-            string reason=canEdit?null:"Формат состояния Windows не поддерживается.";
-            if(path==null)reason="Не удалось определить путь к программе.";
-            else if(path.StartsWith(Platform.Win+"\\",StringComparison.OrdinalIgnoreCase)||name.Equals("SecurityHealth",StringComparison.OrdinalIgnoreCase))reason="Системная запись Windows.";
-            else if(!File.Exists(path))reason="Файл не найден.";
+            string reason=canEdit?null:L.T("Формат состояния Windows не поддерживается.");
+            if(path==null)reason=L.T("Не удалось определить путь к программе.");
+            else if(path.StartsWith(Platform.Win+"\\",StringComparison.OrdinalIgnoreCase)||name.Equals("SecurityHealth",StringComparison.OrdinalIgnoreCase))reason=L.T("Системная запись Windows.");
+            else if(!File.Exists(path))reason=L.T("Файл не найден.");
             canEdit=reason==null;
             string title=group=="StartupFolder"?Path.GetFileNameWithoutExtension(name):name;
             if(title.StartsWith("MicrosoftEdgeAutoLaunch_",StringComparison.OrdinalIgnoreCase))title="Microsoft Edge";
@@ -58,31 +58,27 @@ namespace Clicknwin {
                 foreach(string name in k.GetValueNames()){
                     string line=k.GetValue(name,null,RegistryValueOptions.DoNotExpandEnvironmentNames) as string;
                     if(String.IsNullOrWhiteSpace(line)||String.IsNullOrWhiteSpace(name))continue;
-                    list.Add(Entry(root,wow?"Run32":"Run",name,LocalExe(line),root==User?"Реестр · мой профиль":wow?"Реестр · все, 32 бита":"Реестр · все пользователи",line));
+                    list.Add(Entry(root,wow?"Run32":"Run",name,LocalExe(line),root==User?L.T("Реестр · мой профиль"):wow?L.T("Реестр · все, 32 бита"):L.T("Реестр · все пользователи"),line));
                 }
             }
         }
         static void Shortcuts(List<StartupRow> list,string dir,RegistryKey root){
             if(!Directory.Exists(dir))return;
-            dynamic shell=Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
-            try{
-                foreach(var f in new DirectoryInfo(dir).EnumerateFiles()){
-                    if((f.Attributes&(FileAttributes.System|FileAttributes.ReparsePoint|FileAttributes.Hidden))!=0 || f.Name.Equals("desktop.ini",StringComparison.OrdinalIgnoreCase))continue;
-                    string path=null,args=null;
-                    if(f.Extension.Equals(".lnk",StringComparison.OrdinalIgnoreCase)){
-                        dynamic link=null;
-                        try{link=shell.CreateShortcut(f.FullName);path=LocalExe((string)link.TargetPath);args=(string)link.Arguments;}
-                        catch(COMException){}finally{Release(link);}
-                    }else if(f.Extension.Equals(".exe",StringComparison.OrdinalIgnoreCase))path=f.FullName;
-                    var row=Entry(root,"StartupFolder",f.Name,path,root==User?"Папка · мой профиль":"Папка · все пользователи",f.FullName+"|"+f.Length+"|"+f.LastWriteTimeUtc.Ticks);
-                    if(row!=null&&root==User&&path!=null&&String.Equals(Path.GetFileName(path),"clicknwin.exe",StringComparison.OrdinalIgnoreCase)){
-                        var known=TrayApp.All.FirstOrDefault(x=>String.Equals(f.Name,"clicknwin-"+x.Id+".lnk",StringComparison.OrdinalIgnoreCase)&&args=="--tray-open "+x.Id);
-                        if(known!=null){row.Name=known.Name;row.Source="Ярлык Click'n'Win";row.TrayId=known.Id;}
-                        else if(args=="--music-bar"){row.Name="Click'n'Win · Музыка на панели задач";row.Source="Ярлык Click'n'Win Music";}
-                    }
-                    if(row!=null)list.Add(row);
+            foreach(var f in new DirectoryInfo(dir).EnumerateFiles()){
+                if((f.Attributes&(FileAttributes.System|FileAttributes.ReparsePoint|FileAttributes.Hidden))!=0 || f.Name.Equals("desktop.ini",StringComparison.OrdinalIgnoreCase))continue;
+                string path=null,args=null;
+                if(f.Extension.Equals(".lnk",StringComparison.OrdinalIgnoreCase)){
+                    try{ReadLink(f.FullName,out path,out args);}
+                    catch(COMException){}catch(IOException){}catch(UnauthorizedAccessException){}catch(ArgumentException){}
+                }else if(f.Extension.Equals(".exe",StringComparison.OrdinalIgnoreCase))path=f.FullName;
+                var row=Entry(root,"StartupFolder",f.Name,path,root==User?L.T("Папка · мой профиль"):L.T("Папка · все пользователи"),f.FullName+"|"+f.Length+"|"+f.LastWriteTimeUtc.Ticks);
+                if(row!=null&&root==User&&path!=null&&String.Equals(Path.GetFileName(path),"clicknwin.exe",StringComparison.OrdinalIgnoreCase)){
+                    var known=TrayApp.All.FirstOrDefault(x=>String.Equals(f.Name,"clicknwin-"+x.Id+".lnk",StringComparison.OrdinalIgnoreCase)&&args=="--tray-open "+x.Id);
+                    if(known!=null){row.Name=known.Name;row.Source=L.T("Ярлык Click'n'Win");row.TrayId=known.Id;}
+                    else if(args=="--music-bar"){row.Name=L.T("Click'n'Win · Музыка на панели задач");row.Source=L.T("Ярлык Click'n'Win Music");}
                 }
-            }finally{Release(shell);}
+                if(row!=null){row.ShortcutArguments=args??"";list.Add(row);}
+            }
         }
         static void Packaged(List<StartupRow> list){
             using(var all=User.OpenSubKey(AppData)){
@@ -98,7 +94,7 @@ namespace Clicknwin {
                             string title=known!=null?known.Name:family.Split('_')[0];
                             if(known==null)title=StoreName(title);
                             list.Add(new StartupRow{Name=title,Entry=id,Family=family,Group="Package",Identity=family+"!"+id,
-                                Source="Приложение Windows · "+id,Locked=state>=3,Reason=state>=3?"Управляется политикой Windows.":null,On=state==2||state==4});
+                                Source=L.T("Приложение Windows · ")+id,Locked=state>=3,Reason=state>=3?L.T("Управляется политикой Windows."):null,On=state==2||state==4});
                         }
                     }
                 }
@@ -117,7 +113,7 @@ namespace Clicknwin {
                             dynamic trigger=triggers[j];
                             try{
                                 if((int)trigger.Type!=9&&(int)trigger.Type!=8)continue;
-                                string kind=(int)trigger.Type==9?"при входе":"при включении";
+                                string kind=(int)trigger.Type==9?L.T("при входе"):L.T("при включении");
                                 list.Add(TaskEntry(task,definition,kind,(bool)trigger.Enabled,(int)trigger.Type==9 && triggers.Count==1));
                                 break;
                             }finally{Release(trigger);}
@@ -143,15 +139,15 @@ namespace Clicknwin {
         }
         internal static string SystemList(){
             var tasks=new List<StartupRow>();LogonTasks(tasks,true);
-            var lines=new List<string>{"Планировщик · при входе и включении компьютера"};
-            foreach(var t in tasks.OrderBy(x=>x.Entry))lines.Add((t.On?"Вкл.":"Выкл.")+"   "+t.Entry+"   ·   "+t.Source);
-            lines.Add("");lines.Add("Службы с автоматическим запуском");
+            var lines=new List<string>{L.T("Планировщик · при входе и включении компьютера")};
+            foreach(var t in tasks.OrderBy(x=>x.Entry))lines.Add((t.On?L.T("Вкл."):L.T("Выкл."))+"   "+t.Entry+"   ·   "+t.Source);
+            lines.Add("");lines.Add(L.T("Службы с автоматическим запуском"));
             using(var query=new System.Management.ManagementObjectSearcher("SELECT Name,DisplayName,State FROM Win32_Service WHERE StartMode='Auto'"))
             using(var rows=query.Get()){
                 var services=new List<string>();
                 foreach(System.Management.ManagementObject row in rows)using(row){
                     string state=Convert.ToString(row["State"]);
-                    services.Add(row["DisplayName"]+"  ·  "+row["Name"]+"  ·  "+(state=="Running"?"Работает":state=="Stopped"?"Остановлена":state));
+                    services.Add(row["DisplayName"]+"  ·  "+row["Name"]+"  ·  "+(state=="Running"?L.T("Работает"):state=="Stopped"?L.T("Остановлена"):state));
                 }
                 lines.AddRange(services.OrderBy(x=>x));
             }
@@ -160,7 +156,10 @@ namespace Clicknwin {
         static void ReadSource(Action scan){
             try{scan();}catch(UnauthorizedAccessException){}catch(System.Security.SecurityException){}catch(IOException){}catch(COMException){}
         }
-        internal static StartupRow[] Read(){
+        // Task Scheduler can share wrappers across STA scans. Serialize snapshots, including cancelled page loads.
+        static readonly object InventoryLock=new object();
+        internal static StartupRow[] Read(){lock(InventoryLock)return ReadInventory();}
+        static StartupRow[] ReadInventory(){
             var list=new List<StartupRow>();
             ReadSource(()=>RegistryItems(list,User,false));
             ReadSource(()=>RegistryItems(list,Machine,false));ReadSource(()=>RegistryItems(list,Machine,true));

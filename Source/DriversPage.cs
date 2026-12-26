@@ -24,7 +24,7 @@ namespace Clicknwin {
                 list.Add(new DriverEntry{Inf=match.Value,File=values.ElementAtOrDefault(1)??match.Value,
                     Company=values.ElementAtOrDefault(2)??"",Version=version.Value,Device=values.ElementAtOrDefault(3)??"",Raw=record.Trim()});
             }
-            if(list.Count==0&&Regex.IsMatch(info,@"\boem\d+\.inf\b",RegexOptions.IgnoreCase))throw new IOException("Windows изменила формат отчёта PnPUtil.");
+            if(list.Count==0&&Regex.IsMatch(info,@"\boem\d+\.inf\b",RegexOptions.IgnoreCase))throw new IOException(L.T("Windows изменила формат отчёта PnPUtil."));
             var names=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
             try{
                 using(var query=new ManagementObjectSearcher("SELECT InfName,DeviceName FROM Win32_PnPSignedDriver"))
@@ -41,15 +41,15 @@ namespace Clicknwin {
         void DriversDialog(){showDrivers=true;Go("drivers");}
         bool showDrivers;
         void DriversPage(){
-            FeatureGroup("Рекомендуем начать с копии",new[]{"drivers-export","optional-updates"}.Select(Item));
-            FeatureGroup("Установить драйверы",new[]{"drivers-install","drivers-folder","devices-scan","devices"}.Select(Item));
-            FeatureGroup("Управление пакетами",new[]{"old-drivers","driver-remove","drivers-manual","driver-store"}.Select(Item));
-            Subhead("Установленные драйверы");
+            FeatureGroup(L.T("Рекомендуем начать с копии"),new[]{"drivers-export","optional-updates"}.Select(Item));
+            FeatureGroup(L.T("Установить драйверы"),new[]{"drivers-install","drivers-folder","devices-scan","devices"}.Select(Item));
+            FeatureGroup(L.T("Управление пакетами"),new[]{"old-drivers","driver-remove","drivers-manual","driver-store"}.Select(Item));
+            Subhead(L.T("Установленные драйверы"));
             if(driverEntries==null){
-                Loading("Читаем хранилище драйверов Windows…",ct=>DriverInventory(),v=>driverEntries=v);return;
+                Loading(L.T("Читаем хранилище драйверов Windows…"),ct=>DriverInventory(),v=>driverEntries=v);return;
             }
-            var input=new TextBox{Padding=new Thickness(10,6,9,6),ToolTip="Поиск по устройству, издателю, версии или INF-файлу"};
-            V.Name(input,"act-drivers-list","Поиск по установленным драйверам");
+            var input=new TextBox{Padding=new Thickness(10,6,9,6),ToolTip=L.T("Поиск по устройству, издателю, версии или INF-файлу")};
+            V.Name(input,"act-drivers-list",L.T("Поиск по установленным драйверам"));
             var caption=V.Text("",12,"Muted");caption.Margin=V.M(0,8);body.Children.Add(caption);
             input.Margin=V.M(0,10);body.Children.Add(input);
             var results=new StackPanel();body.Children.Add(V.Box(results));int count=12;
@@ -58,16 +58,16 @@ namespace Clicknwin {
                 results.Children.Clear();
                 string filter=input.Text.Trim();
                 var data=driverEntries.Where(d=>(d.Device+"\n"+d.Raw).IndexOf(filter,StringComparison.CurrentCultureIgnoreCase)>=0).ToArray();
-                caption.Text="Сторонние пакеты в хранилище Windows · "+data.Length+" из "+driverEntries.Length+". Поиск по устройству, издателю или INF.";
+                caption.Text=L.T("Сторонние пакеты в хранилище Windows · ")+data.Length+L.T(" из ")+driverEntries.Length+L.T(". Поиск по устройству, издателю или INF.");
                 foreach(var d in data.Take(count)){
                     if(results.Children.Count>0)results.Children.Add(V.Rule());
                     var line=V.Grid(-1,0);line.Margin=new Thickness(15,9,15,9);
                     var labels=V.Stack(V.Text(String.IsNullOrWhiteSpace(d.Device)?d.File:d.Device,14,"Ink",true),V.Text(String.Join("  ·  ",new[]{d.Company,d.Version,d.File}.Where(x=>!String.IsNullOrEmpty(x))),12,"Muted"));
                     labels.Margin=new Thickness(0,0,10,0);V.At(line,labels);V.At(line,V.Text(d.Inf,13,"Muted"),1);line.ToolTip=d.Raw;results.Children.Add(line);
                 }
-                if(data.Length==0)results.Children.Add(V.Box(V.Text("Пакеты не найдены.",13,"Muted"),"Card",8,15,false));
+                if(data.Length==0)results.Children.Add(V.Box(V.Text(L.T("Пакеты не найдены."),13,"Muted"),"Card",8,15,false));
                 if(data.Length>count){
-                    var next=V.Btn("Показать ещё "+Math.Min(20,data.Length-count),()=>{count+=20;draw();});
+                    var next=V.Btn(L.T("Показать ещё ")+Math.Min(20,data.Length-count),()=>{count+=20;draw();});
                     next.Margin=new Thickness(12);next.HorizontalAlignment=HorizontalAlignment.Left;results.Children.Add(next);
                 }
             };

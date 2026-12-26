@@ -27,45 +27,45 @@ namespace Clicknwin {
         }
         internal static long AvailableBytes(){
             var mem=new MemoryInfo{Length=(uint)Marshal.SizeOf(typeof(MemoryInfo))};
-            if(!GlobalMemoryStatusEx(ref mem))throw new IOException("Системный счётчик памяти недоступен.");
+            if(!GlobalMemoryStatusEx(ref mem))throw new IOException(L.T("Системный счётчик памяти недоступен."));
             return (long)mem.Available;
         }
         internal static ComputerDetails Collect(){
             var info=new ComputerDetails();
             info.SystemName=Platform.WindowsName.Trim();
-            info.Build="Сборка "+Platform.Build+"."+Registry.GetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows NT\CurrentVersion","UBR",0)+"  ·  x64";
+            info.Build=L.T("Сборка ")+Platform.Build+"."+Registry.GetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows NT\CurrentVersion","UBR",0)+"  ·  x64";
             var span=TimeSpan.FromMilliseconds(GetTickCount64());
-            info.Up=(span.Days>0?span.Days+" дн. ":"")+span.Hours+" ч "+span.Minutes+" мин";
+            info.Up=(span.Days>0?span.Days+L.T(" дн. "):"")+span.Hours+L.T(" ч ")+span.Minutes+L.T(" мин");
             var mem=new MemoryInfo{Length=(uint)Marshal.SizeOf(typeof(MemoryInfo))};
             if(GlobalMemoryStatusEx(ref mem)){
                 info.MemoryTotal=Platform.Size((long)mem.Physical);
                 info.Memory=Platform.Size((long)mem.Available);
-            }else info.Memory=info.MemoryTotal="Нет данных";
+            }else info.Memory=info.MemoryTotal=L.T("Нет данных");
             Query("Name,NumberOfCores,NumberOfLogicalProcessors FROM Win32_Processor",o=>{
-                info.Add("Процессор",Read(o,"Name")+"\r\nЯдра — "+Read(o,"NumberOfCores")+"   ·   Потоки — "+Read(o,"NumberOfLogicalProcessors"));
+                info.Add(L.T("Процессор"),Read(o,"Name")+L.T("\r\nЯдра — ")+Read(o,"NumberOfCores")+L.T("   ·   Потоки — ")+Read(o,"NumberOfLogicalProcessors"));
             });
-            if(info.Rows.Count==0)info.Add("Процессор",Convert.ToString(Registry.GetValue(@"HKEY_LOCAL_MACHINE\HARDWARE\DESCRIPTION\System\CentralProcessor\0","ProcessorNameString","")));
-            Query("Name,DriverVersion FROM Win32_VideoController",o=>info.Add("Графика",Read(o,"Name")+"\r\nДрайвер "+Read(o,"DriverVersion")));
+            if(info.Rows.Count==0)info.Add(L.T("Процессор"),Convert.ToString(Registry.GetValue(@"HKEY_LOCAL_MACHINE\HARDWARE\DESCRIPTION\System\CentralProcessor\0","ProcessorNameString","")));
+            Query("Name,DriverVersion FROM Win32_VideoController",o=>info.Add(L.T("Графика"),Read(o,"Name")+L.T("\r\nДрайвер ")+Read(o,"DriverVersion")));
             var modules=new List<string>();
             Query("Capacity,ConfiguredClockSpeed,Speed FROM Win32_PhysicalMemory",o=>{
                 long capacity;string speed=Read(o,"ConfiguredClockSpeed");
                 if(speed==""||speed=="0")speed=Read(o,"Speed");
-                if(Int64.TryParse(Read(o,"Capacity"),out capacity))modules.Add(Platform.Size(capacity)+(speed==""||speed=="0"?"":" · "+speed+" МТ/с"));
+                if(Int64.TryParse(Read(o,"Capacity"),out capacity))modules.Add(Platform.Size(capacity)+(speed==""||speed=="0"?"":" · "+speed+L.T(" МТ/с")));
             });
-            if(modules.Count>0)info.Add("Память",String.Join("   +   ",modules.GroupBy(m=>m).Select(g=>(g.Count()>1?g.Count()+" × ":"")+g.Key)));
-            Query("Manufacturer,Product FROM Win32_BaseBoard",o=>info.Add("Плата",Read(o,"Manufacturer")+" "+Read(o,"Product")));
+            if(modules.Count>0)info.Add(L.T("Память"),String.Join("   +   ",modules.GroupBy(m=>m).Select(g=>(g.Count()>1?g.Count()+" × ":"")+g.Key)));
+            Query("Manufacturer,Product FROM Win32_BaseBoard",o=>info.Add(L.T("Плата"),Read(o,"Manufacturer")+" "+Read(o,"Product")));
             Query("SMBIOSBIOSVersion,Manufacturer FROM Win32_BIOS",o=>info.Add("BIOS",Read(o,"Manufacturer")+" · "+Read(o,"SMBIOSBIOSVersion")));
             Query("Model,Size FROM Win32_DiskDrive WHERE MediaType='Fixed hard disk media'",o=>{
-                long size;if(Int64.TryParse(Read(o,"Size"),out size))info.Add("Накопитель",Read(o,"Model")+" · "+Platform.Size(size));
+                long size;if(Int64.TryParse(Read(o,"Size"),out size))info.Add(L.T("Накопитель"),Read(o,"Model")+" · "+Platform.Size(size));
             });
             foreach(var d in DriveInfo.GetDrives().Where(d=>d.DriveType==DriveType.Fixed)){
-                try{if(d.IsReady)info.Add("Том "+d.Name.TrimEnd('\\'),d.DriveFormat+"   ·   Доступно "+Platform.Size(d.AvailableFreeSpace)+" из "+Platform.Size(d.TotalSize));}
+                try{if(d.IsReady)info.Add(L.T("Том ")+d.Name.TrimEnd('\\'),d.DriveFormat+L.T("   ·   Доступно ")+Platform.Size(d.AvailableFreeSpace)+L.T(" из ")+Platform.Size(d.TotalSize));}
                 catch(IOException){}catch(UnauthorizedAccessException){}
             }
             return info;
         }
         internal string Report(){
-            return SystemName+"\r\n"+Build+"\r\nВремя работы — "+Up+"\r\nОЗУ — "+MemoryTotal+", доступно "+Memory+"\r\n"+
+            return SystemName+"\r\n"+Build+L.T("\r\nВремя работы — ")+Up+L.T("\r\nОЗУ — ")+MemoryTotal+L.T(", доступно ")+Memory+"\r\n"+
                 String.Join("\r\n",Rows.Select(p=>p.Key+" — "+p.Value));
         }
     }

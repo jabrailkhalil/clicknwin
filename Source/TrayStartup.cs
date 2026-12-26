@@ -103,16 +103,16 @@ namespace Clicknwin {
         internal static bool External(TrayInfo item){return item.Startup==Windows;}
         internal static string Change(TrayApp app,bool on){
             var info=Read().First(t=>t.App==app);
-            if(on==info.Automatic)return "Автозапуск уже настроен.";
-            if(External(info))throw new IOException("Этим запуском управляет Windows. Измените его в параметрах автозагрузки.");
+            if(on==info.Automatic)return L.T("Автозапуск уже настроен.");
+            if(External(info))throw new IOException(L.T("Этим запуском управляет Windows. Измените его в параметрах автозагрузки."));
             if(info.TaskPresent && info.Startup!=Managed){
-                if(!RegisteredTask(info,on))throw new IOException("Задача MiniBin изменилась.");
+                if(!RegisteredTask(info,on))throw new IOException(L.T("Задача MiniBin изменилась."));
             }else{
                 var path=Link(app);Platform.EnsureNormal(path);
                 if(on){
-                    if(!info.Installed)throw new IOException("Сначала установите "+app.Name+".");
-                    if(File.Exists(path) && info.ExistingLink==null)throw new IOException("Имя ярлыка уже занято.");
-                    if(!Approved("StartupFolder",Path.GetFileName(path)))throw new IOException("Ярлык отключён в параметрах автозагрузки Windows.");
+                    if(!info.Installed)throw new IOException(L.T("Сначала установите ")+app.Name+".");
+                    if(File.Exists(path) && info.ExistingLink==null)throw new IOException(L.T("Имя ярлыка уже занято."));
+                    if(!Approved("StartupFolder",Path.GetFileName(path)))throw new IOException(L.T("Ярлык отключён в параметрах автозагрузки Windows."));
                     if(!info.IsStore && !info.Builtin)app.Remember(info.Path);
                     Directory.CreateDirectory(Folder);
                     dynamic shell=Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
@@ -126,8 +126,8 @@ namespace Clicknwin {
                     }finally{Marshal.FinalReleaseComObject(shell);}
                 }else if(info.ExistingLink!=null)File.Delete(info.ExistingLink);
             }
-            if(Read().First(t=>t.App==app).Automatic!=on)throw new IOException("Не удалось проверить автозапуск "+app.Name+".");
-            return (on?"Автозапуск включён. ":"Автозапуск выключен. ")+app.Name;
+            if(Read().First(t=>t.App==app).Automatic!=on)throw new IOException(L.T("Не удалось проверить автозапуск ")+app.Name+".");
+            return (on?L.T("Автозапуск включён. "):L.T("Автозапуск выключен. "))+app.Name;
         }
         internal static int Open(string id){
             var info=Read().First(t=>t.App.Id==id);

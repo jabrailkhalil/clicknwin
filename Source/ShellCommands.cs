@@ -21,14 +21,14 @@ namespace Clicknwin {
             if(shift)key.SetValue("Extended","");else key.DeleteValue("Extended",false);
             key.SetValue("Position",position);
             if(!Object.Equals(key.GetValue("Position"),position) || (key.GetValue("Extended")!=null)!=shift)
-                throw new IOException("Windows не подтвердила расположение команды.");
+                throw new IOException(L.T("Windows не подтвердила расположение команды."));
         }
         static IEnumerable<string> Registered(){
             foreach(var verb in Titles.Keys)if(Active(verb))foreach(string path in Keys(verb))yield return path;
             foreach(bool copy in new[]{true,false})if(ContextMenu.Active(copy))yield return ContextMenu.PathFor(copy);
         }
         internal static void SetOption(string name,bool value){
-            if(name!="ShiftOnly" && name!="AtTop")throw new ArgumentException("Неизвестный параметр меню.");
+            if(name!="ShiftOnly" && name!="AtTop")throw new ArgumentException(L.T("Неизвестный параметр меню."));
             bool before=Option(name);
             var targets=Registered().ToArray();
             using(var options=User.CreateSubKey(Options)){
@@ -89,12 +89,12 @@ namespace Clicknwin {
                 }else{
                     using(var root=User.OpenSubKey(path)){
                         if(root==null || !Object.Equals(root.GetValue("MUIVerb"),Titles[verb]))continue;
-                        if(root.GetSubKeyNames().Any(n=>n!="command"))throw new IOException("Другие команды в разделе "+path+".");
+                        if(root.GetSubKeyNames().Any(n=>n!="command"))throw new IOException(L.T("Другие команды в разделе ")+path+".");
                     }
                     User.DeleteSubKey(path+@"\command",false);User.DeleteSubKey(path,false);
                 }
             }
-            if(Active(verb)!=enabled)throw new IOException("Windows не подтвердила состояние меню.");
+            if(Active(verb)!=enabled)throw new IOException(L.T("Windows не подтвердила состояние меню."));
             if(User==Registry.CurrentUser)Platform.SHChangeNotify(0x08000000,0,null,IntPtr.Zero);
         }
         static bool Confirm(string message){
@@ -110,11 +110,11 @@ namespace Clicknwin {
                 case "regedit":Platform.Open(Path.Combine(Platform.Win,"regedit.exe"));break;
                 case "clear":Clipboard.Clear();break;
                 case "restart":
-                    if(Confirm("Перезапустить Проводник и сбросить кэш значков и эскизов? Завершите операции с файлами. Панель задач ненадолго исчезнет."))ExplorerRefresh.Rebuild();
+                    if(Confirm(L.T("Перезапустить Проводник и сбросить кэш значков и эскизов? Завершите операции с файлами. Панель задач ненадолго исчезнет.")))ExplorerRefresh.Rebuild();
                     break;
                 case "extract":
-                    if(!Directory.Exists(path) || Directory.GetParent(path)==null)throw new IOException("Выберите папку внутри диска.");
-                    if(Confirm("Переместить содержимое на уровень выше, затем убрать пустую папку?\r\n\r\n"+path+"\r\n\r\nПри совпадении имён операция будет отменена."))Extract(path);
+                    if(!Directory.Exists(path) || Directory.GetParent(path)==null)throw new IOException(L.T("Выберите папку внутри диска."));
+                    if(Confirm(L.T("Переместить содержимое на уровень выше, затем убрать пустую папку?\r\n\r\n")+path+L.T("\r\n\r\nПри совпадении имён операция будет отменена.")))Extract(path);
                     break;
                 case "jpg":case "ico":ConvertPicture(path,verb);break;
             }
@@ -122,22 +122,22 @@ namespace Clicknwin {
         }
         internal static void Extract(string source){
             string path=Path.GetFullPath(source).TrimEnd('\\');
-            if(path.StartsWith(@"\\") || path.Length<4 || !Directory.Exists(path))throw new IOException("Выберите локальную папку.");
+            if(path.StartsWith(@"\\") || path.Length<4 || !Directory.Exists(path))throw new IOException(L.T("Выберите локальную папку."));
             Platform.EnsureNormal(path);
             string parent=Path.GetDirectoryName(path);
             if(parent==null || (File.GetAttributes(path)&(FileAttributes.Hidden|FileAttributes.System))!=0)
-                throw new IOException("Эту папку нельзя разобрать.");
+                throw new IOException(L.T("Эту папку нельзя разобрать."));
             var protectedFolders=FolderIcons.MachineFolders().Concat(FolderIcons.PersonalFolders()).Select(f=>f.Path)
                 .Concat(new[]{Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData)});
             if(protectedFolders.Any(p=>String.Equals(p,path,StringComparison.OrdinalIgnoreCase)))
-                throw new IOException("Выберите обычную папку.");
+                throw new IOException(L.T("Выберите обычную папку."));
             var moves=Directory.GetFileSystemEntries(path).Select(file=>new{From=file,To=Path.Combine(parent,Path.GetFileName(file)),Dir=Directory.Exists(file)}).ToArray();
-            if(moves.Length==0)throw new IOException("В папке нет файлов.");
+            if(moves.Length==0)throw new IOException(L.T("В папке нет файлов."));
             foreach(var f in moves){
                 Platform.EnsureNormal(f.From);
-                if(File.Exists(f.To)||Directory.Exists(f.To))throw new IOException("Совпадение имени. Содержимое осталось на месте.\r\n"+f.To);
+                if(File.Exists(f.To)||Directory.Exists(f.To))throw new IOException(L.T("Совпадение имени. Содержимое осталось на месте.\r\n")+f.To);
                 if(Path.GetFileName(f.From).Equals("desktop.ini",StringComparison.OrdinalIgnoreCase))
-                    throw new IOException("В папке есть собственный desktop.ini. Перенос отменён, чтобы сохранить оформление.");
+                    throw new IOException(L.T("В папке есть собственный desktop.ini. Перенос отменён, чтобы сохранить оформление."));
             }
             int done=0;
             try{
@@ -184,14 +184,14 @@ namespace Clicknwin {
             byte[] data;
             using(var stream=File.OpenRead(path)){
                 var src=BitmapDecoder.Create(stream,BitmapCreateOptions.PreservePixelFormat,BitmapCacheOption.OnDemand).Frames[0];
-                if((long)src.PixelWidth*src.PixelHeight>60000000)throw new IOException("Разрешение больше 60 мегапикселей.");
+                if((long)src.PixelWidth*src.PixelHeight>60000000)throw new IOException(L.T("Разрешение больше 60 мегапикселей."));
                 if(format=="ico")data=Icon(src);
                 else if(format=="jpg"){
                     var view=new DrawingVisual();var bounds=new Rect(0,0,src.PixelWidth,src.PixelHeight);
                     using(var dc=view.RenderOpen()){dc.DrawRectangle(Brushes.White,null,bounds);dc.DrawImage(src,bounds);}
                     var bitmap=new RenderTargetBitmap(src.PixelWidth,src.PixelHeight,96,96,PixelFormats.Pbgra32);bitmap.Render(view);
                     data=Encode(bitmap,new JpegBitmapEncoder{QualityLevel=95});
-                }else throw new IOException("Неизвестный формат.");
+                }else throw new IOException(L.T("Неизвестный формат."));
             }
             string main=Path.Combine(Path.GetDirectoryName(path),Path.GetFileNameWithoutExtension(path));
             string target=main+"."+format;

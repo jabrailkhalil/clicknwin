@@ -67,7 +67,7 @@ namespace Clicknwin {
                 folders.Add(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory));
                 folders.AddRange(Directory.GetLogicalDrives());
                 int done=Update(folders);
-                string msg="Обновлено эскизов папок: "+done+". "+ExplorerRefresh.RefreshOpenWindows();
+                string msg=L.T("Обновлено эскизов папок: ")+done+". "+ExplorerRefresh.RefreshOpenWindows();
                 using(var output=Console.OpenStandardOutput()){
                     var bytes=Encoding.UTF8.GetBytes(msg);
                     output.Write(bytes,0,bytes.Length);
@@ -82,11 +82,11 @@ namespace Clicknwin {
             using(var child=Process.Start(start)){
                 if(!child.WaitForExit(16000)){
                     try{child.Kill();}catch(InvalidOperationException){}
-                    throw new IOException("Истекло время обновления эскизов. Проводник оставлен открытым.");
+                    throw new IOException(L.T("Истекло время обновления эскизов. Проводник оставлен открытым."));
                 }
                 string result=child.StandardOutput.ReadToEnd();
                 if(child.ExitCode!=0 || String.IsNullOrWhiteSpace(result))
-                    throw new IOException("Не удалось обновить все эскизы открытых папок. Нажмите F5 в нужном окне.");
+                    throw new IOException(L.T("Не удалось обновить все эскизы открытых папок. Нажмите F5 в нужном окне."));
                 return result;
             }
         }

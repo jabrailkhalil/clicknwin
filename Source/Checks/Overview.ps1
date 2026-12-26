@@ -1,4 +1,4 @@
-param([Parameter(Mandatory=$true)][string]$Exe)
+﻿param([Parameter(Mandatory=$true)][string]$Exe)
 $ErrorActionPreference='Stop'
 Add-Type -AssemblyName WindowsBase,PresentationFramework,PresentationCore,System.Management
 $a=[Reflection.Assembly]::LoadFrom($Exe)
@@ -57,6 +57,17 @@ try{
     $arch=SeedTestFile 'Local\Temp\user.zip'
     $state=SeedTestFile 'Local\Packages\Test\TempState\old.cache'
     $doc=SeedTestFile 'Local\Packages\Test\TempState\letter.docx'
+    $miro=SeedTestFile 'Roaming\RealtimeBoard\Cache\Cache_Data\image'
+    $miroDB=SeedTestFile 'Roaming\RealtimeBoard\IndexedDB\session'
+    $editor=SeedTestFile 'Roaming\Windsurf\Code Cache\js\entry'
+    $editorPrefs=SeedTestFile 'Roaming\Windsurf\User\settings.json'
+    $thunder=SeedTestFile 'Local\Thunderbird\Profiles\p\cache2\entries\0001'
+    $mail=SeedTestFile 'Local\Thunderbird\Profiles\p\Mail\Inbox'
+    $outlook=SeedTestFile 'Local\Microsoft\Olk\EBWebView\Profile 8\GPUCache\data_1'
+    $outlookData=SeedTestFile 'Local\Microsoft\Olk\EBWebView\Profile 8\Service Worker\CacheStorage\offline'
+    $github=SeedTestFile 'Roaming\GitHub Desktop\DawnWebGPUCache\one'
+    $otherApp=SeedTestFile 'Roaming\Unknown App\Cache\Cache_Data\private'
+    $beta=SeedTestFile 'Local\Google\Chrome Beta\User Data\Default\Cache\Cache_Data\a'
     $items=$cache.GetMethod('Inspect',$st).Invoke($null,@($local,$roaming,$ct))
     $map=@{}
     foreach($entry in $items){$map[(TestField $entry 'Id')]=$entry}
@@ -66,12 +77,51 @@ try{
         if($files.Count -ne $count){throw ('Unexpected files: '+$id)}
         foreach($file in $files){if(!$file.Path.StartsWith($root+'\') -or $file.Path -notin $eligible,$changed,$locked,$shader,$chromium,$firefox,$image){throw 'Scope'}}
     }
-    $expectedExtra=@{'epic'=$epic;'steam'=$steam;'reports'=$report;'dumps'=$dump;'adobe'=$clip;'temp-extra'=$extra;'app-temp'=$state}
+    $expectedExtra=@{'miro'=$miro;'windsurf'=$editor;'github'=$github;'thunderbird'=$thunder;'outlook'=$outlook;'chromebeta'=$beta;'epic'=$epic;'steam'=$steam;'reports'=$report;'dumps'=$dump;'adobe'=$clip;'temp-extra'=$extra;'app-temp'=$state}
     foreach($id in $expectedExtra.Keys){
         $files=TestField $map[$id] 'Files'
         if($files.Count -ne 1 -or $files[0].Path -ne $expectedExtra[$id]){throw ('Extra scope '+$id)}
     }
     foreach($item in $items){foreach($file in (TestField $item 'Files')){if(!$file.Path.StartsWith($root+'\')){throw 'Wrong test root'}}}
+    foreach($item in $items){foreach($file in (TestField $item 'Files')){
+        if($file.Path -in $miroDB,$editorPrefs,$mail,$outlookData,$otherApp){throw 'Private data in cleanup'}
+    }}
+    'PASS selected browser, WebView2, mail and editor caches, no local data'
+    $downloads=[IO.Path]::Combine($root,'Downloads')
+    $oldDownload=SeedTestFile 'Downloads\old.exe' 60
+    [IO.File]::SetCreationTimeUtc($oldDownload,[DateTime]::UtcNow.AddDays(-60))
+    $newDownload=SeedTestFile 'Downloads\fresh.jpg' 60
+    $incomplete=SeedTestFile 'Downloads\fresh.msi.crdownload'
+    $partial=SeedTestFile 'Downloads\fresh.msi'
+    $part=SeedTestFile 'Downloads\fresh.msi.part'
+    $folderFile=SeedTestFile 'Downloads\project\notes.md'
+    $scan=$cache.GetMethod('ScanDownloads',$st)
+    $d=$scan.Invoke($null,@($downloads,$ct))
+    $files=TestField $d 'Files'
+    if(!(TestField $d 'Manual') -or $files.Count -ne 2){throw 'Unexpected download scope'}
+    $old=(@($files|Where-Object Path -eq $oldDownload)[0]).PSObject.BaseObject
+    $new=(@($files|Where-Object Path -eq $newDownload)[0]).PSObject.BaseObject
+    $age=$cache.GetMethod('OlderDownload',$st)
+    $cutoff=[datetime]::UtcNow.AddDays(-30)
+    if(!$age.Invoke($null,@($old,$cutoff)) -or $age.Invoke($null,@($new,$cutoff))){throw 'Check both creation and modification'}
+    $candidate=$cache.GetMethod('CanRecycle',$ins)
+    if(!$candidate.Invoke($d,(,$old))){throw 'Missing download'}
+    $guarded=$false
+    try{$cache.GetMethod('Execute',$ins).Invoke($d,@($ct,$null))|Out-Null}catch{$guarded=$_.Exception.GetBaseException() -is [InvalidOperationException]}
+    if(!$guarded){throw 'Personal files may reach cache deletion'}
+    $busy=[IO.File]::Open($oldDownload,'Open','Read','None')
+    try{if($candidate.Invoke($d,(,$old))){throw 'Locked download'}}finally{$busy.Dispose()}
+    [IO.File]::AppendAllText($oldDownload,'modified')
+    if($candidate.Invoke($d,(,$old))){throw 'Changed download'}
+    $late=SeedTestFile 'Downloads\late.txt'
+    if($files.Count -ne 2 -or $files.Path -contains $late){throw 'Added after scan'}
+    $bin=$cache.GetMethod('PersonalScan',$st).Invoke($null,@('recycle',$ct))
+    if(!(TestField $bin 'Manual') -or (TestField $bin 'Skipped') -ne 0){throw 'Recycle bin query failed'}
+    $order=$cache.GetProperty('CleanOrder',$ins)
+    if($order.GetValue($bin,$null) -ge $order.GetValue($d,$null)){throw 'Must empty bin before downloads'}
+    $sink=[Activator]::CreateInstance($a.GetType('Clicknwin.RecycleFile+Guard'))
+    if($sink.PreDeleteItem(0,[IntPtr]::Zero) -ge 0 -or $sink.PreDeleteItem(128,[IntPtr]::Zero) -ne 0){throw 'Unsafe shell delete'}
+    'PASS opt-in Downloads and Recycle Bin, age, cancellation guard, lock and snapshot protections'
     'PASS extended caches, games, archives, reports, media and app data exclusions'
     'PASS cache scope, profiles, junction, history and cookies'
     [IO.File]::AppendAllText($changed,'changed')

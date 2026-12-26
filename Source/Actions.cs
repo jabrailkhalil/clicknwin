@@ -24,37 +24,41 @@ namespace Clicknwin {
             thread.SetApartmentState(ApartmentState.STA);thread.Start();return t.Task;
         }
         void EnableControls(bool enable){
-            shelf.IsEnabled=body.IsEnabled=navigation.IsEnabled=themeButton.IsEnabled=search.IsEnabled=enable;refreshButton.IsEnabled=enable;
+            shelf.IsEnabled=body.IsEnabled=navigation.IsEnabled=themeButton.IsEnabled=search.IsEnabled=enable;refreshButton.IsEnabled=languageButton.IsEnabled=enable;
             progress.Visibility=enable?Visibility.Collapsed:Visibility.Visible;
         }
         async void RunAction(string name,Func<Task<Outcome>> work){
-            if(busy)return;busy=true;EnableControls(false);SetStatus("Выполняется: "+name+"…","Accent");
+            if(busy)return;busy=true;EnableControls(false);SetStatus(L.T("Выполняется: ")+name+"…","Accent");
             try{
                 var result=await work();if(result==null)throw new OperationCanceledException();
                 string summary=result.Short??result.Detail;
-                Record(name,result.Partial?"Частично":"Готово",result.Detail);SetStatus(summary,result.Partial?"Alert":"Good");
+                Record(name,result.Partial?L.T("Частично"):L.T("Готово"),result.Detail);SetStatus(summary,result.Partial?"Alert":"Good");
                 if(result.Show)Sheet.Report(this,name,result.Detail,result.Search);
-            }catch(OperationCanceledException){SetStatus("Действие отменено.");}
-            catch(Win32Exception ex){if(ex.NativeErrorCode==1223)SetStatus("Запрос прав отменён.");else Error(name,ex);}
+            }catch(OperationCanceledException){SetStatus(L.T("Действие отменено."));}
+            catch(Win32Exception ex){if(ex.NativeErrorCode==1223)SetStatus(L.T("Запрос прав отменён."));else Error(name,ex);}
             catch(Exception ex){Error(name,ex);}
-            finally{busy=false;EnableControls(true);Render(true);}
+            finally{busy=false;EnableControls(true);InvalidatePrograms();Render(true);}
         }
         void Operate(Feature f,bool? toggle){
             if(busy)return;
+            if(f.Id=="clipboard-text"){TextDialog();return;}
+            if(f.Id=="mouse"){PointerDialog();return;}
+            if(f.Id=="awake"){AwakeDialog();return;}
+            if(f.Id=="batch-rename"){RenameDialog();return;}
             if(f.Id=="context-manager"){
                 if(PortableApps.Manager()!=null){
-                    try{if(!PortableApps.OpenManager())SetStatus("Редактор уже открыт. Для смены языка закройте его и откройте снова.");}
-                    catch(Win32Exception e){if(e.NativeErrorCode==1223)SetStatus("Запуск отменён.");else Error(f.Title,e);}
+                    try{if(!PortableApps.OpenManager())SetStatus(L.T("Редактор уже открыт. Для смены языка закройте его и откройте снова."));}
+                    catch(Win32Exception e){if(e.NativeErrorCode==1223)SetStatus(L.T("Запуск отменён."));else Error(f.Title,e);}
                     catch(Exception e){Error(f.Title,e);}return;
                 }
-                if(!Sheet.Confirm(this,f.Title,f.Question,"Установить"))return;
+                if(!Sheet.Confirm(this,f.Title,f.Question,L.T("Установить")))return;
                 RunAction(f.Title,async()=>{
                     string path=await Task.Run(()=>{
                         var installed=PortableApps.InstallManager();
                         ManagerLanguage.Prepare(installed);
                         return installed;
                     });
-                    return new Outcome("Файл проверен · "+path,"Установлено. Нажмите «Открыть» рядом с Context Menu Manager.");
+                    return new Outcome(L.T("Файл проверен · ")+path,L.T("Установлено. Нажмите «Открыть» рядом с Context Menu Manager."));
                 });return;
             }
             if(f.Id=="drivers-list"){DriversDialog();return;}
@@ -81,72 +85,72 @@ namespace Clicknwin {
             if(f.Id=="driver-remove"){RemoveDriver();return;}
             if(f.Id=="remove-app"){RemoveApp();return;}
             if(f.Id=="hide-arrows"&&toggle.HasValue){ArrowPreview(toggle.Value,false);return;}
-            if(f.Question!=null && toggle!=false && !Sheet.Confirm(this,f.Title,f.Question,f.Button??"Применить")){if(toggle.HasValue)Render(true);return;}
+            if(f.Question!=null && toggle!=false && !Sheet.Confirm(this,f.Title,f.Question,f.Button??L.T("Применить"))){if(toggle.HasValue)Render(true);return;}
             RunAction(f.Title,async()=>{
                 if(f.IsLink){
                     Platform.Open(f.Target,f.Args);
-                    return new Outcome(f.Target+(f.Args==null?"":" "+f.Args),"Открыто: "+f.Title+".");
+                    return new Outcome(f.Target+(f.Args==null?"":" "+f.Args),L.T("Открыто: ")+f.Title+".");
                 }
                 if(f.Read!=null){
                     bool desired=toggle.Value;await Task.Run(()=>f.Write(desired));
-                    if(f.Read()!=desired)throw new IOException("Windows вернула прежнее значение.");
+                    if(f.Read()!=desired)throw new IOException(L.T("Windows вернула прежнее значение."));
                     pending.Remove(f.Id);
-                    return new Outcome("Настройка «"+f.Title+"» "+(desired?"включена.":"выключена."));
+                    return new Outcome(L.T("Настройка «")+f.Title+"» "+(desired?L.T("включена."):L.T("выключена.")));
                 }
                 if(f.Id=="pin"){
                     PinWindows.Enable(new WindowInteropHelper(this).Handle,toggle.Value);
-                    return new Outcome(PinWindows.Enabled?"Ctrl + Пробел зарегистрировано. Выберите окно и нажмите сочетание.":"Сочетание Ctrl + Пробел освобождено.");
+                    return new Outcome(PinWindows.Enabled?L.T("Ctrl + Пробел зарегистрировано. Выберите окно и нажмите сочетание."):L.T("Сочетание Ctrl + Пробел освобождено."));
                 }
                 if(f.Id=="refresh")return new Outcome(await Sta(ExplorerRefresh.Rebuild));
                 if(f.Id=="locks"){
-                    string path=FileChoice("Выберите занятый файл","Все файлы|*.*");if(path==null)return null;
-                    string r=await Task.Run(()=>LockOwners.Find(path));return new Outcome(path+"\r\n\r\n"+r,"Проверка файла завершена.",true);
+                    string path=FileChoice(L.T("Выберите занятый файл"),L.T("Все файлы|*.*"));if(path==null)return null;
+                    string r=await Task.Run(()=>LockOwners.Find(path));return new Outcome(path+"\r\n\r\n"+r,L.T("Проверка файла завершена."),true);
                 }
                 if(f.Id=="inventory"){
-                    string r=await Task.Run(()=>InstalledApps.List());return new Outcome(r,"Список программ получен.",true,true);
+                    string r=await Task.Run(()=>InstalledApps.List());return new Outcome(r,L.T("Список программ получен."),true,true);
                 }
                 if(f.Id=="wallpaper"){
-                    string p=FileChoice("Выберите обои","Изображения|*.jpg;*.jpeg;*.png;*.bmp");if(p==null)return null;
+                    string p=FileChoice(L.T("Выберите обои"),L.T("Изображения|*.jpg;*.jpeg;*.png;*.bmp"));if(p==null)return null;
                     if(!Platform.SystemParametersInfo(20,0,p,3))throw new Win32Exception();
-                    return new Outcome("Windows приняла обои: "+p);
+                    return new Outcome(L.T("Windows приняла обои: ")+p);
                 }
                 if(f.Id=="store-cache"){
                     string r=await Task.Run(()=>{
                         using(var p=Process.Start(new ProcessStartInfo(Platform.SystemExe("wsreset.exe")){UseShellExecute=false,CreateNoWindow=true})){
-                            p.WaitForExit();if(p.ExitCode!=0)throw new IOException("WSReset вернул код "+p.ExitCode+".");return "WSReset завершился с кодом 0.";
+                            p.WaitForExit();if(p.ExitCode!=0)throw new IOException(L.T("WSReset вернул код ")+p.ExitCode+".");return L.T("WSReset завершился с кодом 0.");
                         }});
                     return new Outcome(r);
                 }
                 if(f.Id=="store-restore"){
                     string msg=await Task.Run(()=>{
                         const string store="Microsoft.WindowsStore_8wekyb3d8bbwe";
-                        if(TrayApp.Registered(store))return "Microsoft Store уже установлен.";
+                        if(TrayApp.Registered(store))return L.T("Microsoft Store уже установлен.");
                         using(var ws=Process.Start(new ProcessStartInfo(Platform.SystemExe("wsreset.exe"),"-i"){UseShellExecute=false,CreateNoWindow=true})){
                             for(int i=0;i<120;i++){
-                                if(TrayApp.Registered(store))return "Установка Microsoft Store подтверждена.";
-                                if(ws.HasExited && ws.ExitCode!=0)throw new IOException("WSReset вернул код "+ws.ExitCode+".");
+                                if(TrayApp.Registered(store))return L.T("Установка Microsoft Store подтверждена.");
+                                if(ws.HasExited && ws.ExitCode!=0)throw new IOException(L.T("WSReset вернул код ")+ws.ExitCode+".");
                                 Thread.Sleep(1000);
                             }
                         }
-                        throw new IOException("Windows за две минуты не подтвердила установку магазина.");
+                        throw new IOException(L.T("Windows за две минуты не подтвердила установку магазина."));
                     });return new Outcome(msg);
                 }
                 if(Packages.IsManaged(f.Id)){
-                    if(f.Id=="net481" && Packages.NetReady())return new Outcome(".NET Framework 4.8.1 или новее уже установлен.");
+                    if(f.Id=="net481" && Packages.NetReady())return new Outcome(L.T(".NET Framework 4.8.1 или новее уже установлен."));
                     if(f.Id=="vc-install" && Packages.VcVersion("x64")!=null && Packages.VcVersion("x86")!=null){
-                        string versions="Уже установлены Visual C++ v14: x86 "+Packages.VcVersion("x86")+", x64 "+Packages.VcVersion("x64")+".";
+                        string versions=L.T("Уже установлены Visual C++ v14: x86 ")+Packages.VcVersion("x86")+", x64 "+Packages.VcVersion("x64")+".";
                         return new Outcome(versions);
                     }
                     string r=await Task.Run(()=>Worker.Elevated(f.Id));return new Outcome(r,r.Replace("\r\n","   ·   "));
                 }
                 if(Packages.Online.ContainsKey(f.Id)||f.Id=="vc-legacy"){
-                    string r=await Task.Run(()=>Packages.Winget(f.Id));return new Outcome(r,"Установка проверена: "+f.Title+".");
+                    string r=await Task.Run(()=>Packages.Winget(f.Id));return new Outcome(r,L.T("Установка проверена: ")+f.Title+".");
                 }
                 if(Worker.IsCommand(f.Id)){
                     string r=await Task.Run(()=>f.Admin?Worker.Elevated(f.Id):Worker.Run(f.Id));
-                    return new Outcome(r,"Получен результат: "+f.Title+".",true,true);
+                    return new Outcome(r,L.T("Получен результат: ")+f.Title+".",true,true);
                 }
-                throw new InvalidOperationException("Для этого действия нет обработчика.");
+                throw new InvalidOperationException(L.T("Для этого действия нет обработчика."));
             });
         }
         string FileChoice(string title,string filter){
@@ -159,13 +163,13 @@ namespace Clicknwin {
         }
         void ChangeTheme(bool undo,string tone,bool system,bool restart,FolderTarget[] targets){
             if(busy||(!system&&targets.Length==0))return;
-            string title=undo?"Вернуть прежние значки":"Новый цвет · "+IconPalette.Label(tone);
-            var ask=new Sheet(this,title,system?"Для обычных папок и Проводника изменится графика системного ресурса imageres.dll.mun. Нужны права администратора. Обновление Windows может вернуть исходные значки.":"Изменятся только выбранные личные папки.");
-            if(system)InformationRow(ask.Body,"Для всех","Папки, архивы, системные каталоги и ярлыки Проводника");
-            if(targets.Length>0)InformationRow(ask.Body,"Личные папки",String.Join(", ",targets.Select(t=>t.Name)));
-            if(restart)InformationRow(ask.Body,"Перезапуск","Панель задач ненадолго исчезнет. Завершите копирование файлов. Раскладка вкладок может измениться.");
-            else if(system)InformationRow(ask.Body,"Эскизы","Обновим открытые папки без перезапуска Проводника.");
-            ask.ActionButton("Отмена",false,false).IsCancel=true;ask.ActionButton(undo?"Восстановить":"Применить",true,true);
+            string title=undo?L.T("Вернуть прежние значки"):L.T("Новый цвет · ")+IconPalette.Label(tone);
+            var ask=new Sheet(this,title,system?L.T("Для обычных папок и Проводника изменится графика системного ресурса imageres.dll.mun. Нужны права администратора. Обновление Windows может вернуть исходные значки."):L.T("Изменятся только выбранные личные папки."));
+            if(system)InformationRow(ask.Body,L.T("Для всех"),L.T("Папки, архивы, системные каталоги и ярлыки Проводника"));
+            if(targets.Length>0)InformationRow(ask.Body,L.T("Личные папки"),String.Join(", ",targets.Select(t=>t.Name)));
+            if(restart)InformationRow(ask.Body,L.T("Перезапуск"),L.T("Панель задач ненадолго исчезнет. Завершите копирование файлов. Раскладка вкладок может измениться."));
+            else if(system)InformationRow(ask.Body,L.T("Эскизы"),L.T("Обновим открытые папки без перезапуска Проводника."));
+            ask.ActionButton(L.T("Отмена"),false,false).IsCancel=true;ask.ActionButton(undo?L.T("Восстановить"):L.T("Применить"),true,true);
             if(ask.ShowDialog()!=true)return;
             restartIcons=false;
             RunAction(title,async()=>{
@@ -178,109 +182,109 @@ namespace Clicknwin {
                     }
                 }
                 if(targets.Length>0){
-                    try{string r=await Task.Run(()=>FolderIcons.PersonalOnly(undo,tone,targets.Select(t=>t.Id).ToArray()));ok.Add("Личные папки: "+(r==""?"изменений не требовалось":r));}
-                    catch(Exception e){fail.Add("Личные папки: "+e.Message);}
+                    try{string r=await Task.Run(()=>FolderIcons.PersonalOnly(undo,tone,targets.Select(t=>t.Id).ToArray()));ok.Add(L.T("Личные папки: ")+(r==""?L.T("изменений не требовалось"):r));}
+                    catch(Exception e){fail.Add(L.T("Личные папки: ")+e.Message);}
                 }
-                if(system && (WindowsIconFile.IsInstalled()==undo || !undo && WindowsIconFile.Tone()!=tone))fail.Add("Проверка системного набора не пройдена.");
+                if(system && (WindowsIconFile.IsInstalled()==undo || !undo && WindowsIconFile.Tone()!=tone))fail.Add(L.T("Проверка системного набора не пройдена."));
                 if(system){
                     try{ok.Add(restart && fail.Count==0?await Sta(ExplorerRefresh.Rebuild):await Task.Run(()=>FolderThumbnails.Refresh()));}
                     catch(Exception e){
                         if(fail.Count>0)throw new IOException(String.Join("\r\n",fail.Concat(ok).Concat(new[]{e.Message})));
-                        ok.Add("Настройки значков сохранены. "+e.Message);
-                        return new Outcome(String.Join("\r\n",ok),"Значки сохранены. Обновление Проводника выполнено не полностью.",true){Partial=true};
+                        ok.Add(L.T("Настройки значков сохранены. ")+e.Message);
+                        return new Outcome(String.Join("\r\n",ok),L.T("Значки сохранены. Обновление Проводника выполнено не полностью."),true){Partial=true};
                     }
                 }
                 if(fail.Count>0)throw new IOException(String.Join("\r\n",fail.Concat(ok)));
-                string result=undo?"Прежние значки восстановлены.":"Цвет значков · "+IconPalette.Label(tone);
+                string result=undo?L.T("Прежние значки восстановлены."):L.T("Цвет значков · ")+IconPalette.Label(tone);
                 return new Outcome(String.Join("\r\n",ok),result);
             });
         }
         void CheckFolder(){
             try{
-                string p=Pick.Folder("Проверить крупный значок папки",new WindowInteropHelper(this).Handle);
+                string p=Pick.Folder(L.T("Проверить крупный значок папки"),new WindowInteropHelper(this).Handle);
                 if(p==null)return;
-                RunAction("Проверка значка",async()=>{
+                RunAction(L.T("Проверка значка"),async()=>{
                     var picture=await Sta(()=>ShellPreview.ReadFresh(p));
                     string detected=IconPalette.Tones.FirstOrDefault(t=>IconPalette.MatchesTone(picture,t));
-                    var w=new Sheet(this,"Значок из Проводника",p);
+                    var w=new Sheet(this,L.T("Значок из Проводника"),p);
                     w.Body.Children.Add(new Image{Source=picture,Width=196,Height=196,Stretch=System.Windows.Media.Stretch.Uniform});
-                    string message=(detected!=null?"Цвет значка · "+IconPalette.Label(detected):"У папки свой значок или цвет Windows.")+"  "+(ExplorerOptions.IconsOnly()?"Эскизы файлов выключены.":"Эскизы файлов разрешены.");
-                    w.Body.Children.Add(V.Text(message,14,"Muted"));w.ActionButton("Закрыть",true,true);w.ShowDialog();
-                    return new Outcome(p+"\r\n"+message,"Проверка значка завершена.");
+                    string message=(detected!=null?L.T("Цвет значка · ")+IconPalette.Label(detected):L.T("У папки свой значок или цвет Windows."))+"  "+(ExplorerOptions.IconsOnly()?L.T("Эскизы файлов выключены."):L.T("Эскизы файлов разрешены."));
+                    w.Body.Children.Add(V.Text(message,14,"Muted"));w.ActionButton(L.T("Закрыть"),true,true);w.ShowDialog();
+                    return new Outcome(p+"\r\n"+message,L.T("Проверка значка завершена."));
                 });
-            }catch(Exception e){Error("Значок папки",e);}
+            }catch(Exception e){Error(L.T("Значок папки"),e);}
         }
         void SelectedFolder(string path){
             if(busy)return;
             try{
-                if(path==null)path=Pick.Folder("Выберите папку для оформления",new WindowInteropHelper(this).Handle);
+                if(path==null)path=Pick.Folder(L.T("Выберите папку для оформления"),new WindowInteropHelper(this).Handle);
                 if(path==null)return;
                 if(!Directory.Exists(path))throw new DirectoryNotFoundException(path);
-                var w=new Sheet(this,"Значок отдельной папки",path);
+                var w=new Sheet(this,L.T("Значок отдельной папки"),path);
                 var personal=FolderIcons.PersonalTarget(path);string tone=selectedTone;
-                var row=V.Grid(64,-1);V.At(row,new Image{Source=ShellPreview.Read(path,96),Width=50,Height=50});V.At(row,V.Text("Сейчас в Проводнике",14,"Muted"),1);w.Body.Children.Add(row);
+                var row=V.Grid(64,-1);V.At(row,new Image{Source=ShellPreview.Read(path,96),Width=50,Height=50});V.At(row,V.Text(L.T("Сейчас в Проводнике"),14,"Muted"),1);w.Body.Children.Add(row);
                 w.Body.Children.Add(PaletteStrip(personal==null?"folder":personal.Id,tone,v=>tone=v));
-                bool undo=false;var prev=V.Btn("Вернуть прежний",()=>{undo=true;w.DialogResult=true;});
-                w.Actions.Children.Add(prev);w.ActionButton("Отмена",false,false).IsCancel=true;w.ActionButton("Применить",true,true);
+                bool undo=false;var prev=V.Btn(L.T("Вернуть прежний"),()=>{undo=true;w.DialogResult=true;});
+                w.Actions.Children.Add(prev);w.ActionButton(L.T("Отмена"),false,false).IsCancel=true;w.ActionButton(L.T("Применить"),true,true);
                 if(w.ShowDialog()!=true)return;
-                RunAction("Значок отдельной папки",async()=>{await Task.Run(()=>FolderIcons.Selected(path,undo,tone));return new Outcome("Значок "+(undo?"восстановлен":"изменён")+". "+path);});
-            }catch(Exception e){Error("Значок папки",e);}
+                RunAction(L.T("Значок отдельной папки"),async()=>{await Task.Run(()=>FolderIcons.Selected(path,undo,tone));return new Outcome(L.T("Значок ")+(undo?L.T("восстановлен"):L.T("изменён"))+". "+path);});
+            }catch(Exception e){Error(L.T("Значок папки"),e);}
         }
         void ChoosePower(){
             try{
-                var plans=PowerPlan.All();var win=new Sheet(this,"Схема электропитания","Схемы, зарегистрированные на этом компьютере.");
+                var plans=PowerPlan.All();var win=new Sheet(this,L.T("Схема электропитания"),L.T("Схемы, зарегистрированные на этом компьютере."));
                 PowerPlan selected=null;
-                foreach(var plan in plans){var radio=new RadioButton{Content=V.Text(plan.Name+(plan.Active?"  ·  активна":""),14),Margin=V.M(5,5),GroupName="power"};
+                foreach(var plan in plans){var radio=new RadioButton{Content=V.Text(plan.Name+(plan.Active?L.T("  ·  активна"):""),14),Margin=V.M(5,5),GroupName="power"};
                     radio.Checked+=(s,e)=>selected=plan;win.Body.Children.Add(radio);radio.IsChecked=plan.Active;}
-                win.ActionButton("Отмена",false,false).IsCancel=true;win.ActionButton("Применить",true,true);
+                win.ActionButton(L.T("Отмена"),false,false).IsCancel=true;win.ActionButton(L.T("Применить"),true,true);
                 if(win.ShowDialog()!=true||selected==null)return;
-                RunAction("Схема электропитания",async()=>{await Task.Run(()=>selected.Activate());return new Outcome("Активная схема: "+selected.Name);});
-            }catch(Exception e){Error("Схема электропитания",e);}
+                RunAction(L.T("Схема электропитания"),async()=>{await Task.Run(()=>selected.Activate());return new Outcome(L.T("Активная схема: ")+selected.Name);});
+            }catch(Exception e){Error(L.T("Схема электропитания"),e);}
         }
         void TempCleanup(Feature f){
             RunAction(f.Title,async()=>{
                 bool cache=f.Id!="temp";string root=cache?TempScan.CacheRoot(f.Id):TempScan.Root;
                 var result=await Task.Run(()=>TempScan.Inspect(root,cache));
-                string summary="Найдено файлов: "+result.Files.Count+". Размер: "+Platform.Size(result.Bytes)+". Недоступно каталогов: "+result.Skipped+".";
+                string summary=L.T("Найдено файлов: ")+result.Files.Count+L.T(". Размер: ")+Platform.Size(result.Bytes)+L.T(". Недоступно каталогов: ")+result.Skipped+".";
                 if(result.Files.Count==0)return new Outcome(summary,null,true);
-                var w=new Sheet(this,f.Title,summary+" Будут удалены перечисленные файлы старше семи дней.",true);
+                var w=new Sheet(this,f.Title,summary+L.T(" Будут удалены перечисленные файлы старше семи дней."),true);
                 var list=new TextBox{IsReadOnly=true,Text=String.Join("\r\n",result.Files.Select(item=>item.Path+"  ·  "+Platform.Size(item.Length))),TextWrapping=TextWrapping.Wrap,Height=245,
                     VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Padding=new Thickness(10),VerticalContentAlignment=VerticalAlignment.Top};
-                w.Body.Children.Add(list);w.ActionButton("Закрыть",false,false).IsDefault=true;w.ActionButton("Удалить "+Platform.Size(result.Bytes),true,true);
-                if(w.ShowDialog()!=true)return new Outcome(summary,"Сканирование завершено. Файлы сохранены.");
+                w.Body.Children.Add(list);w.ActionButton(L.T("Закрыть"),false,false).IsDefault=true;w.ActionButton(L.T("Удалить ")+Platform.Size(result.Bytes),true,true);
+                if(w.ShowDialog()!=true)return new Outcome(summary,L.T("Сканирование завершено. Файлы сохранены."));
                 string r=await Task.Run(()=>cache?Worker.Elevated(f.Id+"-"+result.Digest()):result.Clean(root));return new Outcome(r,null,true);
             });
         }
         void RemoveDriver(){
-            RunAction("Удаление пакета драйвера",async()=>{
+            RunAction(L.T("Удаление пакета драйвера"),async()=>{
                 string info=await Task.Run(()=>Worker.Run("drivers-list"));var groups=System.Text.RegularExpressions.Regex.Split(info.Trim(),@"(?:\r?\n)[ \t]*(?:\r?\n)+");
                 var items=groups.Select(g=>new{Text=g,Match=System.Text.RegularExpressions.Regex.Match(g,@"\boem\d+\.inf\b",System.Text.RegularExpressions.RegexOptions.IgnoreCase)}).Where(g=>g.Match.Success).ToList();
-                if(items.Count==0)return new Outcome(info,"Пакеты OEM не найдены.",true,true);
-                var win=new Sheet(this,"Удаление пакета драйвера","Выберите пакет из хранилища. PnPUtil проверит, используется ли он. Принудительное удаление отключено.",true);
+                if(items.Count==0)return new Outcome(info,L.T("Пакеты OEM не найдены."),true,true);
+                var win=new Sheet(this,L.T("Удаление пакета драйвера"),L.T("Выберите пакет из хранилища. PnPUtil проверит, используется ли он. Принудительное удаление отключено."),true);
                 var list=new ListBox{Height=158,DisplayMemberPath="Value",ItemsSource=items.Select(g=>new KeyValuePair<string,string>(g.Match.Value,g.Match.Value+"    "+g.Text.Split('\n').Skip(1).FirstOrDefault())).ToList()};
                 list.SetResourceReference(Control.BackgroundProperty,"Card");list.SetResourceReference(Control.ForegroundProperty,"Ink");
                 var detail=V.Text("",12,"Muted");detail.Margin=V.M(7,0);win.Body.Children.Add(list);win.Body.Children.Add(detail);
-                win.ActionButton("Отмена",false,false).IsCancel=true;var next=win.ActionButton("Выбрать",true,true);next.IsEnabled=false;
+                win.ActionButton(L.T("Отмена"),false,false).IsCancel=true;var next=win.ActionButton(L.T("Выбрать"),true,true);next.IsEnabled=false;
                 list.SelectionChanged+=(s,e)=>{next.IsEnabled=list.SelectedIndex>=0;if(next.IsEnabled)detail.Text=items[list.SelectedIndex].Text;};
                 if(win.ShowDialog()!=true||list.SelectedIndex<0)return null;
                 string id=items[list.SelectedIndex].Match.Value.ToLowerInvariant();
-                if(!Sheet.Confirm(this,"Удалить "+id+"?",items[list.SelectedIndex].Text,"Удалить пакет"))return null;
-                string result=await Task.Run(()=>Worker.Elevated("remove-"+id));return new Outcome(result,"PnPUtil завершил операцию.",true);
+                if(!Sheet.Confirm(this,L.T("Удалить ")+id+"?",items[list.SelectedIndex].Text,L.T("Удалить пакет")))return null;
+                string result=await Task.Run(()=>Worker.Elevated("remove-"+id));return new Outcome(result,L.T("PnPUtil завершил операцию."),true);
             });
         }
         void RemoveApp(){
-            RunAction("Управление приложениями",async()=>{
+            RunAction(L.T("Управление приложениями"),async()=>{
                 var apps=await Task.Run(()=>Packages.ManagedApps());
-                var win=new Sheet(this,"Удаление приложения","Поиск по идентификатору зарегистрированного пакета WinGet.",true);
+                var win=new Sheet(this,L.T("Удаление приложения"),L.T("Поиск по идентификатору зарегистрированного пакета WinGet."),true);
                 var filter=new TextBox{Padding=new Thickness(9,6,9,6),Margin=V.M(0,8)};
                 var list=new ListBox{Height=240,ItemsSource=apps};
                 list.SetResourceReference(Control.BackgroundProperty,"Card");list.SetResourceReference(Control.ForegroundProperty,"Ink");
                 filter.TextChanged+=(s,e)=>list.ItemsSource=apps.Where(p=>p.IndexOf(filter.Text,StringComparison.OrdinalIgnoreCase)>=0).ToArray();
                 win.Body.Children.Add(filter);win.Body.Children.Add(list);
-                win.ActionButton("Отмена",false,false).IsCancel=true;var next=win.ActionButton("Выбрать",true,true);next.IsEnabled=false;
+                win.ActionButton(L.T("Отмена"),false,false).IsCancel=true;var next=win.ActionButton(L.T("Выбрать"),true,true);next.IsEnabled=false;
                 list.SelectionChanged+=(s,e)=>next.IsEnabled=list.SelectedItem!=null;
                 if(win.ShowDialog()!=true||list.SelectedItem==null)return null;string id=(string)list.SelectedItem;
-                if(!Sheet.Confirm(this,"Удалить приложение?",id+" будет удалено через WinGet. Настройки приложения могут быть потеряны.","Удалить"))return null;
+                if(!Sheet.Confirm(this,L.T("Удалить приложение?"),id+L.T(" будет удалено через WinGet. Настройки приложения могут быть потеряны."),L.T("Удалить")))return null;
                 return new Outcome(await Task.Run(()=>Packages.Uninstall(id)));
             });
         }

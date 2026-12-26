@@ -35,14 +35,14 @@ namespace Clicknwin {
             }
             if(!Read(dictionary,"General","Language").StartsWith("ru-RU",StringComparison.OrdinalIgnoreCase)
                 ||Read(dictionary,"ToolBar","Home").Length==0)
-                throw new IOException("Не удалось прочитать русский словарь. Существующий файл сохранён. Проверьте "+dictionary);
+                throw new IOException(L.T("Не удалось прочитать русский словарь. Существующий файл сохранён. Проверьте ")+dictionary);
             if(language.Length!=0)return;
             if(!File.Exists(settings)||new FileInfo(settings).Length==0)
                 Platform.AtomicWrite(settings,Encoding.Unicode.GetBytes("\uFEFF[General]\r\nLanguage=ru-RU\r\n"));
             else if(!WritePrivateProfileString("General","Language","ru-RU",settings))
-                throw new IOException("Не удалось сохранить язык Context Menu Manager. Проверьте права на "+settings);
+                throw new IOException(L.T("Не удалось сохранить язык Context Menu Manager. Проверьте права на ")+settings);
             if(Read(settings,"General","Language")!="ru-RU")
-                throw new IOException("Context Menu Manager не подтвердил русский язык. Проверьте "+settings);
+                throw new IOException(L.T("Context Menu Manager не подтвердил русский язык. Проверьте ")+settings);
         }
     }
 }

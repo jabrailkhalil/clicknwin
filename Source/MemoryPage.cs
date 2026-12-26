@@ -38,26 +38,26 @@ namespace Clicknwin {
             if(h==IntPtr.Zero)throw new Win32Exception();
             try{
                 long start,end,k,u;
-                if(!GetProcessTimes(h,out start,out end,out k,out u)||start!=Start)throw new IOException("Приложение было перезапущено.");
+                if(!GetProcessTimes(h,out start,out end,out k,out u)||start!=Start)throw new IOException(L.T("Приложение было перезапущено."));
                 if(!EmptyWorkingSet(h))throw new Win32Exception();
                 System.Threading.Thread.Sleep(300);
                 using(var p=Process.GetProcessById(Id)){
-                    if(p.StartTime.ToUniversalTime().ToFileTimeUtc()!=Start)throw new IOException("Приложение было перезапущено.");
+                    if(p.StartTime.ToUniversalTime().ToFileTimeUtc()!=Start)throw new IOException(L.T("Приложение было перезапущено."));
                     long after=p.WorkingSet64;
-                    return Name+"   ·   "+Platform.Size(Size)+" → "+(after>0?Platform.Size(after):"Windows пересчитывает объём");
+                    return Name+"   ·   "+Platform.Size(Size)+" → "+(after>0?Platform.Size(after):L.T("Windows пересчитывает объём"));
                 }
             }finally{CloseHandle(h);}
         }
     }
     internal partial class Shell {
         void MemoryDialog(){
-            RunAction("Оперативная память",async()=>{
+            RunAction(L.T("Оперативная память"),async()=>{
                 var items=await Task.Run(()=>AppMemory.Read());
-                var w=new Sheet(this,"Оперативная память","Сейчас доступно "+Platform.Size(ComputerDetails.AvailableBytes())+". Windows сократит рабочий набор выбранных приложений. При повторном обращении данные загрузятся снова, возможны задержки.",true);
+                var w=new Sheet(this,L.T("Оперативная память"),L.T("Сейчас доступно ")+Platform.Size(ComputerDetails.AvailableBytes())+L.T(". Windows сократит рабочий набор выбранных приложений. При повторном обращении данные загрузятся снова, возможны задержки."),true);
                 var selected=new List<AppMemory>();
                 var checks=new List<CheckBox>();
-                w.ActionButton("Отмена",false,false).IsCancel=true;
-                var go=w.ActionButton("Освободить",true,true);go.IsEnabled=false;V.Name(go,"ram-apply","Сократить рабочие наборы выбранных приложений");
+                w.ActionButton(L.T("Отмена"),false,false).IsCancel=true;
+                var go=w.ActionButton(L.T("Освободить"),true,true);go.IsEnabled=false;V.Name(go,"ram-apply",L.T("Сократить рабочие наборы выбранных приложений"));
                 var master=Master("ram-all",on=>{foreach(var box in checks)box.IsChecked=on;});
                 w.Body.Children.Add(master);
                 foreach(var item in items){
@@ -67,12 +67,12 @@ namespace Clicknwin {
                     V.At(row,box);V.At(row,V.Text(Platform.Size(item.Size),13,"Muted"),1);w.Body.Children.Add(V.Rule());w.Body.Children.Add(row);
                 }
                 SetMaster(master,checks);
-                if(items.Length==0)w.Body.Children.Add(V.Text("Нет подходящих приложений с открытым окном.",14,"Muted"));
+                if(items.Length==0)w.Body.Children.Add(V.Text(L.T("Нет подходящих приложений с открытым окном."),14,"Muted"));
                 if(w.ShowDialog()!=true||selected.Count==0)return null;
                 long before=ComputerDetails.AvailableBytes();
-                string[] details=await Task.Run(()=>selected.Select(app=>{try{return app.Trim();}catch(Exception e){return app.Name+" · пропущено, "+e.Message;}}).ToArray());
+                string[] details=await Task.Run(()=>selected.Select(app=>{try{return app.Trim();}catch(Exception e){return app.Name+L.T(" · пропущено, ")+e.Message;}}).ToArray());
                 long after=ComputerDetails.AvailableBytes();
-                return new Outcome("Свободно во всей системе   "+Platform.Size(before)+" → "+Platform.Size(after)+"\r\n\r\nРабочие наборы приложений\r\n"+String.Join("\r\n",details)+"\r\n\r\nОбъём свободной памяти меняется во время работы программ. Файлы на диске не удалялись.","Доступно "+Platform.Size(after)+" ОЗУ",true);
+                return new Outcome(L.T("Свободно во всей системе   ")+Platform.Size(before)+" → "+Platform.Size(after)+L.T("\r\n\r\nРабочие наборы приложений\r\n")+String.Join("\r\n",details)+L.T("\r\n\r\nОбъём свободной памяти меняется во время работы программ. Файлы на диске не удалялись."),L.T("Доступно ")+Platform.Size(after)+L.T(" ОЗУ"),true);
             });
         }
     }

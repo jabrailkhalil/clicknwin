@@ -39,7 +39,7 @@ namespace Clicknwin {
                 Platform.AtomicWrite(FileName,Encoding.ASCII.GetBytes(Transparency+" "+Position));
                 lastRead=File.GetLastWriteTimeUtc(FileName);
             }catch(Exception e){
-                if(SaveError!=null)SaveError("Не удалось сохранить вид плеера. "+e.GetBaseException().Message);
+                if(SaveError!=null)SaveError(L.T("Не удалось сохранить вид плеера. ")+e.GetBaseException().Message);
             }
         }
         internal static void Read(){

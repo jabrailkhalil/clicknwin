@@ -55,11 +55,11 @@ namespace Clicknwin {
             Platform.EnsureNormal(path);
             if(!File.Exists(path))Platform.AtomicWrite(path,bytes);
             else if(new FileInfo(path).Length!=bytes.Length||!File.ReadAllBytes(path).SequenceEqual(bytes))
-                throw new IOException("В папке уже есть другой файл. Он сохранён без изменений.\r\n"+path);
+                throw new IOException(L.T("В папке уже есть другой файл. Он сохранён без изменений.\r\n")+path);
         }
         internal static void Prepare(){
             byte[] zip=Platform.Resource("Everything.zip");
-            if(PortableApps.Digest(zip)!=ZipHash)throw new IOException("Контрольная сумма Everything не совпала.");
+            if(PortableApps.Digest(zip)!=ZipHash)throw new IOException(L.T("Контрольная сумма Everything не совпала."));
             using(var archive=new ZipArchive(new MemoryStream(zip),ZipArchiveMode.Read)){
                 foreach(string name in new[]{"Everything.lng","Everything.exe"}){
                     var entry=archive.Entries.Single(e=>e.FullName==name);
@@ -68,7 +68,7 @@ namespace Clicknwin {
                     }
                 }
             }
-            if(!Valid(Target))throw new IOException("Файл Everything не прошёл проверку.");
+            if(!Valid(Target))throw new IOException(L.T("Файл Everything не прошёл проверку."));
             RuntimeInstaller.VerifyPublisher(Target,"voidtools PTY LTD");
             WriteOnce(Path.Combine(Home,"License.txt"),Platform.Resource("Everything-LICENSE.txt"));
             string config=Path.Combine(Home,"Everything-ClickAndWin.ini");
@@ -80,11 +80,11 @@ namespace Clicknwin {
         }
         internal static void Open(bool background,bool dark=false){
             Platform.EnsureNormal(Target);
-            if(!Valid(Target))throw new IOException("Изменён файл Everything 1.5. Проверьте путь в «Программах».");
+            if(!Valid(Target))throw new IOException(L.T("Изменён файл Everything 1.5. Проверьте путь в «Программах»."));
             var start=new ProcessStartInfo(Target,Args+TitleArgs()+(dark?" -config-value theme=2":"")+(background?" -startup":"")){
                 WorkingDirectory=Home,UseShellExecute=true};
             using(var p=Process.Start(start)){
-                if(p!=null&&p.WaitForExit(600)&&p.ExitCode!=0)throw new IOException("Everything завершилась с кодом "+p.ExitCode+".");
+                if(p!=null&&p.WaitForExit(600)&&p.ExitCode!=0)throw new IOException(L.T("Everything завершилась с кодом ")+p.ExitCode+".");
             }
         }
         internal static bool Matches(string file,string target,string args){
@@ -103,7 +103,7 @@ namespace Clicknwin {
         static void Link(string file,string icon,bool pin){
             Platform.EnsureNormal(file);
             if(!pin&&File.Exists(file)){
-                if(!Matches(file,Target,Args))throw new IOException("В меню «Пуск» уже есть другой ярлык Everything 1.5.");
+                if(!Matches(file,Target,Args))throw new IOException(L.T("В меню «Пуск» уже есть другой ярлык Everything 1.5."));
                 return;
             }
             Directory.CreateDirectory(Path.GetDirectoryName(file));
@@ -116,7 +116,7 @@ namespace Clicknwin {
                     link.Save();
                 }finally{Marshal.FinalReleaseComObject(link);}
             }finally{Marshal.FinalReleaseComObject(shell);}
-            if(!Matches(file,Target,Args))throw new IOException("Не удалось проверить ярлык Everything.");
+            if(!Matches(file,Target,Args))throw new IOException(L.T("Не удалось проверить ярлык Everything."));
             Platform.SHChangeNotify(0x2000,0x0005,file,IntPtr.Zero);
         }
         internal static void ReplacePin(string file,string expected,bool undo){
@@ -126,17 +126,17 @@ namespace Clicknwin {
                 if(!Matches(file,Target,Args)||new FileInfo(Backup).Length>1048576||
                     !(File.Exists(Backup+".sha")&&PortableApps.Digest(File.ReadAllBytes(file))==File.ReadAllText(Backup+".sha")||
                       ShortcutArt.DarkPinUnchanged(file,false)))
-                    throw new IOException("Закреплённый ярлык изменён. Сохранена текущая версия.");
+                    throw new IOException(L.T("Закреплённый ярлык изменён. Сохранена текущая версия."));
                 var check=Path.Combine(Home,Guid.NewGuid().ToString("N")+".lnk");
                 try{
                     var bytes=File.ReadAllBytes(Backup);Platform.AtomicWrite(check,bytes);
-                    if(!Matches(check,expected,""))throw new IOException("Исходный ярлык не прошёл проверку.");
+                    if(!Matches(check,expected,""))throw new IOException(L.T("Исходный ярлык не прошёл проверку."));
                     ShortcutArt.DarkPinUnchanged(file,true);
                     Platform.AtomicWrite(file,bytes);File.Delete(Backup);File.Delete(Backup+".sha");
                 }finally{if(File.Exists(check))File.Delete(check);}
                 Platform.SHChangeNotify(0x2000,0x0005,file,IntPtr.Zero);
             }else{
-                if(File.Exists(Backup)||!Matches(file,expected,""))throw new IOException("Ярлык Everything изменился. Обновите список.");
+                if(File.Exists(Backup)||!Matches(file,expected,""))throw new IOException(L.T("Ярлык Everything изменился. Обновите список."));
                 byte[] original=File.ReadAllBytes(file);
                 Platform.AtomicWrite(Backup,original);
                 try{
@@ -163,17 +163,17 @@ namespace Clicknwin {
                 }
                 app.Remember(Target);
             }catch{if(pin)ReplacePin(pinned,old,true);throw;}
-            return "Everything "+Version+" · Пуск → "+Brand.StartGroup(roots[1])+" → Everything 1.5";
+            return "Everything "+Version+L.T(" · Пуск → ")+Brand.StartGroup(roots[1])+" → Everything 1.5";
         }
         internal static string Restore(){
             return RestoreAt(Pin);
         }
         internal static string RestoreAt(string pinned){
             string previous=Previous;
-            if(previous==null)throw new IOException("Предыдущий файл не найден. Укажите EXE вручную.");
+            if(previous==null)throw new IOException(L.T("Предыдущий файл не найден. Укажите EXE вручную."));
             if(File.Exists(Backup)&&Matches(pinned,Target,Args))ReplacePin(pinned,previous,true);
             TrayApp.ById("everything").Remember(previous);
-            return "Выбрана прежняя версия Everything. Открытые окна сохранены.";
+            return L.T("Выбрана прежняя версия Everything. Открытые окна сохранены.");
         }
     }
 }

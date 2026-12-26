@@ -37,7 +37,7 @@ namespace Clicknwin {
                 try{
                     string target=link.TargetPath;
                     if(!String.IsNullOrEmpty(target) && !Equal(target,Path.Combine(Platform.Win,"explorer.exe")))
-                        throw new IOException("Другой файл в ярлыке "+path+".");
+                        throw new IOException(L.T("Другой файл в ярлыке ")+path+".");
                     if(value!=null){link.IconLocation=value;link.Save();}
                     return (string)link.IconLocation;
                 }finally{Marshal.FinalReleaseComObject(link);}
@@ -59,7 +59,7 @@ namespace Clicknwin {
             if(Equal(current,Icon)==undo){
                 string desired=undo?entry.Value:Icon;
                 Location(path,desired);
-                if(!Equal(Location(path),desired))throw new IOException("Не удалось обновить ярлык "+path+".");
+                if(!Equal(Location(path),desired))throw new IOException(L.T("Не удалось обновить ярлык ")+path+".");
             }
             Platform.Updated(path);
             if(undo){entry.Remove();Save(state);}
@@ -74,14 +74,14 @@ namespace Clicknwin {
                 bool ours=Equal(current as string,Archive);
                 if(!undo){
                     if(!ours){
-                        if(current!=null && !(current is string))throw new IOException("Неизвестный тип значка "+id+".");
+                        if(current!=null && !(current is string))throw new IOException(L.T("Неизвестный тип значка ")+id+".");
                         if(entry!=null)entry.Remove();
                         entry=new XElement("archive",new XAttribute("id",id),new XAttribute("hadClass",cls!=null),new XAttribute("hadKey",key!=null));
                         if(current!=null){entry.SetAttributeValue("kind",key.GetValueKind(""));entry.Value=(string)current;}
                         state.Add(entry);Save(state);
                         using(var write=Registry.CurrentUser.CreateSubKey(sub)){
                             write.SetValue("",Archive,RegistryValueKind.ExpandString);
-                            if(!Equal(write.GetValue("") as string,Archive))throw new IOException("Не сохранён значок "+id+".");
+                            if(!Equal(write.GetValue("") as string,Archive))throw new IOException(L.T("Не сохранён значок ")+id+".");
                         }
                     }
                     return;
@@ -106,7 +106,7 @@ namespace Clicknwin {
                 foreach(string id in new[]{"CompressedFolder","ArchiveFolder"})SetArchive(id,state,undo);
                 if(!state.HasElements && File.Exists(State))File.Delete(State);
                 Platform.SHChangeNotify(0x08000000,0,null,IntPtr.Zero);
-                return "Проверено ярлыков Проводника: "+paths.Length+". Обработаны значки архивов ZIP и других форматов.";
+                return L.T("Проверено ярлыков Проводника: ")+paths.Length+L.T(". Обработаны значки архивов ZIP и других форматов.");
             }
         }
     }

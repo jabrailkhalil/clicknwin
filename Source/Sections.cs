@@ -19,7 +19,7 @@ namespace Clicknwin {
             var arrow=V.Icon("\uE70D",14);V.At(area,arrow,2);
             var part=V.Stack(V.Rule(),content);
             Action redraw=()=>{bool open=expanded.Contains(id);part.Visibility=open?Visibility.Visible:Visibility.Collapsed;arrow.Text=open?"\uE70E":"\uE70D";};
-            var btn=V.Flat(area,()=>{if(!expanded.Add(id))expanded.Remove(id);redraw();},title);btn.ToolTip="Развернуть или свернуть · "+title;
+            var btn=V.Flat(area,()=>{if(!expanded.Add(id))expanded.Remove(id);redraw();},title);btn.ToolTip=L.T("Развернуть или свернуть · ")+title;
             V.Name(btn,"fold-"+id,title);redraw();
             var card=V.Box(V.Stack(btn,part));card.Margin=V.M(0,9);body.Children.Add(card);
         }
@@ -29,9 +29,9 @@ namespace Clicknwin {
             if(ids.Length!=0)Fold(id,title,hint,list);
         }
         static Button Preset(string id,string hint,Action apply){
-            var b=V.Btn("Рекомендуемые",apply);b.ToolTip=hint;
+            var b=V.Btn(L.T("Рекомендуемые"),apply);b.ToolTip=hint;
             b.Padding=new Thickness(10,5,10,5);b.Margin=new Thickness(0,0,6,0);
-            V.Name(b,id+"-recommended","Рекомендуемые · "+hint);return b;
+            V.Name(b,id+"-recommended",L.T("Рекомендуемые · ")+hint);return b;
         }
         static void FitTotal(Grid top,TextBlock text){
             text.TextWrapping=TextWrapping.NoWrap;text.TextTrimming=TextTrimming.CharacterEllipsis;
@@ -45,6 +45,11 @@ namespace Clicknwin {
                 &&f.Id!="hide-arrows"&&f.Id!="icons-only";
         }
         string appearanceFilter="Значки";
+        void ShowTaskbarSettings(){
+            // The filter stores a stable catalog key. Only the displayed tab is translated.
+            appearanceFilter="Панель задач";
+            Go("appearance");
+        }
         static string AppearanceTab(string group){
             return group.StartsWith("Панель")?"Панель задач":group=="Цвет и рабочий стол"?"Рабочий стол":"Проводник";
         }
@@ -52,10 +57,10 @@ namespace Clicknwin {
             var tabs=new WrapPanel{Margin=V.M(0,10)};
             foreach(string label in new[]{"Значки","Проводник","Панель задач","Рабочий стол"}){
                 bool active=appearanceFilter==label;
-                var btn=V.Flat(V.Text(label,13,active?"Accent":"Ink",active),()=>{appearanceFilter=label;Render();},label);
+                var btn=V.Flat(V.Text(L.T(label),13,active?"Accent":"Ink",active),()=>{appearanceFilter=label;Render();},L.T(label));
                 if(active)btn.SetResourceReference(Control.BackgroundProperty,"Selected");
                 btn.Padding=new Thickness(12,7,12,7);btn.Margin=new Thickness(0,0,4,2);
-                V.Name(btn,"appearance-tab-"+tabs.Children.Count,label);tabs.Children.Add(btn);
+                V.Name(btn,"appearance-tab-"+tabs.Children.Count,L.T(label));tabs.Children.Add(btn);
             }
             shelf.Children.Add(tabs);
         }
@@ -73,26 +78,28 @@ namespace Clicknwin {
                 all.RemoveAll(x=>!SeeAppearance(x.Group)||new[]{"blue","blue-view","folder","hide-arrows","icons-only"}.Contains(x.Id));
             }
             if(page=="tools"){
-                DrawDisks();all.RemoveAll(x=>x.Id=="check-disk");
+                var quickTools=new[]{Item("awake"),Item("batch-rename"),Item("clipboard-text"),Item("mouse")};
+                QuickTools(quickTools);
+                DrawDisks();all.RemoveAll(x=>x.Id=="check-disk"||quickTools.Contains(x));
             }
             var primary=page=="tools"?new[]{"restore-create","power-timer","pin"}:
                 page=="menu"?new[]{"context-manager"}:page=="system"?new[]{"power"}:new string[0];
             if(primary.Length>0){
-                FeatureGroup(page=="tools"?"Рекомендуемые действия":page=="menu"?"Редактор меню":"Электропитание",primary.Select(Item));
+                FeatureGroup(page=="tools"?L.T("Рекомендуемые действия"):page=="menu"?L.T("Редактор меню"):L.T("Электропитание"),primary.Select(Item));
                 all.RemoveAll(x=>primary.Contains(x.Id));
             }
             bool install=page=="apps";
             var edits=all.Where(f=>!DirectInstall.Browser(f.Id)).Where(f=>install?(Packages.Online.ContainsKey(f.Id)||new[]{"vc-install","dx-install","net481","vc-legacy","vs-install","icaros"}.Contains(f.Id)):f.Read!=null).ToArray();
-            if(edits.Length==1&&!StagedSetting(edits[0]))FeatureGroup("Параметр Windows",edits);
+            if(edits.Length==1&&!StagedSetting(edits[0]))FeatureGroup(L.T("Параметр Windows"),edits);
             else if(edits.Length>0)SelectionPage(edits,install);
             all.RemoveAll(x=>edits.Contains(x)||DirectInstall.Browser(x.Id));
             foreach(var group in all.GroupBy(f=>f.Group)){
                 if(!SeeAppearance(group.Key))continue;
                 string label=group.Key;
-                if(page=="appearance"&&label=="Проводник")label="Параметры Windows";
-                if(page=="apps"&&group.Any(x=>x.Id=="inventory"))label="Установленные приложения и настройки Windows";
-                if(page=="system"&&group.Any(x=>x.Id=="ultimate"))label="Гибернация, производительность и резерв";
-                FeatureGroup(label,group);
+                if(page=="appearance"&&label=="Проводник")label=L.T("Параметры Windows");
+                if(page=="apps"&&group.Any(x=>x.Id=="inventory"))label=L.T("Установленные приложения и настройки Windows");
+                if(page=="system"&&group.Any(x=>x.Id=="ultimate"))label=L.T("Гибернация, производительность и резерв");
+                FeatureGroup(L.T(label),group);
             }
         }
         static bool WebViewInstalled(){
@@ -110,8 +117,8 @@ namespace Clicknwin {
         void SelectionPage(Feature[] features,bool install,bool searching=false){
             var boxes=new Dictionary<Feature,CheckBox>();var was=new Dictionary<Feature,bool>();var notes=new Dictionary<Feature,TextBlock>();
             var top=V.Grid(0,0,-1,0,0);var total=V.Text("",12,"Muted");total.Margin=new Thickness(6,0,6,0);
-            string verb=install?"Установить":"Применить";
-            var go=V.Btn(verb,()=>{},true);V.Name(go,"selection-apply",install?"Установить отмеченные приложения":"Применить изменения");
+            string verb=install?L.T("Установить"):L.T("Применить");
+            var go=V.Btn(verb,()=>{},true);V.Name(go,"selection-apply",install?L.T("Установить отмеченные приложения"):L.T("Применить изменения"));
             bool batching=false;
             Action update=null;
             Action<Func<Feature,bool>,bool> mark=(include,on)=>{
@@ -122,41 +129,45 @@ namespace Clicknwin {
             var master=Master("selection-all",on=>{
                 mark(f=>BulkSafe(f,install),on);
             });
-            master.ToolTip=install?"Выбрать доступные компоненты. Visual Studio и старые пакеты Visual C++ отмечаются вручную.":"Отметить или снять галочки в этом списке. Строки с пометкой «Вручную» сохранят свой выбор.";
-            var reset=V.IconButton("\uE7A7","Отменить изменения в этом списке",()=>{
+            master.ToolTip=install?L.T("Выбрать доступные компоненты. Visual Studio и старые пакеты Visual C++ отмечаются вручную."):L.T("Отметить или снять галочки в этом списке. Строки с пометкой «Вручную» сохранят свой выбор.");
+            var reset=V.IconButton("\uE7A7",L.T("Отменить изменения в этом списке"),()=>{
                 batching=true;
                 try{foreach(var p in boxes)p.Value.IsChecked=was[p.Key];}
                 finally{batching=false;update();}
             });
-            V.Name(reset,"selection-reset","Отменить изменения");reset.Margin=new Thickness(0,0,8,0);
+            V.Name(reset,"selection-reset",L.T("Отменить изменения"));reset.Margin=new Thickness(0,0,8,0);
             var suggested=features.Where(f=>RecommendedOptions.Contains(f.Id)&&BulkSafe(f,install)).ToArray();
-            var recommended=Preset("selection","Добавить к выбору, сохранив остальные отметки.\n"+String.Join("\n",suggested.Select(f=>"• "+f.Title)),()=>{
+            var recommended=Preset("selection",L.T("Добавить к выбору, сохранив остальные отметки.\n")+String.Join("\n",suggested.Select(f=>"• "+f.Title)),()=>{
                 if(!suggested.Any(f=>boxes[f].IsEnabled&&!Marked(boxes[f]))){
-                    SetStatus(install?"Рекомендуемые компоненты уже выбраны или установлены.":"Доступные рекомендации уже отмечены.");
+                    SetStatus(install?L.T("Рекомендуемые компоненты уже выбраны или установлены."):L.T("Доступные рекомендации уже отмечены."));
                     return;
                 }
                 mark(f=>suggested.Contains(f),true);
             });
             if(suggested.Length==0)recommended.Visibility=Visibility.Collapsed;
-            V.At(top,master);V.At(top,recommended,1);V.At(top,total,2);V.At(top,reset,3);V.At(top,go,4);FitTotal(top,total);
-            shelf.Children.Add(Bar(top));
+            bool single=searching&&features.Length==1;
+            if(!single){V.At(top,master);V.At(top,recommended,1);}
+            V.At(top,total,2);V.At(top,reset,3);V.At(top,go,4);FitTotal(top,total);
+            var selectionBar=Bar(top);
+            shelf.Children.Add(selectionBar);
             update=()=>{
                 int count=0,enabling=0;
                 foreach(var pair in boxes){
                     var f=pair.Key;bool after=Marked(pair.Value);
                     bool changed=pair.Value.IsEnabled&&was[f]!=after;
                     if(changed){pending[f.Id]=after;count++;if(after)enabling++;}else pending.Remove(f.Id);
-                    notes[f].Text=changed?(install?"Выбрано":after?"Включить":"Выключить"):
-                        pair.Value.IsEnabled&&!BulkSafe(f,install)?"Вручную":"";
+                    notes[f].Text=changed?(install?L.T("Выбрано"):after?L.T("Включить"):L.T("Выключить")):
+                        pair.Value.IsEnabled&&!BulkSafe(f,install)?L.T("Вручную"):"";
                     notes[f].SetResourceReference(TextBlock.ForegroundProperty,changed?"Accent":"Muted");
                     notes[f].Visibility=notes[f].Text.Length>0?Visibility.Visible:Visibility.Collapsed;
                 }
                 SetMaster(master,boxes.Where(p=>BulkSafe(p.Key,install)).Select(p=>p.Value));
-                total.Text=count==0?(install?"Выберите компоненты":"Включённые уже отмечены"):
-                    install?"Потребуется подтверждение":enabling==0?"Выключить "+count:
-                    enabling==count?"Включить "+count:"Включить "+enabling+"  ·  Выключить "+(count-enabling);
+                total.Text=count==0?(install?L.T("Выберите компоненты"):L.T("Включённые уже отмечены")):
+                    install?L.T("Потребуется подтверждение"):enabling==0?L.T("Выключить ")+count:
+                    enabling==count?L.T("Включить ")+count:L.T("Включить ")+enabling+L.T("  ·  Выключить ")+(count-enabling);
                 go.Content=count==0?verb:verb+" ("+count+")";
                 reset.IsEnabled=go.IsEnabled=count!=0;
+                if(single)selectionBar.Visibility=count==0?Visibility.Collapsed:Visibility.Visible;
             };
             var grouped=features.GroupBy(f=>searching?Catalog.Sections.Single(s=>s.Id==f.Section).Name:f.Group).ToList();
             
@@ -165,19 +176,19 @@ namespace Clicknwin {
                 foreach(var f in group){
                     bool before=false,installed=false;string error=null;
                     try{
-                        if(f.MinBuild>Platform.Build)error="Нужна сборка "+f.MinBuild+" или новее";
+                        if(f.MinBuild>Platform.Build)error=L.T("Нужна сборка ")+f.MinBuild+L.T(" или новее");
                         else if(!install)before=f.Read();
                         else if(f.Id=="webview"&&WebViewInstalled()||f.Id=="net481"&&Packages.NetReady()||
                             f.Id=="vc-install"&&Packages.VcVersion("x64")!=null&&Packages.VcVersion("x86")!=null)installed=true;
                     }catch(Exception e){error=e.GetBaseException().Message;}
                     var row=V.Grid(-1,0);
                     var labels=V.Stack(V.Text(f.Title,14,"Ink",true));labels.Margin=new Thickness(10,0,8,0);
-                    var text=V.Text(error??(installed?"Уже установлено":install&&Packages.Online.ContainsKey(f.Id)?"WinGet  ·  "+Packages.Online[f.Id]:f.Detail),12,"Muted");text.Margin=V.M(3,0);
+                    var text=V.Text(error??(installed?L.T("Уже установлено"):install&&Packages.Online.ContainsKey(f.Id)?"WinGet  ·  "+Packages.Online[f.Id]:f.Detail),12,"Muted");text.Margin=V.M(3,0);
                     labels.Children.Add(text);V.At(row,labels);
                     var state=V.Text("",12,"Accent",true);notes.Add(f,state);V.At(row,state,1);
                     bool enabled=error==null&&!installed;
-                    string tip=error??(installed?"Уже установлено. Повторная установка не требуется.":f.Detail+
-                        (BulkSafe(f,install)?"":"\nЭтот пункт выбирается отдельно. Нажмите на строку."));
+                    string tip=error??(installed?L.T("Уже установлено. Повторная установка не требуется."):f.Detail+
+                        (BulkSafe(f,install)?"":L.T("\nЭтот пункт выбирается отдельно. Нажмите на строку.")));
                     var box=new CheckBox{Content=row,Padding=new Thickness(16,10,16,10),IsChecked=enabled&&pending.ContainsKey(f.Id)?pending[f.Id]:installed||before,IsEnabled=enabled,
                         HorizontalContentAlignment=HorizontalAlignment.Stretch,VerticalContentAlignment=VerticalAlignment.Center,ToolTip=tip};
                     ToolTipService.SetShowOnDisabled(box,true);
@@ -185,21 +196,21 @@ namespace Clicknwin {
                     boxes.Add(f,box);was.Add(f,installed||before);
                     if(list.Children.Count>0)list.Children.Add(V.Rule());list.Children.Add(box);
                 }
-                Subhead(group.Key);var b=V.Box(list);b.Margin=V.M(0,12);body.Children.Add(b);
+                Subhead(L.T(group.Key));var b=V.Box(list);b.Margin=V.M(0,12);body.Children.Add(b);
             }
             update();
             go.Click+=(s,e)=>{
                 var selected=features.Where(f=>pending.ContainsKey(f.Id)).Select(f=>new{Item=f,Value=pending[f.Id]}).ToList();
                 if(selected.Count==0)return;
-                var w=new Sheet(this,install?"Установить выбранные программы?":"Применить изменения?",install?"Может потребоваться интернет и подтверждение Windows. Продолжая, вы принимаете условия выбранных издателей.":"Будут изменены только перечисленные параметры.",true);
+                var w=new Sheet(this,install?L.T("Установить выбранные программы?"):L.T("Применить изменения?"),install?L.T("Может потребоваться интернет и подтверждение Windows. Продолжая, вы принимаете условия выбранных издателей."):L.T("Будут изменены только перечисленные параметры."),true);
                 foreach(var edit in selected){
                     var f=edit.Item;
-                    InformationRow(w.Body,install?"Установить":edit.Value?"Включить":"Выключить",f.Title+
+                    InformationRow(w.Body,install?L.T("Установить"):edit.Value?L.T("Включить"):L.T("Выключить"),f.Title+
                         (f.Question!=null||!BulkSafe(f,install)?"\r\n"+(f.Question??f.Detail):""));
                 }
-                w.ActionButton("Отмена",false,false).IsCancel=true;w.ActionButton(install?"Установить":"Применить",true,true);
+                w.ActionButton(L.T("Отмена"),false,false).IsCancel=true;w.ActionButton(install?L.T("Установить"):L.T("Применить"),true,true);
                 if(w.ShowDialog()!=true)return;
-                RunAction(install?"Установка приложений":"Изменение настроек",async()=>{
+                RunAction(install?L.T("Установка приложений"):L.T("Изменение настроек"),async()=>{
                     var log=new List<string>();int completed=0;
                     foreach(var edit in selected){
                         Feature f=edit.Item;
@@ -208,8 +219,8 @@ namespace Clicknwin {
                             string outcome=await Task.Run(()=>{
                                 if(install)return Packages.IsManaged(f.Id)?Worker.Elevated(f.Id):Packages.Winget(f.Id);
                                 if(f.Read()!=value)f.Write(value);
-                                if(f.Read()!=value)throw new IOException("Windows не подтвердила изменение.");
-                                return value?"Включено":"Выключено";
+                                if(f.Read()!=value)throw new IOException(L.T("Windows не подтвердила изменение."));
+                                return value?L.T("Включено"):L.T("Выключено");
                             });
                             pending.Remove(f.Id);completed++;log.Add(f.Title+" — "+outcome);
                         }catch(Exception ex){
@@ -217,7 +228,7 @@ namespace Clicknwin {
                             if(ex is OperationCanceledException||ex is System.ComponentModel.Win32Exception && ((System.ComponentModel.Win32Exception)ex).NativeErrorCode==1223)break;
                         }
                     }
-                    string summary="Выполнено "+completed+" из "+selected.Count;
+                    string summary=L.T("Выполнено ")+completed+L.T(" из ")+selected.Count;
                     return new Outcome(summary+"\r\n"+String.Join("\r\n",log),summary,completed!=selected.Count||install){Partial=completed!=selected.Count};
                 });
             };

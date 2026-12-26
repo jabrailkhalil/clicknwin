@@ -45,12 +45,12 @@ namespace Clicknwin {
         }
         internal string Name(string route){
             switch(route){
-                case "auto":return "Авто · "+Name(Primary);
+                case "auto":return L.T("Авто · ")+Name(Primary);
                 case "msstore":return "Microsoft Store";
-                case "store-page":return "Страница Store";
+                case "store-page":return L.T("Страница Store");
                 case "winget":return "WinGet";
-                case "local":return "Файл на ПК";
-                case "embedded":return App.Id=="everything"?"Тёмная 1.5 β":"В комплекте";
+                case "local":return L.T("Файл на ПК");
+                case "embedded":return App.Id=="everything"?L.T("Тёмная 1.5 β"):L.T("В комплекте");
                 case "majorgeeks":return "MajorGeeks";
                 case "github":return "GitHub";
                 case "direct":
@@ -64,16 +64,16 @@ namespace Clicknwin {
                     }
                     break;
             }
-            throw new InvalidOperationException("Неизвестный источник установки.");
+            throw new InvalidOperationException(L.T("Неизвестный источник установки."));
         }
         internal string Caption{get{return Name(Pick=="auto"&&!Alternative?Primary:Pick);}}
         internal string Hint {
             get{
-                if(App.Id=="everything"&&Selected=="direct")return "Классическая светлая 1.4.1.1032 из архива Chocolatey. Проверим подпись и SHA-256.";
-                if(Selected=="winget")return "Пакет "+Package+" из каталога WinGet. Загрузку и проверку выполняет Windows.";
-                if(Selected=="store-page")return "Откроется выбор ссылок Microsoft Store для ручной установки.";
-                if(Selected=="local")return "Click'n'Translate 1.8.3 с диска. Проверим размер и SHA-256. Windows может предупредить о сертификате.";
-                return Shell.InstallHint(App)+(Pick=="auto"&&Alternative?" Если сервер недоступен, попробуем WinGet.":"");
+                if(App.Id=="everything"&&Selected=="direct")return L.T("Классическая светлая 1.4.1.1032 из архива Chocolatey. Проверим подпись и SHA-256.");
+                if(Selected=="winget")return L.T("Пакет ")+Package+L.T(" из каталога WinGet. Загрузку и проверку выполняет Windows.");
+                if(Selected=="store-page")return L.T("Откроется выбор ссылок Microsoft Store для ручной установки.");
+                if(Selected=="local")return L.T("Click'n'Translate 1.8.3 с диска. Проверим размер и SHA-256. Windows может предупредить о сертификате.");
+                return Shell.InstallHint(App)+(Pick=="auto"&&Alternative?L.T(" Если сервер недоступен, попробуем WinGet."):"");
             }
         }
         static bool NetworkOnly(WebException e){
@@ -88,7 +88,7 @@ namespace Clicknwin {
         }
         // Only a transport failure before launch can advance to a second provider.
         internal string Execute(Func<string,string> run){
-            if(Pick!="auto"&&!Choices().Contains(Pick))throw new IOException("Этот источник недоступен.");
+            if(Pick!="auto"&&!Choices().Contains(Pick))throw new IOException(L.T("Этот источник недоступен."));
             LastUsed=Selected;
             try{return run(LastUsed);}
             catch(WebException e){
@@ -101,7 +101,7 @@ namespace Clicknwin {
             return Execute(route=>{
                 if(route=="winget")return Packages.NamedPackage(Package);
                 if(route=="local"){
-                    if(App.Id!="translate" || String.IsNullOrEmpty(LocalFile))throw new IOException("Выберите проверяемый установщик.");
+                    if(App.Id!="translate" || String.IsNullOrEmpty(LocalFile))throw new IOException(L.T("Выберите проверяемый установщик."));
                     return App.TranslateInstall(LocalFile);
                 }
                 return App.InstallFrom(route);
@@ -114,11 +114,11 @@ namespace Clicknwin {
             using(cancel.Register(req.Abort)){
                 using(var response=(HttpWebResponse)req.GetResponse()){
                         if(response.ResponseUri.Scheme!="https" || (response.StatusCode!=HttpStatusCode.PartialContent && response.StatusCode!=HttpStatusCode.OK))
-                            throw new IOException("Сервер не подтвердил доступность файла.");
+                            throw new IOException(L.T("Сервер не подтвердил доступность файла."));
                         if((response.ContentType??"").StartsWith("text/",StringComparison.OrdinalIgnoreCase))
-                            throw new IOException("Вместо установщика получена веб-страница.");
-                        using(var input=response.GetResponseStream())if(input.ReadByte()<0)throw new IOException("Сервер вернул пустой файл.");
-                        return "Файл доступен";
+                            throw new IOException(L.T("Вместо установщика получена веб-страница."));
+                        using(var input=response.GetResponseStream())if(input.ReadByte()<0)throw new IOException(L.T("Сервер вернул пустой файл."));
+                        return L.T("Файл доступен");
                 }
             }
         }
@@ -131,24 +131,24 @@ namespace Clicknwin {
                 while(!p.WaitForExit(100)){
                     if(cancel.IsCancellationRequested||watch.ElapsedMilliseconds>14500){
                         try{p.Kill();}catch(InvalidOperationException){}
-                        cancel.ThrowIfCancellationRequested();throw new TimeoutException("Каталог не ответил вовремя.");
+                        cancel.ThrowIfCancellationRequested();throw new TimeoutException(L.T("Каталог не ответил вовремя."));
                     }
                 }
-                if(p.ExitCode!=0)throw new IOException("Каталог не подтвердил пакет "+id+".");
-                return "Пакет найден";
+                if(p.ExitCode!=0)throw new IOException(L.T("Каталог не подтвердил пакет ")+id+".");
+                return L.T("Пакет найден");
             }
         }
         internal string Probe(CancellationToken cancel){
             cancel.ThrowIfCancellationRequested();
             switch(Selected){
                 case "local":
-                    if(String.IsNullOrEmpty(LocalFile))throw new IOException("Файл не выбран.");
+                    if(String.IsNullOrEmpty(LocalFile))throw new IOException(L.T("Файл не выбран."));
                     Platform.EnsureNormal(LocalFile);
-                    if(!TrayApp.TranslateValid(LocalFile))throw new IOException("Файл не соответствует релизу 1.8.3.");
-                    return "SHA-256 совпадает";
+                    if(!TrayApp.TranslateValid(LocalFile))throw new IOException(L.T("Файл не соответствует релизу 1.8.3."));
+                    return L.T("SHA-256 совпадает");
                 case "embedded":
-                    if(!(App.Id=="everything"?EverythingDark.EmbeddedValid():SoftbeamAdapter.EmbeddedValid()))throw new IOException("Повреждён встроенный файл.");
-                    return "SHA-256 совпадает";
+                    if(!(App.Id=="everything"?EverythingDark.EmbeddedValid():SoftbeamAdapter.EmbeddedValid()))throw new IOException(L.T("Повреждён встроенный файл."));
+                    return L.T("SHA-256 совпадает");
                 case "majorgeeks":return MiniBinSource.Probe(cancel);
                 case "github":return Remote(TrayApp.TranslateUrl,cancel);
                 case "direct":
@@ -160,8 +160,8 @@ namespace Clicknwin {
                     }
                 case "winget":return CheckWinget(Package,false,cancel);
                 case "msstore":return CheckWinget(Package,true,cancel);
-                case "store-page":return TrayApp.Registered("Microsoft.WindowsStore_8wekyb3d8bbwe")?"Магазин установлен":"Через браузер";
-                default:throw new IOException("Нельзя проверить источник.");
+                case "store-page":return TrayApp.Registered("Microsoft.WindowsStore_8wekyb3d8bbwe")?L.T("Магазин установлен"):L.T("Через браузер");
+                default:throw new IOException(L.T("Нельзя проверить источник."));
             }
         }
     }

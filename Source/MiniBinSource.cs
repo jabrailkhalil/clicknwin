@@ -17,7 +17,7 @@ namespace Clicknwin {
             using(var output=new MemoryStream()){
                 var buf=new byte[16384];int n;
                 while((n=input.Read(buf,0,buf.Length))>0){
-                    if(output.Length+n>limit)throw new IOException("Слишком большой ответ сервера MiniBin.");
+                    if(output.Length+n>limit)throw new IOException(L.T("Слишком большой ответ сервера MiniBin."));
                     output.Write(buf,0,n);
                 }
                 return output.ToArray();
@@ -31,7 +31,7 @@ namespace Clicknwin {
             req.UserAgent="clicknwin/0.12";
             if(referer!=null)req.Referer=referer;
             using(var response=(HttpWebResponse)req.GetResponse()){
-                if(response.StatusCode!=HttpStatusCode.OK)throw new IOException("Сервер MiniBin недоступен.");
+                if(response.StatusCode!=HttpStatusCode.OK)throw new IOException(L.T("Сервер MiniBin недоступен."));
                 using(var stream=response.GetResponseStream())return ReadLimited(stream,1024*1024);
             }
         }
@@ -42,10 +42,10 @@ namespace Clicknwin {
             using(var stream=new MemoryStream(zip))
             using(var archive=new ZipArchive(stream,ZipArchiveMode.Read)){
                 if(archive.Entries.Count!=1 || archive.Entries[0].FullName!=Name || archive.Entries[0].Length!=Size)
-                    throw new InvalidDataException("Состав архива MiniBin изменился.");
+                    throw new InvalidDataException(L.T("Состав архива MiniBin изменился."));
                 using(var input=archive.Entries[0].Open()){
                     var bytes=ReadLimited(input,Size);
-                    using(var file=new MemoryStream(bytes))if(!Valid(file))throw new InvalidDataException("Контрольная сумма MiniBin не совпала.");
+                    using(var file=new MemoryStream(bytes))if(!Valid(file))throw new InvalidDataException(L.T("Контрольная сумма MiniBin не совпала."));
                     return bytes;
                 }
             }
@@ -56,14 +56,14 @@ namespace Clicknwin {
                 try{
                     string page="https://www.majorgeeks.com/mg/getmirror/minibin,"+i+".html";
                     string url=Mirror(page);cancel.ThrowIfCancellationRequested();
-                    Unpack(Get(url,page));return "SHA-256 совпадает";
+                    Unpack(Get(url,page));return L.T("SHA-256 совпадает");
                 }catch(WebException){if(i==2)throw;}
             }
-            throw new IOException("Сервер MiniBin недоступен.");
+            throw new IOException(L.T("Сервер MiniBin недоступен."));
         }
         static string Mirror(string page){
             string url=Regex.Match(Encoding.UTF8.GetString(Get(page,null)),@"https://files[0-9]+\.majorgeeks\.com/[a-z0-9]+/appearance/minibin\.zip").Value;
-            if(url=="")throw new IOException("Зеркало MiniBin изменилось.");
+            if(url=="")throw new IOException(L.T("Зеркало MiniBin изменилось."));
             return url;
         }
         internal static string Fetch(string folder){
@@ -88,20 +88,20 @@ namespace Clicknwin {
                     return path;
                 }catch(Exception e){error=e;}
             }
-            throw new IOException("Не удалось получить MiniBin с MajorGeeks. "+error.Message);
+            throw new IOException(L.T("Не удалось получить MiniBin с MajorGeeks. ")+error.Message);
         }
         internal static string Install(){
             var file=Fetch(Path.Combine(Platform.UserStore,"Downloads"));
             using(var guard=File.OpenRead(file)){
-                if(!Valid(guard))throw new InvalidDataException("Установщик MiniBin изменился.");
+                if(!Valid(guard))throw new InvalidDataException(L.T("Установщик MiniBin изменился."));
                 using(var p=Process.Start(new ProcessStartInfo(file){UseShellExecute=true,WorkingDirectory=Path.GetDirectoryName(file)})){
-                    if(p==null)throw new IOException("Не удалось запустить установщик MiniBin.");
-                    p.WaitForExit();if(p.ExitCode!=0)throw new IOException("Установка MiniBin не завершена.");
+                    if(p==null)throw new IOException(L.T("Не удалось запустить установщик MiniBin."));
+                    p.WaitForExit();if(p.ExitCode!=0)throw new IOException(L.T("Установка MiniBin не завершена."));
                 }
             }
             var app=TrayApp.ById("bin");
-            if(app.Locate(app.RunningFile())==null)throw new IOException("MiniBin не найден. Если выбрана другая папка, укажите MiniBin.exe в свойствах программы.");
-            return "MiniBin установлен.";
+            if(app.Locate(app.RunningFile())==null)throw new IOException(L.T("MiniBin не найден. Если выбрана другая папка, укажите MiniBin.exe в свойствах программы."));
+            return L.T("MiniBin установлен.");
         }
     }
 }

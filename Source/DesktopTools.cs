@@ -25,7 +25,7 @@ namespace Clicknwin {
             }
         }
         internal DesktopWatch(string path){
-            if(String.IsNullOrWhiteSpace(path)||!Directory.Exists(path))throw new DirectoryNotFoundException("Папка рабочего стола недоступна.");
+            if(String.IsNullOrWhiteSpace(path)||!Directory.Exists(path))throw new DirectoryNotFoundException(L.T("Папка рабочего стола недоступна."));
             watch=new FileSystemWatcher(path){NotifyFilter=NotifyFilters.FileName|NotifyFilters.DirectoryName|NotifyFilters.LastWrite};
             delay=new Timer(Update,null,Timeout.Infinite,Timeout.Infinite);
             watch.Changed+=Queue;watch.Created+=Queue;watch.Deleted+=Queue;watch.Renamed+=Queue;
@@ -52,9 +52,9 @@ namespace Clicknwin {
     internal sealed class PowerPlanTimer {
         internal readonly DateTime Deadline;
         internal readonly bool Restart;
-        internal string Description{get{return (Restart?"Перезагрузка":"Выключение")+" в "+Deadline.ToLocalTime().ToString("HH:mm, dd.MM");}}
+        internal string Description{get{return (Restart?L.T("Перезагрузка"):L.T("Выключение"))+L.T(" в ")+Deadline.ToLocalTime().ToString("HH:mm, dd.MM");}}
         internal PowerPlanTimer(int minutes,bool restart){
-            if(minutes<1||minutes>1440)throw new ArgumentOutOfRangeException("minutes","Задайте от 1 до 1440 минут.");
+            if(minutes<1||minutes>1440)throw new ArgumentOutOfRangeException("minutes",L.T("Задайте от 1 до 1440 минут."));
             Deadline=DateTime.UtcNow.AddMinutes(minutes);Restart=restart;
         }
         internal string Due(DateTime now,bool occupied){
@@ -74,7 +74,7 @@ namespace Clicknwin {
         void CancelTimer(){
             if(planned==null)return;
             var old=planned.Description;
-            StopTimer();SetStatus("Таймер отменён.");Record("Таймер","Отменено",old);
+            StopTimer();SetStatus(L.T("Таймер отменён."));Record(L.T("Таймер"),L.T("Отменено"),old);
             if(!busy)Render(true);
         }
         void PowerTick(object sender,EventArgs e){
@@ -82,42 +82,42 @@ namespace Clicknwin {
             var args=planned.Due(DateTime.UtcNow,busy||!IsEnabled||OwnedWindows.Count!=0);if(args==null)return;
             var name=planned.Description;StopTimer();
             if(args==""){
-                const string reason="Таймер пропущен после сна или во время другой операции.";
-                Record(name,"Отменено",reason);SetStatus(reason,"Accent");return;
+                string reason=L.T("Таймер пропущен после сна или во время другой операции.");
+                Record(name,L.T("Отменено"),reason);SetStatus(reason,"Accent");return;
             }
             RunAction(name,async()=>{
                 await Task.Run(()=>Platform.Command("shutdown.exe",args).Checked());
-                return new Outcome("Запрос передан Windows.");
+                return new Outcome(L.T("Запрос передан Windows."));
             });
         }
         void TimerPage(Feature f){
             if(planned!=null){
                 var old=planned;
-                if(Sheet.Confirm(this,"Остановить таймер?",old.Description+".","Остановить") && old==planned)CancelTimer();
+                if(Sheet.Confirm(this,L.T("Остановить таймер?"),old.Description+".",L.T("Остановить")) && old==planned)CancelTimer();
                 return;
             }
-            var w=new Sheet(this,f.Title,"Оставьте Click'n'Win открытым или сверните в трей. При выходе из программы таймер отменяется.");
-            var choice=new RadioButton{Content=V.Text("Выключить компьютер",14),IsChecked=true,Margin=V.M(0,4)};
-            var restart=new RadioButton{Content=V.Text("Перезагрузить компьютер",14),Margin=V.M(0,14)};
-            V.Name(choice,"timer-off","Выключить компьютер");V.Name(restart,"timer-restart","Перезагрузить компьютер");
+            var w=new Sheet(this,f.Title,L.T("Оставьте Click'n'Win открытым или сверните в трей. При выходе из программы таймер отменяется."));
+            var choice=new RadioButton{Content=V.Text(L.T("Выключить компьютер"),14),IsChecked=true,Margin=V.M(0,4)};
+            var restart=new RadioButton{Content=V.Text(L.T("Перезагрузить компьютер"),14),Margin=V.M(0,14)};
+            V.Name(choice,"timer-off",L.T("Выключить компьютер"));V.Name(restart,"timer-restart",L.T("Перезагрузить компьютер"));
             w.Body.Children.Add(choice);w.Body.Children.Add(restart);
-            const string label="Через сколько минут · от 1 до 1440";
+            string label=L.T("Через сколько минут · от 1 до 1440");
             w.Body.Children.Add(V.Text(label,13,"Muted"));
             var input=new TextBox{Text="30",MaxLength=4,Padding=new Thickness(10,8,10,8),Margin=V.M(6,0),ToolTip=label};
             V.Name(input,"timer-minutes",label);w.Body.Children.Add(input);
-            w.ActionButton("Отмена",false,false).IsCancel=true;
-            var next=w.ActionButton("Далее",true,true);V.Name(next,"timer-next","Далее");
+            w.ActionButton(L.T("Отмена"),false,false).IsCancel=true;
+            var next=w.ActionButton(L.T("Далее"),true,true);V.Name(next,"timer-next",L.T("Далее"));
             int minutes=30;
             input.TextChanged+=(s,e)=>next.IsEnabled=Int32.TryParse(input.Text,out minutes) && minutes>=1 && minutes<=1440;
             w.Loaded+=(s,e)=>{input.Focus();input.SelectAll();};
             if(w.ShowDialog()!=true)return;
             bool reboot=restart.IsChecked==true;
-            if(!Sheet.Confirm(this,"Запустить таймер?",(reboot?"Перезагрузка":"Выключение")+" через "+minutes+" мин. Сохраните работу. Незакрытые приложения могут остановить завершение сеанса.","Запустить"))return;
+            if(!Sheet.Confirm(this,L.T("Запустить таймер?"),(reboot?L.T("Перезагрузка"):L.T("Выключение"))+L.T(" через ")+minutes+L.T(" мин. Сохраните работу. Незакрытые приложения могут остановить завершение сеанса."),L.T("Запустить")))return;
             planned=new PowerPlanTimer(minutes,reboot);
             clockTimer=new DispatcherTimer{Interval=TimeSpan.FromSeconds(1)};
             clockTimer.Tick+=PowerTick;clockTimer.Start();
-            SetStatus(planned.Description+". Отмена доступна здесь и в трее.","Accent");
-            Record(f.Title,"Запущено",planned.Description);Render(true);
+            SetStatus(planned.Description+L.T(". Отмена доступна здесь и в трее."),"Accent");
+            Record(f.Title,L.T("Запущено"),planned.Description);Render(true);
         }
     }
 }

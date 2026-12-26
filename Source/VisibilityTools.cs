@@ -41,24 +41,24 @@ namespace Clicknwin {
         internal static void OpenWith(string id,bool hidden){
             if(id==null||id.IndexOfAny(new[]{'\\','/','\0'})>=0)throw new ArgumentException();
             bool was;
-            if(!Choices().TryGetValue(id,out was))throw new IOException("Регистрация программы изменилась. Обновите список.");
+            if(!Choices().TryGetValue(id,out was))throw new IOException(L.T("Регистрация программы изменилась. Обновите список."));
             if(was==hidden)return;
             string path=Apps+"\\"+id;
             using(var key=User.CreateSubKey(path)){
                 if(hidden){
-                    if(!Missing(key,Value)||!Missing(key,Owner))throw new IOException("Эту программу уже скрыли.");
+                    if(!Missing(key,Value)||!Missing(key,Owner))throw new IOException(L.T("Эту программу уже скрыли."));
                     key.SetValue(Owner,Value);
                     try{key.SetValue(Value,"");}catch{key.DeleteValue(Owner,false);throw;}
                 }else{
-                    if(!Owned(key,Value))throw new IOException("Параметр изменён другой программой.");
+                    if(!Owned(key,Value))throw new IOException(L.T("Параметр изменён другой программой."));
                     key.DeleteValue(Value);key.DeleteValue(Owner);
                 }
             }
-            using(var key=User.OpenSubKey(path))if(Owned(key,Value)!=hidden)throw new IOException("Изменения не сохранились.");
+            using(var key=User.OpenSubKey(path))if(Owned(key,Value)!=hidden)throw new IOException(L.T("Изменения не сохранились."));
             if(Classes==Registry.ClassesRoot){
                 Platform.SHChangeNotify(0x08000000,0,null,IntPtr.Zero);
                 using(var effective=Classes.OpenSubKey(@"Applications\"+id))
-                    if(Missing(effective,Value)==hidden)throw new IOException("Проверьте системную регистрацию "+id+". Windows вернула другое значение.");
+                    if(Missing(effective,Value)==hidden)throw new IOException(L.T("Проверьте системную регистрацию ")+id+L.T(". Windows вернула другое значение."));
             }
         }
         static bool Runtime(RegistryKey key){
@@ -84,7 +84,7 @@ namespace Clicknwin {
             var done=new List<string>();
             foreach(var pair in Runtimes().Where(p=>p.Value!=hide)){
                 using(var k=Machine.OpenSubKey(pair.Key,true)){
-                    if(!Editable(k) || Owned(k,Component)==hide)throw new IOException("Регистрация Visual C++ изменилась. Проверьте список ещё раз.");
+                    if(!Editable(k) || Owned(k,Component)==hide)throw new IOException(L.T("Регистрация Visual C++ изменилась. Проверьте список ещё раз."));
                     if(hide){
                         k.SetValue(Owner,Missing(k,Component)?"absent":"zero");
                         try{k.SetValue(Component,1);}catch{k.DeleteValue(Owner,false);throw;}
@@ -93,11 +93,11 @@ namespace Clicknwin {
                         else k.DeleteValue(Component);
                         k.DeleteValue(Owner);
                     }
-                    if(!Editable(k)||Owned(k,Component)!=hide)throw new IOException("Не удалось подтвердить видимость библиотеки.");
+                    if(!Editable(k)||Owned(k,Component)!=hide)throw new IOException(L.T("Не удалось подтвердить видимость библиотеки."));
                     done.Add((string)k.GetValue("DisplayName"));
                 }
             }
-            return (hide?"Скрыто записей":"Возвращено записей")+": "+done.Count+". Закройте и снова откройте «Установленные приложения».\r\n"+String.Join("\r\n",done);
+            return (hide?L.T("Скрыто записей"):L.T("Возвращено записей"))+": "+done.Count+L.T(". Закройте и снова откройте «Установленные приложения».\r\n")+String.Join("\r\n",done);
         }
     }
 
@@ -107,28 +107,28 @@ namespace Clicknwin {
                 if(f.Id=="vc-visibility"){
                     var apps=await Task.Run(()=>VisibilityTools.Runtimes());
                     int hidden=apps.Values.Count(x=>x);
-                    if(apps.Count==0)return new Outcome("Подходящие пакеты Visual C++ не найдены.",null,true);
+                    if(apps.Count==0)return new Outcome(L.T("Подходящие пакеты Visual C++ не найдены."),null,true);
                     var choices=new List<string>();
-                    if(apps.Count>hidden)choices.Add("Скрыть видимые записи ("+(apps.Count-hidden)+")");
-                    if(hidden!=0)choices.Add("Вернуть скрытые через Click'n'Win ("+hidden+")");
-                    int pick=PickOne(f.Title,"Это изменит список приложений для всех пользователей. Библиотеки останутся установленными. Внутренние компоненты Windows пропускаются.",choices.ToArray(),"Применить",-1);
+                    if(apps.Count>hidden)choices.Add(L.T("Скрыть видимые записи (")+(apps.Count-hidden)+")");
+                    if(hidden!=0)choices.Add(L.T("Вернуть скрытые через Click'n'Win (")+hidden+")");
+                    int pick=PickOne(f.Title,L.T("Это изменит список приложений для всех пользователей. Библиотеки останутся установленными. Внутренние компоненты Windows пропускаются."),choices.ToArray(),L.T("Применить"),-1);
                     if(pick<0)return null;
                     string result=await Task.Run(()=>Worker.Elevated(pick==0 && apps.Count>hidden?"vc-hide":"vc-show"));
                     return new Outcome(result,null,true);
                 }
                 var entries=await Task.Run(()=>VisibilityTools.Choices());
-                if(entries.Count==0)return new Outcome("Подходящих классических программ не найдено.",null,true);
-                var w=new Sheet(this,f.Title,"Отметьте программы, которые хотите скрыть из общего списка. Снимите отметку, чтобы вернуть их. Рекомендации Windows для известных расширений могут сохраниться.",true);
+                if(entries.Count==0)return new Outcome(L.T("Подходящих классических программ не найдено."),null,true);
+                var w=new Sheet(this,f.Title,L.T("Отметьте программы, которые хотите скрыть из общего списка. Снимите отметку, чтобы вернуть их. Рекомендации Windows для известных расширений могут сохраниться."),true);
                 var boxes=entries.Select(p=>Choice(p.Key,p.Value)).ToArray();
                 foreach(var b in boxes)w.Body.Children.Add(b);
                 var ids=entries.Keys.ToArray();
-                w.ActionButton("Отмена",false,false).IsCancel=true;
-                var apply=w.ActionButton("Применить",true,true);apply.IsEnabled=false;
+                w.ActionButton(L.T("Отмена"),false,false).IsCancel=true;
+                var apply=w.ActionButton(L.T("Применить"),true,true);apply.IsEnabled=false;
                 foreach(var b in boxes)V.OnCheck(b,()=>apply.IsEnabled=boxes.Where((v,i)=>v.IsChecked!=entries[ids[i]]).Any());
                 if(w.ShowDialog()!=true)return null;
                 var edits=ids.Where((id,i)=>entries[id]!=boxes[i].IsChecked).ToArray();
                 await Task.Run(()=>{foreach(var id in edits)VisibilityTools.OpenWith(id,!entries[id]);});
-                return new Outcome("Изменено программ в «Открыть с помощью» — "+edits.Length+".");
+                return new Outcome(L.T("Изменено программ в «Открыть с помощью» — ")+edits.Length+".");
             });
         }
     }

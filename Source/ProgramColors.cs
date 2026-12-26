@@ -15,24 +15,24 @@ namespace Clicknwin {
         }
         void ProgramColors(TrayInfo[] programs){
             var installed=programs.Where(ShortcutArt.Supported).OrderBy(x=>x.App.Id=="everything"?0:x.App.Id=="firefox"?1:2).ToArray();
-            if(installed.Length==0){Sheet.Report(this,"Цвет ярлыков","Сначала установите программу или укажите путь к EXE через кнопку «…» в её строке.");return;}
-            var w=new Sheet(this,"Цвет ярлыков","Изменятся личные ярлыки на рабочем столе, в «Пуске» и на панели задач. Если ярлыка нет, он появится в «Пуск → "+Brand.StartName+"».",true);
-            var windows=V.Text("Для Everything потребуется перезапуск. Значок лампы меняется в настройках Softbeam. Другие программы могут показывать свой значок, пока открыты.",13,"Muted");w.Body.Children.Add(windows);
+            if(installed.Length==0){Sheet.Report(this,L.T("Цвет ярлыков"),L.T("Сначала установите программу или укажите путь к EXE через кнопку «…» в её строке."));return;}
+            var w=new Sheet(this,L.T("Цвет ярлыков"),L.T("Изменятся личные ярлыки на рабочем столе, в «Пуске» и на панели задач. Если ярлыка нет, он появится в «Пуск → ")+Brand.StartName+"».",true);
+            var windows=V.Text(L.T("Для Everything потребуется перезапуск. Значок лампы меняется в настройках Softbeam. Другие программы могут показывать свой значок, пока открыты."),13,"Muted");w.Body.Children.Add(windows);
             var checks=new Dictionary<TrayInfo,CheckBox>();var samples=new Dictionary<Image,BitmapSource>();
             var labels=new StackPanel();
             var all=Master("art-all",on=>{foreach(var c in checks.Values)c.IsChecked=on;});
             all.Margin=new Thickness(0,6,0,10);
             bool undo=false;
-            var reset=V.Btn("Вернуть исходные",()=>{undo=true;w.DialogResult=true;});
-            reset.Margin=new Thickness(0,0,6,0);V.Name(reset,"art-reset","Вернуть исходные значки выбранных программ");w.Actions.Children.Add(reset);
-            w.ActionButton("Отмена",false,false).IsCancel=true;
-            var apply=w.ActionButton("Применить",true,true);V.Name(apply,"art-apply","Перекрасить выбранные ярлыки");
+            var reset=V.Btn(L.T("Вернуть исходные"),()=>{undo=true;w.DialogResult=true;});
+            reset.Margin=new Thickness(0,0,6,0);V.Name(reset,"art-reset",L.T("Вернуть исходные значки выбранных программ"));w.Actions.Children.Add(reset);
+            w.ActionButton(L.T("Отмена"),false,false).IsCancel=true;
+            var apply=w.ActionButton(L.T("Применить"),true,true);V.Name(apply,"art-apply",L.T("Перекрасить выбранные ярлыки"));
             Action update=()=>{SetMaster(all,checks.Values);reset.IsEnabled=apply.IsEnabled=checks.Values.Any(Marked);};
             foreach(var p in installed){
                 BitmapSource original=null;
                 try{original=ShortcutArt.Source(p);}catch(IOException){}catch(System.Runtime.InteropServices.COMException){}
                 var c=Choice("",installed.Length==1&&original!=null);
-                var name=V.Text(p.App.Name+(original==null?"  ·  Нет изображения":""),14);
+                var name=V.Text(p.App.Name+(original==null?L.T("  ·  Нет изображения"):""),14);
                 var row=V.Grid(44,-1);V.At(row,name,1);
                 if(original!=null){
                     var image=ArtSample(original,programTone,26);samples.Add(image,original);V.At(row,image);
@@ -48,22 +48,22 @@ namespace Clicknwin {
             if(w.ShowDialog()!=true)return;
             var selected=checks.Where(x=>Marked(x.Value)).Select(x=>x.Key).ToArray();
             if(selected.Length==0)return;
-            RunAction("Цвет ярлыков",async()=>await Sta(()=>{
+            RunAction(L.T("Цвет ярлыков"),async()=>await Sta(()=>{
                 var results=new List<string>();int completed=0;
                 foreach(var p in selected){
                     try{results.Add(ShortcutArt.Apply(p,programTone,undo));completed++;}
                     catch(Exception e){results.Add(p.App.Name+" · "+e.Message);}
                 }
-                return new Outcome(String.Join("\r\n\r\n",results),"Обработано "+completed+" из "+selected.Length,true){Partial=completed<selected.Length};
+                return new Outcome(String.Join("\r\n\r\n",results),L.T("Обработано ")+completed+L.T(" из ")+selected.Length,true){Partial=completed<selected.Length};
             }));
         }
         CheckBox OfferColor(Sheet w,InstallPlan[] plans){
             if(!plans.Any(p=>ShortcutArt.CanColor(p.App.Id)))return null;
-            var option=Choice("Выбрать цвет или белый контур после установки",false);
-            option.Margin=V.M(12,6);V.Name(option,"install-color","Изменить цвет ярлыков после установки");
+            var option=Choice(L.T("Выбрать цвет или белый контур после установки"),false);
+            option.Margin=V.M(12,6);V.Name(option,"install-color",L.T("Изменить цвет ярлыков после установки"));
             var palette=PaletteStrip(null,programTone,tone=>programTone=tone,
                 tone=>ArtSample(Platform.AssetIcon("brand",96),tone,38));
-            var area=V.Stack(palette,V.Text("Для новых программ без личного ярлыка создадим его в «Пуск → "+Brand.StartName+"». На панели задач активное окно может сохранить свой значок.",12,"Muted"));
+            var area=V.Stack(palette,V.Text(L.T("Для новых программ без личного ярлыка создадим его в «Пуск → ")+Brand.StartName+L.T("». На панели задач активное окно может сохранить свой значок."),12,"Muted"));
             area.Visibility=Visibility.Collapsed;
             V.OnCheck(option,()=>{area.Visibility=Marked(option)?Visibility.Visible:Visibility.Collapsed;if(Marked(option))Dispatcher.BeginInvoke(new Action(()=>area.BringIntoView()));});
             w.Body.Children.Add(V.Rule());w.Body.Children.Add(option);w.Body.Children.Add(area);

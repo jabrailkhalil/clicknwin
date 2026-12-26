@@ -18,14 +18,14 @@ namespace Clicknwin {
         internal static bool HasSaved {get{return File.Exists(History);}}
         static void Save(XElement state){Platform.AtomicWrite(History,Encoding.UTF8.GetBytes(state.ToString()));}
         internal static string Undo(){
-            if(!File.Exists(History))return "Сохранённых замен эскизов нет.";
+            if(!File.Exists(History))return L.T("Сохранённых замен эскизов нет.");
             Platform.EnsureNormal(History);int count=0;var errors=new List<string>();
             using(var guard=new FileStream(Path.Combine(Platform.UserStore,"previews.lock"),FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None)){
                 var state=XElement.Load(History);
                 foreach(var e in state.Elements("folder").ToList()){
                     string path=(string)e.Attribute("path");
                     try{
-                        if(!Directory.Exists(path)){errors.Add(path+" — каталог недоступен, копия сохранена.");continue;}
+                        if(!Directory.Exists(path)){errors.Add(path+L.T(" — каталог недоступен, копия сохранена."));continue;}
                         if(Ours(Platform.IniGet(Path.Combine(path,"desktop.ini"),"IconResource"))){
                             FolderIcons.SetFolder(path,(string)e.Element("value"),e);count++;
                         }
@@ -43,7 +43,7 @@ namespace Clicknwin {
                 }
             }
             if(errors.Count!=0)throw new IOException(String.Join("\r\n",errors));
-            return "Снято старых обложек Click'n'Win: "+count+".";
+            return L.T("Снято старых обложек Click'n'Win: ")+count+".";
         }
     }
 }

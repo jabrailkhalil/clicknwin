@@ -37,9 +37,9 @@ namespace Clicknwin {
                         var req=(HttpWebRequest)WebRequest.Create(Url);req.Timeout=60000;req.ReadWriteTimeout=60000;
                         using(var response=(HttpWebResponse)req.GetResponse())using(var src=response.GetResponseStream())
                         using(var dest=new FileStream(part,FileMode.CreateNew,FileAccess.Write,FileShare.None))src.CopyTo(dest);
-                    }catch(WebException e){throw new IOException("Офлайн-копия "+Name+" недоступна, загрузка с серверов Microsoft не удалась. "+e.Message);}
+                    }catch(WebException e){throw new IOException(L.T("Офлайн-копия ")+Name+L.T(" недоступна, загрузка с серверов Microsoft не удалась. ")+e.Message);}
                 }
-                if(!Valid(part))throw new IOException("Контрольная сумма пакета "+Name+" не совпала. Установка остановлена.");
+                if(!Valid(part))throw new IOException(L.T("Контрольная сумма пакета ")+Name+L.T(" не совпала. Установка остановлена."));
                 if(File.Exists(PathInCache))File.Replace(part,PathInCache,null);else File.Move(part,PathInCache);
                 return PathInCache;
             }finally{if(File.Exists(part))File.Delete(part);}
@@ -73,7 +73,7 @@ namespace Clicknwin {
             using(var p=Process.Start(new ProcessStartInfo(path,args){WorkingDirectory=cwd,UseShellExecute=false,CreateNoWindow=true})){
                 p.WaitForExit();int code=p.ExitCode;
                 if(code==1602 || code==1223)throw new OperationCanceledException();
-                if(code!=0&&code!=3010&&code!=unchecked((int)0x80070666))throw new IOException(Path.GetFileName(path)+" завершился с кодом "+code+" (0x"+code.ToString("X8")+").");
+                if(code!=0&&code!=3010&&code!=unchecked((int)0x80070666))throw new IOException(Path.GetFileName(path)+L.T(" завершился с кодом ")+code+" (0x"+code.ToString("X8")+").");
                 return code;
             }
         }
@@ -83,41 +83,41 @@ namespace Clicknwin {
             using(var guard=new FileStream(Path.Combine(OfficialPackage.Cache,"install.lock"),FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None)){
                 if(id=="net481" || id=="net-repair"){
                     bool repair=id=="net-repair";
-                    if(!repair && NetReady())return ".NET Framework 4.8.1 или новее уже установлен.";
+                    if(!repair && NetReady())return L.T(".NET Framework 4.8.1 или новее уже установлен.");
                     string path=(repair?Repair:Net).Ensure();
                     int result=Silent(path,repair?"/q /n":"/quiet /norestart",OfficialPackage.Cache);
-                    if(result==3010)return "Для завершения нужна перезагрузка.";
-                    if(repair && result!=0)throw new IOException("Код восстановления .NET Framework: "+result+".");
-                    if(!repair && !NetReady())throw new IOException("Установка .NET Framework не подтверждена.");
-                    return repair?"Средство восстановления .NET Framework завершилось с кодом 0.":".NET Framework 4.8.1 установлен.";
+                    if(result==3010)return L.T("Для завершения нужна перезагрузка.");
+                    if(repair && result!=0)throw new IOException(L.T("Код восстановления .NET Framework: ")+result+".");
+                    if(!repair && !NetReady())throw new IOException(L.T("Установка .NET Framework не подтверждена."));
+                    return repair?L.T("Средство восстановления .NET Framework завершилось с кодом 0."):L.T(".NET Framework 4.8.1 установлен.");
                 }
                 if(id=="packages-cache"){
-                    return String.Join("\r\n",new[]{VC86,VC64,DX,Net,Repair}.Select(p=>{p.Ensure();return "Проверен "+p.Name;}))+
-                        "\r\n\r\nОфлайн-кэш: "+OfficialPackage.Cache;
+                    return String.Join("\r\n",new[]{VC86,VC64,DX,Net,Repair}.Select(p=>{p.Ensure();return L.T("Проверен ")+p.Name;}))+
+                        L.T("\r\n\r\nОфлайн-кэш: ")+OfficialPackage.Cache;
                 }
                 if(id=="vc-install"||id=="vc-update"){
                     var results=new List<string>();
                     foreach(string arch in new[]{"x86","x64"}){
                         var old=VcVersion(arch);
-                        if(old!=null&&(id=="vc-install"||old>=V14)){results.Add(arch+" — уже установлен "+old);continue;}
+                        if(old!=null&&(id=="vc-install"||old>=V14)){results.Add(arch+L.T(" — уже установлен ")+old);continue;}
                         var package=arch=="x64"?VC64:VC86;string path=package.Ensure();
                         int code=Silent(path,"/install /quiet /norestart",OfficialPackage.Cache);
-                        var actual=VcVersion(arch);if(actual==null||actual<V14)throw new IOException("Установщик завершился, но версия "+arch+" в реестре не подтвердилась.");
-                        results.Add(arch+" — установлен "+actual+(code==3010?" · требуется перезагрузка":""));
+                        var actual=VcVersion(arch);if(actual==null||actual<V14)throw new IOException(L.T("Установщик завершился, но версия ")+arch+L.T(" в реестре не подтвердилась."));
+                        results.Add(arch+L.T(" — установлен ")+actual+(code==3010?L.T(" · требуется перезагрузка"):""));
                     }
                     return "Microsoft Visual C++ v14\r\n"+String.Join("\r\n",results);
                 }
-                if(id!="dx-install")throw new ArgumentException("Неизвестный пакет.");
+                if(id!="dx-install")throw new ArgumentException(L.T("Неизвестный пакет."));
                 string redist=DX.Ensure();
                 string unpack=Path.Combine(OfficialPackage.Cache,"dx-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(unpack);
                 try{
                     int extraction=Silent(redist,"/Q /T:"+Platform.Quote(unpack),OfficialPackage.Cache);
-                    if(extraction!=0)throw new IOException("Не удалось распаковать DirectX.");
+                    if(extraction!=0)throw new IOException(L.T("Не удалось распаковать DirectX."));
                     string setup=Path.Combine(unpack,"DXSETUP.exe");
                     RuntimeInstaller.VerifyMicrosoft(setup);
                     int code=Silent(setup,"/silent",unpack);
-                    if(code!=0&&code!=3010)throw new IOException("Код DirectX Setup: "+code);
-                    return "DirectX Setup применил пакет June 2010. Код "+code+"."+(code==3010?" Windows запросила перезагрузку.":"");
+                    if(code!=0&&code!=3010)throw new IOException(L.T("Код DirectX Setup: ")+code);
+                    return L.T("DirectX Setup применил пакет June 2010. Код ")+code+"."+(code==3010?L.T(" Windows запросила перезагрузку."):"");
                 }finally{
                     Platform.EnsureNormal(unpack);
                     if(String.Equals(Path.GetDirectoryName(Path.GetFullPath(unpack)),OfficialPackage.Cache,StringComparison.OrdinalIgnoreCase)){
@@ -134,7 +134,7 @@ namespace Clicknwin {
             string path=Path.Combine(Platform.UserStore,"winget-install.lock");Platform.EnsureNormal(path);
             FileStream guard;
             try{guard=new FileStream(path,FileMode.OpenOrCreate,FileAccess.Write,FileShare.None);}
-            catch(IOException e){if((e.HResult&65535)==32)throw new IOException("В другом окне Click'n'Win уже выполняется установка.");throw;}
+            catch(IOException e){if((e.HResult&65535)==32)throw new IOException(L.T("В другом окне Click'n'Win уже выполняется установка."));throw;}
             using(guard)return install();
         }
         static string InstallSelection(string id){
@@ -143,13 +143,13 @@ namespace Clicknwin {
                 var lines=new List<string>();var errors=new List<string>();
                 foreach(string year in new[]{"2005","2008","2010","2012","2013"})foreach(string arch in new[]{"x86","x64"}){
                     string p="Microsoft.VCRedist."+year+"."+arch;
-                    try{InstallWithWinget(p);lines.Add(year+" "+arch+" — установлен");}
+                    try{InstallWithWinget(p);lines.Add(year+" "+arch+L.T(" — установлен"));}
                     catch(Exception ex){errors.Add(p+" — "+ex.Message);}
                 }
                 string text=String.Join("\r\n",lines.Concat(errors));if(errors.Count>0)throw new IOException(text);return text;
             }
             string package;
-            if(!Online.TryGetValue(id,out package))throw new ArgumentException("Неизвестное приложение.");
+            if(!Online.TryGetValue(id,out package))throw new ArgumentException(L.T("Неизвестное приложение."));
             return InstallWithWinget(package);
         }
         internal static bool HasWinGet(){
@@ -157,21 +157,21 @@ namespace Clicknwin {
         }
         internal static string WinGetPath(){
             string exe=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),@"Microsoft\WindowsApps\winget.exe");
-            if(!File.Exists(exe))throw new FileNotFoundException("В этой учётной записи недоступен WinGet. Установите «Установщик приложений» из Microsoft Store.");
+            if(!File.Exists(exe))throw new FileNotFoundException(L.T("В этой учётной записи недоступен WinGet. Установите «Установщик приложений» из Microsoft Store."));
             return exe;
         }
         static string InstallWithWinget(string package){
             string exe=WinGetPath();
             string query="list --exact --id "+package+" --source winget --disable-interactivity --accept-source-agreements";
             var before=RunWinget(exe,query);
-            if(before.Code==0)return "Уже установлено: "+package+".\r\n"+before.Text.Trim();
-            if(before.Code!=unchecked((int)0x8A150014))throw new IOException("WinGet не смог проверить пакет "+package+".\r\n"+before.Text);
+            if(before.Code==0)return L.T("Уже установлено: ")+package+".\r\n"+before.Text.Trim();
+            if(before.Code!=unchecked((int)0x8A150014))throw new IOException(L.T("WinGet не смог проверить пакет ")+package+".\r\n"+before.Text);
             string args="install --exact --id "+package+" --source winget --silent --disable-interactivity --accept-package-agreements --accept-source-agreements";
             var result=RunWinget(exe,args);
             if(result.Code!=0 && result.Code!=3010 && result.Code!=unchecked((int)0x8A15002B))throw new IOException("WinGet ("+result.Code.ToString("X8")+").\r\n"+result.Text);
             var installed=RunWinget(exe,query);
-            if(installed.Code!=0)throw new IOException("WinGet не подтвердил наличие пакета.\r\n"+installed.Text);
-            return installed.Text.Trim()+(result.Code==3010?"\r\nТребуется перезагрузка.":"");
+            if(installed.Code!=0)throw new IOException(L.T("WinGet не подтвердил наличие пакета.\r\n")+installed.Text);
+            return installed.Text.Trim()+(result.Code==3010?L.T("\r\nТребуется перезагрузка."):"");
         }
         internal static List<string> ManagedApps(){
             string exe=WinGetPath();Directory.CreateDirectory(Platform.UserStore);
@@ -184,10 +184,10 @@ namespace Clicknwin {
             }finally{if(File.Exists(temp))File.Delete(temp);}
         }
         internal static string Uninstall(string package){
-            if(!System.Text.RegularExpressions.Regex.IsMatch(package,@"\A[A-Za-z0-9][A-Za-z0-9_.+\-]{0,180}\z"))throw new IOException("Недопустимый идентификатор пакета.");
+            if(!System.Text.RegularExpressions.Regex.IsMatch(package,@"\A[A-Za-z0-9][A-Za-z0-9_.+\-]{0,180}\z"))throw new IOException(L.T("Недопустимый идентификатор пакета."));
             string result=RunWinget(WinGetPath(),"uninstall --id "+package+" --exact --source winget --silent --disable-interactivity").Checked();
-            if(ManagedApps().Contains(package,StringComparer.OrdinalIgnoreCase))throw new IOException("Пакет всё ещё зарегистрирован: "+package+"\r\n"+result);
-            return "Пакет удалён: "+package+".";
+            if(ManagedApps().Contains(package,StringComparer.OrdinalIgnoreCase))throw new IOException(L.T("Пакет всё ещё зарегистрирован: ")+package+"\r\n"+result);
+            return L.T("Пакет удалён: ")+package+".";
         }
         internal static CommandResult RunWinget(string exe,string args){
             var si=new ProcessStartInfo(exe,args){UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true,StandardOutputEncoding=Encoding.UTF8,StandardErrorEncoding=Encoding.UTF8,WorkingDirectory=Platform.SystemDir};

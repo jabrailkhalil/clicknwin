@@ -17,7 +17,7 @@ using Microsoft.Win32;
 [assembly:System.Reflection.AssemblyTitle(Clicknwin.Brand.DisplayName)]
 [assembly:System.Reflection.AssemblyProduct(Clicknwin.Brand.DisplayName)]
 [assembly:System.Reflection.AssemblyDescription("Локальная настройка Windows")]
-[assembly:System.Reflection.AssemblyVersion("0.16.1.0")]
+[assembly:System.Reflection.AssemblyVersion("0.19.0.0")]
 [assembly:System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 namespace Clicknwin {
     internal class Program {
@@ -28,6 +28,7 @@ namespace Clicknwin {
                     if(name!="AsmResolver" && name!="AsmResolver.PE" && name!="AsmResolver.PE.File")return null;
                     return System.Reflection.Assembly.Load(Platform.Resource(name+".dll"));
                 };
+                L.Initialize();
                 if(args.Length==3 && args[0]=="--worker")return Worker.Serve(args[1],args[2]);
                 if(args.Length==1 && args[0]=="--probe-arrow")return ArrowCheck.Probe();
                 if(args.Length==1 && args[0]=="--tray-bin")return TrayBin.Run();
@@ -53,7 +54,7 @@ namespace Clicknwin {
                 return app.Run(w);
             }catch(Exception e){
                 if(args.Length>0 && (args[0]=="--tray-open"||args[0]=="--tray-bin"||args[0]=="--music-bar")){
-                    try{Journal.Add(args[0]=="--music-bar"?"Музыка на панели задач":"Запуск в трее","Ошибка",e.GetBaseException().Message);}catch{}return 1;
+                    try{Journal.Add(args[0]=="--music-bar"?L.T("Музыка на панели задач"):L.T("Запуск в трее"),L.T("Ошибка"),e.GetBaseException().Message);}catch{}return 1;
                 }
                 if(args.Length==0||(args[0]!="--worker"&&!args[0].StartsWith("--probe-",StringComparison.Ordinal)&&args[0]!="--read-preview"))MessageBox.Show(e.GetBaseException().Message,Brand.DisplayName,MessageBoxButton.OK,MessageBoxImage.Error);
                 return 1;

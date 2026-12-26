@@ -38,7 +38,7 @@ namespace Clicknwin {
         static extern uint PrivateExtractIcons(string file,int index,int x,int y,out IntPtr icon,out uint id,uint n,uint flags);
         [DllImport("user32.dll")]static extern bool DestroyIcon(IntPtr icon);
         internal static BitmapSource Source(TrayInfo p){
-            if(!Supported(p))throw new IOException("Сначала установите "+p.App.Name+".");
+            if(!Supported(p))throw new IOException(L.T("Сначала установите ")+p.App.Name+".");
             if(p.IsStore){
                 var store=StartupList.PackageIcon(StoreId(p));if(store!=null)return store;
             }
@@ -50,7 +50,7 @@ namespace Clicknwin {
                     icon.Freeze();return icon;
                 }finally{DestroyIcon(h);}
             }
-            throw new IOException("Не удалось получить значок "+p.App.Name+".");
+            throw new IOException(L.T("Не удалось получить значок ")+p.App.Name+".");
         }
         internal static BitmapSource Tint(BitmapSource original,string tone,int size){
             var scaled=new TransformedBitmap(original,new ScaleTransform((double)size/original.PixelWidth,(double)size/original.PixelHeight));
@@ -139,7 +139,7 @@ namespace Clicknwin {
         static void Restore(string file,string key){
             if(File.Exists(key+".original"))Platform.AtomicWrite(file,File.ReadAllBytes(key+".original"));
             else if(File.Exists(key+".created"))File.Delete(file);
-            else throw new IOException("Нет сохранённого состояния "+file);
+            else throw new IOException(L.T("Нет сохранённого состояния ")+file);
             foreach(string suffix in new[]{".created",".original",".sha"})if(File.Exists(key+suffix))File.Delete(key+suffix);
             Notify(file);
         }
@@ -148,13 +148,13 @@ namespace Clicknwin {
             foreach(var suffix in new[]{".created",".original",".sha"})Platform.EnsureNormal(key+suffix);
             if(File.Exists(key+".sha")){
                 if(!File.Exists(file)||PortableApps.Digest(File.ReadAllBytes(file))!=File.ReadAllText(key+".sha"))
-                    throw new IOException("Файл изменился после применения цвета. Он сохранён без изменений · "+file);
+                    throw new IOException(L.T("Файл изменился после применения цвета. Он сохранён без изменений · ")+file);
                 if(undo){Restore(file,key);return false;}
                 return true;
             }
             if(undo)return false;
             if(File.Exists(file)){
-                if(new FileInfo(file).Length>4*1024*1024)throw new IOException("Файл слишком большой · "+file);
+                if(new FileInfo(file).Length>4*1024*1024)throw new IOException(L.T("Файл слишком большой · ")+file);
                 Platform.AtomicWrite(key+".original",File.ReadAllBytes(file));
             }else Platform.AtomicWrite(key+".created",new byte[0]);
             return true;
@@ -190,7 +190,7 @@ namespace Clicknwin {
                         dynamic read=shell.CreateShortcut(file);
                         try{
                             string location=read.IconLocation;
-                            if(!Equal(read.TargetPath,target)||!Equal(location.Replace(", ",","),icon+",0"))throw new IOException("Не удалось проверить ярлык "+file);
+                            if(!Equal(read.TargetPath,target)||!Equal(location.Replace(", ",","),icon+",0"))throw new IOException(L.T("Не удалось проверить ярлык ")+file);
                         }finally{Marshal.FinalReleaseComObject(read);}
                         Commit(file,key);
                     }catch{
@@ -218,7 +218,7 @@ namespace Clicknwin {
             return ApplyAt(p,tone,undo,roots,actual);
         }
         internal static string ApplyAt(TrayInfo p,string tone,bool undo,string[] roots,string everythingFile){
-            if(!Supported(p))throw new IOException("Нет файла приложения.");
+            if(!Supported(p))throw new IOException(L.T("Нет файла приложения."));
             string icon=Path.Combine(DirectoryPath,p.App.Id,tone+".ico");
             byte[] data=null;
             if(!undo){data=Icon(Source(p),tone);Platform.AtomicWrite(icon,data);}
@@ -234,23 +234,23 @@ namespace Clicknwin {
                     if(Equal(file,created)||Equal(Path.GetDirectoryName(file),Environment.GetFolderPath(Environment.SpecialFolder.Startup)))continue;
                     if(!Equal(root,roots[2])&&!linkNames.Any(s=>Path.GetFileName(file).IndexOf(s,StringComparison.OrdinalIgnoreCase)>=0))continue;
                     try{if(ChangeLink(p,file,icon,undo,false,Equal(root,roots[2])))found++;}
-                    catch(COMException){}catch(UnauthorizedAccessException){details.Add("Нет доступа к "+file);}
+                    catch(COMException){}catch(UnauthorizedAccessException){details.Add(L.T("Нет доступа к ")+file);}
                 }
             }
             if(dark||undo||found==0||File.Exists(Key(p,created)+".sha")){
-                if(ChangeLink(p,created,icon,undo,true)){found++;if(!undo)details.Add("Ярлык в «Пуск → "+Brand.StartGroup(roots[1])+"»");}
+                if(ChangeLink(p,created,icon,undo,true)){found++;if(!undo)details.Add(L.T("Ярлык в «Пуск → ")+Brand.StartGroup(roots[1])+"»");}
             }
             if(p.App.Id=="everything"&&!p.IsStore){
                 string file=everythingFile,key=Key(p,file);
                 try{
                     if(Stage(file,key,undo)){Platform.AtomicWrite(file,data);Commit(file,key);}
-                    details.Add("Перезапустите Everything через «Файл → Выход», чтобы обновить его значок.");
-                }catch(UnauthorizedAccessException){details.Add("Нет доступа к Everything.ico. Изменены только ярлыки.");}
+                    details.Add(L.T("Перезапустите Everything через «Файл → Выход», чтобы обновить его значок."));
+                }catch(UnauthorizedAccessException){details.Add(L.T("Нет доступа к Everything.ico. Изменены только ярлыки."));}
             }
-            if(found==0&&!undo)throw new IOException("Не найден подходящий ярлык. Проверьте «Пуск → "+Brand.StartGroup(roots[1])+"».");
+            if(found==0&&!undo)throw new IOException(L.T("Не найден подходящий ярлык. Проверьте «Пуск → ")+Brand.StartGroup(roots[1])+"».");
             string marker=Path.Combine(DirectoryPath,p.App.Id,"selected.txt");Platform.EnsureNormal(marker);
             if(undo){if(File.Exists(marker))File.Delete(marker);}else Platform.AtomicWrite(marker,Encoding.ASCII.GetBytes(tone));
-            return p.App.Name+" · "+(undo?"Восстановлено":"Обновлено")+" ярлыков "+found+". "+String.Join(" ",details);
+            return p.App.Name+" · "+(undo?L.T("Восстановлено"):L.T("Обновлено"))+L.T(" ярлыков ")+found+". "+String.Join(" ",details);
         }
     }
 }

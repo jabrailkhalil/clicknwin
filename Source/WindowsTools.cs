@@ -67,7 +67,7 @@ namespace Clicknwin {
         internal static string ChangeEthernet(string id){
             var parts=id.Split('.');
             Guid guid;
-            if(parts.Length!=3||parts[0]!="ether"||!Guid.TryParseExact(parts[1],"N",out guid)||!(parts[2]=="on"||parts[2]=="off"))throw new ArgumentException("Неизвестный адаптер.");
+            if(parts.Length!=3||parts[0]!="ether"||!Guid.TryParseExact(parts[1],"N",out guid)||!(parts[2]=="on"||parts[2]=="off"))throw new ArgumentException(L.T("Неизвестный адаптер."));
             bool on=parts[2]=="on";
             string find="Get-NetAdapter -Physical | Where-Object { $_.InterfaceType -eq 6 -and [guid]$_.InterfaceGuid -eq [guid]'"+guid.ToString("D")+"' }";
             return Read("$item=@("+find+"); if($item.Count -ne 1){throw 'Адаптер не найден.'}; $item | "+(on?"Enable":"Disable")+"-NetAdapter -Confirm:$false; "+
@@ -82,10 +82,10 @@ namespace Clicknwin {
             if(!Regex.IsMatch(key,@"\Adelay\.(EventSystem|NlaSvc)\.(0|1)\z"))throw new ArgumentException();
             string[] parts=key.Split('.');
             string name=parts[1];bool on=parts[2]=="1";
-            if(!DelayedServices().Split('\n').Any(t=>t.StartsWith(name+"|")))throw new IOException("Служба не находится в режиме автоматического запуска.");
+            if(!DelayedServices().Split('\n').Any(t=>t.StartsWith(name+"|")))throw new IOException(L.T("Служба не находится в режиме автоматического запуска."));
             Platform.Command("sc.exe","config "+name+" start= "+(on?"delayed-auto":"auto")).Checked();
-            if(!DelayedServices().Split('\n').Any(t=>t.StartsWith(name+"|"+parts[2]+"|")))throw new IOException("Windows не подтвердила тип запуска "+name+".");
-            return "Проверен запуск службы "+name+".";
+            if(!DelayedServices().Split('\n').Any(t=>t.StartsWith(name+"|"+parts[2]+"|")))throw new IOException(L.T("Windows не подтвердила тип запуска ")+name+".");
+            return L.T("Проверен запуск службы ")+name+".";
         }
         internal static string DiskProfile(bool run){
             if(run){
@@ -97,9 +97,9 @@ namespace Clicknwin {
             }
             using(var child=Process.Start(new ProcessStartInfo(Platform.SystemExe("cleanmgr.exe"),run?"/sagerun:651":"/sageset:651"){UseShellExecute=true})){
                 child.WaitForExit();
-                if(child.ExitCode!=0)throw new IOException("Очистка диска вернула код "+child.ExitCode+".");
+                if(child.ExitCode!=0)throw new IOException(L.T("Очистка диска вернула код ")+child.ExitCode+".");
             }
-            return run?"Мастер очистки завершил работу.":"Окно выбора категорий закрыто.";
+            return run?L.T("Мастер очистки завершил работу."):L.T("Окно выбора категорий закрыто.");
         }
     }
 
@@ -109,26 +109,26 @@ namespace Clicknwin {
             RunAction(f.Title,async()=>{
                 if(f.Id=="old-drivers"){
                     string report=await Task.Run(()=>Worker.Elevated("driver-candidates"));
-                    if(String.IsNullOrWhiteSpace(report))return new Outcome("Старые пакеты без привязки к устройствам не найдены.",null,true);
+                    if(String.IsNullOrWhiteSpace(report))return new Outcome(L.T("Старые пакеты без привязки к устройствам не найдены."),null,true);
                     var options=report.Split(new[]{'\r','\n'},StringSplitOptions.RemoveEmptyEntries);
-                    int choice=PickOne(f.Title,"Показаны более старые версии, у которых нет привязки к обнаруженным устройствам. Отсоединённому оборудованию может потребоваться переустановка.",options,"Далее",-1);
+                    int choice=PickOne(f.Title,L.T("Показаны более старые версии, у которых нет привязки к обнаруженным устройствам. Отсоединённому оборудованию может потребоваться переустановка."),options,L.T("Далее"),-1);
                     if(choice<0)return null;
                     var code=Regex.Match(options[choice],@"^oem[0-9]+\.inf\b").Value;
-                    if(code==""||!Sheet.Confirm(this,"Удалить один пакет?",options[choice]+"\r\nПринудительное удаление отключено.","Удалить"))return null;
-                    return new Outcome(await Task.Run(()=>Worker.Elevated("stale-"+code)),"Пакет проверен.",true);
+                    if(code==""||!Sheet.Confirm(this,L.T("Удалить один пакет?"),options[choice]+L.T("\r\nПринудительное удаление отключено."),L.T("Удалить")))return null;
+                    return new Outcome(await Task.Run(()=>Worker.Elevated("stale-"+code)),L.T("Пакет проверен."),true);
                 }
                 if(f.Id=="delayed"||f.Id=="ethernet"){
                     bool net=f.Id=="ethernet";
                     string data=await Task.Run(()=>net?WindowsTools.Ethernet():WindowsTools.DelayedServices());
                     var items=data.Split(new[]{'\n'},StringSplitOptions.RemoveEmptyEntries).Select(t=>t.Trim().Split(new[]{'|'},3)).Where(p=>p.Length==3).ToArray();
-                    if(items.Length==0)return new Outcome(net?"Нет доступных физических адаптеров Ethernet.":"Нет подходящих автоматических служб.",null,true);
+                    if(items.Length==0)return new Outcome(net?L.T("Нет доступных физических адаптеров Ethernet."):L.T("Нет подходящих автоматических служб."),null,true);
                     Func<string[],bool> on=item=>item[1]==(net?"Disabled":"0");
-                    Func<string[],string> verb=item=>net?(on(item)?"Включить":"Отключить"):(on(item)?"Включить отложенный запуск":"Вернуть обычный запуск");
-                    int pick=PickOne(f.Title,net?"Только физические проводные адаптеры. Отключение прервёт соединение.":"Проверяются EventSystem и NlaSvc. Службы с ручным запуском пропускаются.",
-                        items.Select(item=>item[2]+"   ·   "+verb(item)).ToArray(),"Далее",-1);
+                    Func<string[],string> verb=item=>net?(on(item)?L.T("Включить"):L.T("Отключить")):(on(item)?L.T("Включить отложенный запуск"):L.T("Вернуть обычный запуск"));
+                    int pick=PickOne(f.Title,net?L.T("Только физические проводные адаптеры. Отключение прервёт соединение."):L.T("Проверяются EventSystem и NlaSvc. Службы с ручным запуском пропускаются."),
+                        items.Select(item=>item[2]+"   ·   "+verb(item)).ToArray(),L.T("Далее"),-1);
                     if(pick<0)return null;
                     var it=items[pick];
-                    if(!Sheet.Confirm(this,verb(it)+"?",it[2]+(net&&!on(it)?"\r\nТекущее подключение и удалённый доступ могут прерваться.":""),"Применить"))return null;
+                    if(!Sheet.Confirm(this,verb(it)+"?",it[2]+(net&&!on(it)?L.T("\r\nТекущее подключение и удалённый доступ могут прерваться."):""),L.T("Применить")))return null;
                     string request=(net?"ether.":"delay.")+it[0]+"."+(on(it)?(net?"on":"1"):(net?"off":"0"));
                     return new Outcome(await Task.Run(()=>Worker.Elevated(request)));
                 }
@@ -137,8 +137,8 @@ namespace Clicknwin {
                     return new Outcome(await Task.Run(()=>Worker.Elevated(f.Id)));
                 }
                 bool fw=f.Id=="firmware";
-                if(!Sheet.Confirm(this,f.Title,(fw?"После перезагрузки откроется меню UEFI.":"В среде восстановления выберите «Поиск и устранение неисправностей → Дополнительные параметры → Параметры загрузки → Перезагрузить → 4».")+
-                    " Сохраните работу. Компьютер будет перезагружен сейчас.","Перезагрузить"))return null;
+                if(!Sheet.Confirm(this,f.Title,(fw?L.T("После перезагрузки откроется меню UEFI."):L.T("В среде восстановления выберите «Поиск и устранение неисправностей → Дополнительные параметры → Параметры загрузки → Перезагрузить → 4»."))+
+                    L.T(" Сохраните работу. Компьютер будет перезагружен сейчас."),L.T("Перезагрузить")))return null;
                 return new Outcome(await Task.Run(()=>Worker.Elevated(f.Id)));
             });
         }

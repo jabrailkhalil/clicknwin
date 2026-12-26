@@ -12,7 +12,7 @@ namespace Clicknwin {
             foreach(var root in new[]{Registry.CurrentUser,Registry.LocalMachine}){
                 using(var key=root.OpenSubKey(policy)){
                     if(!enabled&&key!=null&&Object.Equals(key.GetValue("DisableThumbnails"),1))
-                        throw new IOException("Эскизы отключены политикой Windows.");
+                        throw new IOException(L.T("Эскизы отключены политикой Windows."));
                 }
             }
             Platform.SetDword(Platform.Advanced,"IconsOnly",enabled?1:0);
@@ -50,10 +50,10 @@ namespace Clicknwin {
             return false;
         }
         internal static string ArrowNote(bool hidden){
-            if(hidden)return "Выключите, чтобы вернуть стрелки";
+            if(hidden)return L.T("Выключите, чтобы вернуть стрелки");
             object active=Setting(Registry.CurrentUser)??Setting(Registry.LocalMachine);
-            if(PointsTo(active,PreviousFile)||PointsTo(active,FileName))return "Обновить значок прежней версии";
-            return active!=null?"Есть настройка другой программы":"Без стрелок на рабочем столе и в папках";
+            if(PointsTo(active,PreviousFile)||PointsTo(active,FileName))return L.T("Обновить значок прежней версии");
+            return active!=null?L.T("Есть настройка другой программы"):L.T("Без стрелок на рабочем столе и в папках");
         }
         // DIB icons have two planes. Legacy decoders ignore a completely zero alpha
         // channel, so each size must also have a solid white 1-bit AND mask.
@@ -82,44 +82,44 @@ namespace Clicknwin {
             bool migrates=PointsTo(original,PreviousFile)&&Object.Equals(Raw(store,"Owned"),PreviousFile);
             if(hide){
                 if(mine&&Object.Equals(Raw(store,"Owned"),icon))return;
-                if(original!=null&&!(original is string))throw new IOException("Обнаружена нестандартная настройка стрелок. Она оставлена без изменений.");
+                if(original!=null&&!(original is string))throw new IOException(L.T("Обнаружена нестандартная настройка стрелок. Она оставлена без изменений."));
                 if(!migrates&&!mine){
                     if(original!=null)store.SetValue("Old",original,key.GetValueKind("29"));
                     else store.DeleteValue("Old",false);
                 }
                 store.SetValue("Owned",icon,RegistryValueKind.String);
                 key.SetValue("29",icon+",0",RegistryValueKind.String);
-                if(!PointsTo(Raw(key,"29"),icon))throw new IOException("Windows не подтвердила настройку стрелок.");
+                if(!PointsTo(Raw(key,"29"),icon))throw new IOException(L.T("Windows не подтвердила настройку стрелок."));
             }else{
-                if(!mine||!Object.Equals(Raw(store,"Owned"),icon))throw new IOException("Настройка изменилась вне Click'n'Win. Обновите список.");
+                if(!mine||!Object.Equals(Raw(store,"Owned"),icon))throw new IOException(L.T("Настройка изменилась вне Click'n'Win. Обновите список."));
                 var before=Raw(store,"Old");
                 if(before==null)key.DeleteValue("29",false);else key.SetValue("29",before,store.GetValueKind("Old"));
-                if(!Object.Equals(Raw(key,"29"),before))throw new IOException("Windows не подтвердила восстановление стрелок.");
+                if(!Object.Equals(Raw(key,"29"),before))throw new IOException(L.T("Windows не подтвердила восстановление стрелок."));
                 store.DeleteValue("Owned",false);store.DeleteValue("Old",false);
             }
         }
         static void SetOverlay(RegistryKey key,RegistryKey store,bool hide,bool standard){
             if(!hide&&standard){
                 if(!PointsTo(Raw(key,"29"),FileName)||!Object.Equals(Raw(store,"Owned"),FileName))
-                    throw new IOException("Настройка стрелок уже изменилась. Обновите список.");
+                    throw new IOException(L.T("Настройка стрелок уже изменилась. Обновите список."));
                 key.DeleteValue("29",false);
-                if(Raw(key,"29")!=null)throw new IOException("Windows не подтвердила возврат стандартной стрелки.");
+                if(Raw(key,"29")!=null)throw new IOException(L.T("Windows не подтвердила возврат стандартной стрелки."));
                 store.DeleteValue("Owned",false);store.DeleteValue("Old",false);
             }else Change(key,store,FileName,hide);
         }
         internal static bool UserOverride(){return Setting(Registry.CurrentUser)!=null;}
         internal static string SaveArrows(bool hide,bool standard=false){
-            if(!Platform.Admin)throw new UnauthorizedAccessException("Нужны права администратора.");
+            if(!Platform.Admin)throw new UnauthorizedAccessException(L.T("Нужны права администратора."));
             Platform.EnsureNormal(FileName);
             if(hide){
                 if(!ValidFile())Platform.AtomicWrite(FileName,Required.Value);
-                if(!ValidFile())throw new IOException("Не удалось сохранить прозрачный значок.");
+                if(!ValidFile())throw new IOException(L.T("Не удалось сохранить прозрачный значок."));
                 ArrowCheck.Inspect(FileName);
             }
             using(var key=Registry.LocalMachine.CreateSubKey(FolderIcons.ShellKey))
             using(var store=Registry.LocalMachine.CreateSubKey(Backup))SetOverlay(key,store,hide,standard);
-            if(PointsTo(Setting(Registry.LocalMachine),FileName)!=hide)throw new IOException("Не удалось проверить стрелки ярлыков.");
-            return "Параметр стрелок записан.";
+            if(PointsTo(Setting(Registry.LocalMachine),FileName)!=hide)throw new IOException(L.T("Не удалось проверить стрелки ярлыков."));
+            return L.T("Параметр стрелок записан.");
         }
         internal static void Arrows(bool hide){SetArrows(hide,false);}
         internal static void SetArrows(bool hide,bool standard){
@@ -128,12 +128,12 @@ namespace Clicknwin {
             using(var key=personal?Registry.CurrentUser.OpenSubKey(FolderIcons.ShellKey,true):null)
             using(var store=personal?Registry.CurrentUser.CreateSubKey(Backup):null){
                 object previous=Raw(key,"29");
-                if(personal&&!(previous is string))throw new IOException("Не удалось прочитать личную настройку стрелок. Она оставлена без изменений.");
+                if(personal&&!(previous is string))throw new IOException(L.T("Не удалось прочитать личную настройку стрелок. Она оставлена без изменений."));
                 if(personal&&!hide&&(!PointsTo(previous,FileName)||!Object.Equals(Raw(store,"Owned"),FileName)))
-                    throw new IOException("Личная настройка стрелок уже изменилась. Обновите список.");
+                    throw new IOException(L.T("Личная настройка стрелок уже изменилась. Обновите список."));
                 Worker.Elevated(hide?"arrows-hide":standard?"arrows-standard":"arrows-reset");
                 if(personal){
-                    if(!Object.Equals(Raw(key,"29"),previous))throw new IOException("Личная настройка изменилась во время применения. Обновите список.");
+                    if(!Object.Equals(Raw(key,"29"),previous))throw new IOException(L.T("Личная настройка изменилась во время применения. Обновите список."));
                     SetOverlay(key,store,hide,standard);
                 }
             }

@@ -1,9 +1,10 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param(
     [ValidateSet('Check','Sign','Verify')][string]$Mode = 'Check',
     [string]$File, [string]$Thumbprint,
     [ValidateSet('CurrentUser','LocalMachine')][string]$Store = 'CurrentUser',
-    [string]$SignToolPath
+    [string]$SignToolPath,
+    [ValidateSet('Softbeam','ClickNWin')][string]$Product = 'Softbeam'
 )
 $ErrorActionPreference = 'Stop'
 $Thumbprint = ([string]$Thumbprint -replace '\s','').ToUpperInvariant()
@@ -15,6 +16,8 @@ if ($Mode -ne 'Verify') {
     $certPath = "Cert:\$Store\My\$Thumbprint"
     if (!(Test-Path -LiteralPath $certPath)) { throw "No signing identity at $certPath." }
     $cert = Get-Item -LiteralPath $certPath
+    $usage = $cert.EnhancedKeyUsageList | Where-Object { $_.ObjectId -eq '1.3.6.1.5.5.7.3.3' }
+    if (!$usage) { throw 'Expected an explicit code signing extended key usage.' }
     $now = Get-Date
     if (!$cert.HasPrivateKey -or $cert.NotBefore -gt $now -or $cert.NotAfter -le $now -or $cert.Subject -eq $cert.Issuer) {
         throw 'A currently valid, CA-issued code-signing certificate with an accessible private key is required.'
@@ -45,17 +48,20 @@ if ($tool.Name -ne 'signtool.exe' -or $toolSig.Status -ne 'Valid' -or $toolSig.S
 if ($Mode -eq 'Check') { return }
 
 $target = Get-Item -LiteralPath $File
-if ($target.Name -cne 'Softbeam.exe' -or $target.VersionInfo.ProductName -cne 'Softbeam' -or
+$name = if ($Product -eq 'ClickNWin') { 'clicknwin.exe' } else { 'Softbeam.exe' }
+$project = if ($Product -eq 'ClickNWin') { 'https://github.com/jabrailkhalil/clicknwin' } else { 'https://softbeam.clickn.dev/' }
+$displayName = if ($Product -eq 'ClickNWin') { "Click'n'Win" } else { $Product }
+if ($target.Name -cne $name -or $target.VersionInfo.ProductName -cne $displayName -or
     ($target.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
-    throw 'Only the actual Softbeam.exe build may be signed.'
+    throw "Expected the actual $name build."
 }
 if ($Mode -eq 'Sign') {
     if ((Get-AuthenticodeSignature -LiteralPath $target.FullName).Status -ne 'NotSigned') {
-        throw 'The target must be a fresh, unsigned Softbeam build.'
+        throw "Expected a fresh, unsigned $Product build."
     }
     # /sha1 selects the certificate by thumbprint. Both cryptographic digests are SHA-256.
     $options = @('sign','/s','My','/sha1',$Thumbprint,'/fd','SHA256','/tr','http://timestamp.digicert.com',
-        '/td','SHA256','/d','Softbeam','/du','https://softbeam.clickn.dev/')
+        '/td','SHA256','/d',$Product,'/du',$project)
     if ($Store -eq 'LocalMachine') { $options += '/sm' }
     & $tool.FullName @options $target.FullName
     if ($LASTEXITCODE -ne 0) { throw 'Signing or timestamping failed. Packaging stopped.' }
@@ -67,4 +73,4 @@ if ($signature.Status -ne 'Valid' -or $signature.SignatureType -ne 'Authenticode
     $signature.SignerCertificate.Thumbprint -ne $Thumbprint -or !$signature.TimeStamperCertificate) {
     throw 'The signature is missing, untrusted, not timestamped or issued to the wrong publisher.'
 }
-Write-Output ("Verified Softbeam signature from {0}" -f $signature.SignerCertificate.Subject)
+Write-Output ("Verified $Product signature from {0}" -f $signature.SignerCertificate.Subject)

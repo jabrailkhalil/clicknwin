@@ -44,11 +44,11 @@ namespace Clicknwin {
             if(id=="driver-candidates")return WindowsTools.Drivers();
             if(System.Text.RegularExpressions.Regex.IsMatch(id,@"\Astale-oem[0-9]{1,8}\.inf\z")){
                 string inf=id.Substring(6);
-                if(!WindowsTools.Drivers().Split('\n').Any(line=>line.StartsWith(inf+" ")))throw new IOException("Список драйверов изменился.");
+                if(!WindowsTools.Drivers().Split('\n').Any(line=>line.StartsWith(inf+" ")))throw new IOException(L.T("Список драйверов изменился."));
                 var result=Platform.Command("pnputil.exe","/delete-driver "+inf);
                 string message=result.Checked();
                 if(result.Code!=3010 && System.Text.RegularExpressions.Regex.IsMatch(Run("drivers-list"),@"\b"+System.Text.RegularExpressions.Regex.Escape(inf)+@"\b",System.Text.RegularExpressions.RegexOptions.IgnoreCase))
-                    throw new IOException("Пакет всё ещё зарегистрирован. "+message);
+                    throw new IOException(L.T("Пакет всё ещё зарегистрирован. ")+message);
                 return message;
             }
             if(id=="firmware"||id=="recovery-boot")return Platform.Command("shutdown.exe",id=="firmware"?"/r /fw /t 0":"/r /o /t 0").Checked();
@@ -61,8 +61,8 @@ namespace Clicknwin {
             }
             if(id.StartsWith("enable-") || id.StartsWith("disable-")){
                 var setting=id.Substring(id.IndexOf('-')+1);
-                if(!WinCleanSettings.Admin(setting))throw new ArgumentException("Неизвестная настройка.");
-                WinCleanSettings.Write(setting,id.StartsWith("enable-"));return "Параметр проверен.";
+                if(!WinCleanSettings.Admin(setting))throw new ArgumentException(L.T("Неизвестная настройка."));
+                WinCleanSettings.Write(setting,id.StartsWith("enable-"));return L.T("Параметр проверен.");
             }
             if(id=="vc-show" || id=="vc-hide")return VisibilityTools.SetRuntimes(id=="vc-hide");
             if(Packages.IsManaged(id))return Packages.Run(id);
@@ -71,7 +71,7 @@ namespace Clicknwin {
             if(System.Text.RegularExpressions.Regex.IsMatch(id,@"\Aremove-oem[0-9]{1,8}\.inf\z"))
                 return Platform.Command("pnputil.exe","/delete-driver "+id.Substring(7)).Checked();
             if(id=="drivers-folder"){
-                string path=Pick.Folder("Выберите папку с драйверами");
+                string path=Pick.Folder(L.T("Выберите папку с драйверами"));
                 if(path==null)throw new OperationCanceledException();
                 if(MessageBoxAnswer(path)==false)throw new OperationCanceledException();
                 return Platform.Command("pnputil.exe","/add-driver "+Platform.Quote(Path.Combine(path,"*.inf"))+" /subdirs /install").Checked();
@@ -81,30 +81,30 @@ namespace Clicknwin {
                 if(!PowerPlan.All().Any(p=>p.Id==scheme))
                     Platform.Command("powercfg.exe","/duplicatescheme e9a42b02-d5df-448d-aa00-03f14749eb61 "+scheme).Checked();
                 var entry=PowerPlan.All().First(p=>p.Id==scheme);entry.Activate();
-                return "Активная схема: "+entry.Name+". Прежнюю можно выбрать в списке схем электропитания.";
+                return L.T("Активная схема: ")+entry.Name+L.T(". Прежнюю можно выбрать в списке схем электропитания.");
             }
             if(id=="drivers-export"){
-                string parent=Pick.Folder("Куда сохранить копию драйверов");if(parent==null)throw new OperationCanceledException();
+                string parent=Pick.Folder(L.T("Куда сохранить копию драйверов"));if(parent==null)throw new OperationCanceledException();
                 string dest=Path.Combine(parent,"clicknwin-drivers-"+DateTime.Now.ToString("yyyyMMdd-HHmmss")+"-"+Guid.NewGuid().ToString("N").Substring(0,4));
                 Directory.CreateDirectory(dest);
                 string report=Platform.Command("pnputil.exe","/export-driver * "+Platform.Quote(dest)).Checked();
                 int count=Directory.EnumerateFiles(dest,"*.inf",SearchOption.AllDirectories).Count();
-                return "Папка экспорта: "+dest+"\r\nФайлов INF: "+count+"\r\n\r\n"+report;
+                return L.T("Папка экспорта: ")+dest+L.T("\r\nФайлов INF: ")+count+"\r\n\r\n"+report;
             }
             if(id=="drivers-install"){
-                var d=new OpenFileDialog{Title="Выберите пакет драйвера",Filter="Пакет драйвера (*.inf)|*.inf",CheckFileExists=true};
+                var d=new OpenFileDialog{Title=L.T("Выберите пакет драйвера"),Filter=L.T("Пакет драйвера (*.inf)|*.inf"),CheckFileExists=true};
                 if(d.ShowDialog()!=true)throw new OperationCanceledException();
                 return Platform.Command("pnputil.exe","/add-driver "+Platform.Quote(d.FileName)+" /install").Checked();
             }
-            string[] c;if(!Commands.TryGetValue(id,out c))throw new ArgumentException("Неизвестная операция.");
+            string[] c;if(!Commands.TryGetValue(id,out c))throw new ArgumentException(L.T("Неизвестная операция."));
             string res=Platform.Command(c[0],c[1]).Checked();
             if(id=="hibernate-on"||id=="hibernate-off")res+="\r\n"+Platform.Command("powercfg.exe","/a").Checked();
             if(id=="reserve-on"||id=="reserve-off")res+="\r\n"+Platform.Command("dism.exe","/Online /Get-ReservedStorageState").Checked();
             if(id=="compact-on"||id=="compact-off")res+="\r\n"+Platform.Command("compact.exe","/CompactOS:query").Text;
-            return String.IsNullOrWhiteSpace(res)?"Команда Windows завершена с кодом 0.":res.Trim();
+            return String.IsNullOrWhiteSpace(res)?L.T("Команда Windows завершена с кодом 0."):res.Trim();
         }
         static bool MessageBoxAnswer(string path){
-            return System.Windows.MessageBox.Show("Установить совместимые драйверы из этой папки и её подпапок?\r\n\r\n"+path,
+            return System.Windows.MessageBox.Show(L.T("Установить совместимые драйверы из этой папки и её подпапок?\r\n\r\n")+path,
                 Brand.DisplayName,System.Windows.MessageBoxButton.OKCancel,System.Windows.MessageBoxImage.Question,System.Windows.MessageBoxResult.Cancel)==System.Windows.MessageBoxResult.OK;
         }
         internal static string Elevated(string id){
@@ -118,7 +118,7 @@ namespace Clicknwin {
                 if(!Platform.Admin)si.Verb="runas";
                 using(var child=Process.Start(si)){
                     while(!wait.AsyncWaitHandle.WaitOne(120)){
-                        if(child.HasExited && !wait.AsyncWaitHandle.WaitOne(120))throw new IOException("Системный модуль завершился до подключения. Код "+child.ExitCode+".");
+                        if(child.HasExited && !wait.AsyncWaitHandle.WaitOne(120))throw new IOException(L.T("Системный модуль завершился до подключения. Код ")+child.ExitCode+".");
                     }
                     server.EndWaitForConnection(wait);
                     int code;string value;
@@ -134,8 +134,8 @@ namespace Clicknwin {
             Guid parsed;if(!Guid.TryParseExact(token,"N",out parsed))return 1;
             using(var p=new NamedPipeClientStream(".","clicknwin-"+token,PipeDirection.Out,PipeOptions.None,TokenImpersonationLevel.Anonymous)){
                 p.Connect(6000);int code;string message;
-                try{if(!Platform.Admin)throw new UnauthorizedAccessException("Действию нужны права администратора.");message=Run(id);code=0;}
-                catch(OperationCanceledException){code=2;message="Отменено.";}
+                try{if(!Platform.Admin)throw new UnauthorizedAccessException(L.T("Действию нужны права администратора."));message=Run(id);code=0;}
+                catch(OperationCanceledException){code=2;message=L.T("Отменено.");}
                 catch(Exception e){code=1;message=e.GetBaseException().Message;}
                 using(var w=new BinaryWriter(p,Encoding.UTF8,true)){w.Write(code);w.Write(message);w.Flush();}
                 return code;

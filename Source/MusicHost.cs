@@ -40,37 +40,37 @@ namespace Clicknwin {
             bool mine=Linked(file,false);
             if(!on){if(mine)File.Delete(file);return;}
             if(mine&&Linked(file,true))return;
-            if(!mine&&File.Exists(file))throw new IOException("Ярлык с таким именем уже занят. Измените его имя в автозагрузке.");
+            if(!mine&&File.Exists(file))throw new IOException(L.T("Ярлык с таким именем уже занят. Измените его имя в автозагрузке."));
             Platform.EnsureNormal(file);Directory.CreateDirectory(Path.GetDirectoryName(file));
             dynamic shell=Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
             try{
                 dynamic link=shell.CreateShortcut(file);
                 try{
                     link.TargetPath=Platform.Exe;link.Arguments=Arguments;link.WorkingDirectory=Path.GetDirectoryName(Platform.Exe);
-                    link.Description="Музыка на панели задач · Click'n'Win";link.Save();
+                    link.Description=L.T("Музыка на панели задач · Click'n'Win");link.Save();
                 }finally{Marshal.FinalReleaseComObject(link);}
             }finally{Marshal.FinalReleaseComObject(shell);}
-            if(!Linked(file,true))throw new IOException("Не удалось проверить ярлык музыкальной панели.");
+            if(!Linked(file,true))throw new IOException(L.T("Не удалось проверить ярлык музыкальной панели."));
         }
         internal static string Change(bool on){
             if(!on){
                 SetLink(Link,false);Signal("Stop",true);
                 for(int i=0;i<60&&Active;i++)Thread.Sleep(60);
-                if(Active)throw new IOException("Музыкальная панель не ответила. Автозапуск выключен.");
-                return "Музыкальная панель и её автозапуск выключены.";
+                if(Active)throw new IOException(L.T("Музыкальная панель не ответила. Автозапуск выключен."));
+                return L.T("Музыкальная панель и её автозапуск выключены.");
             }
             bool existed=Linked(Link,false),started=false;
             try{
                 if(!Active){
                     using(var child=Process.Start(new ProcessStartInfo(Platform.Exe,Arguments){UseShellExecute=false})){
                         for(int i=0;i<120&&!Active&&!child.HasExited;i++)Thread.Sleep(75);
-                        if(!Active)throw new IOException("Музыкальная панель не запустилась. Проверьте журнал действий.");
+                        if(!Active)throw new IOException(L.T("Музыкальная панель не запустилась. Проверьте журнал действий."));
                         started=true;
                     }
                 }
                 SetLink(Link,true);
-                if(!Login())throw new IOException("Windows отключила этот ярлык. Включите Click'n'Win Music в разделе «Автозагрузка».");
-                return InTray?"Нет места на панели задач. Управление доступно в трее через значок Click'n'Win.":"Плеер включён. Нажмите на обложку для выбора источника.";
+                if(!Login())throw new IOException(L.T("Windows отключила этот ярлык. Включите Click'n'Win Music в разделе «Автозагрузка»."));
+                return InTray?L.T("Нет места на панели задач. Управление доступно в трее через значок Click'n'Win."):L.T("Плеер включён. Нажмите на обложку для выбора источника.");
             }catch{
                 if(!existed)SetLink(Link,false);
                 if(started)Signal("Stop",true);

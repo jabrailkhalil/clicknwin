@@ -11,8 +11,8 @@ namespace Clicknwin {
         static readonly string[] Labels={"Синий","Мята","Сирень","Роза","Янтарь","Серый"};
         internal static int[] ColorFor(string tone){return RGB[Index(tone)];}
         static readonly int[][] RGB={new[]{25,174,246},new[]{25,194,139},new[]{144,106,244},new[]{239,83,145},new[]{239,149,32},new[]{156,156,156}};
-        static int Index(string tone){int i=Array.IndexOf(Tones,tone);if(i<0)throw new ArgumentException("Неизвестный цвет.");return i;}
-        internal static string Label(string tone){return Labels[Index(tone)];}
+        static int Index(string tone){int i=Array.IndexOf(Tones,tone);if(i<0)throw new ArgumentException(L.T("Неизвестный цвет."));return i;}
+        internal static string Label(string tone){return L.T(Labels[Index(tone)]);}
         internal static string DirectoryName(string tone){Index(tone);return Char.ToUpperInvariant(tone[0])+tone.Substring(1)+"Icon";}
         // The 256px BlueIcon frame has the small paper edge, including the highlight.
         // Select it by dimensions: 128px is first in some palettes.
@@ -20,25 +20,25 @@ namespace Clicknwin {
             using(var input=new MemoryStream(Recolor(icon,tone))){
                 var decoder=new IconBitmapDecoder(input,BitmapCreateOptions.PreservePixelFormat,BitmapCacheOption.OnLoad);
                 var image=decoder.Frames.FirstOrDefault(f=>f.PixelWidth==256 && f.PixelHeight==256);
-                if(image==null)throw new InvalidDataException("Нет полного значка папки размером 256 пикселей.");
+                if(image==null)throw new InvalidDataException(L.T("Нет полного значка папки размером 256 пикселей."));
                 image.Freeze();return image;
             }
         }
         // Group 5 is the Windows back panel. Group 6 covers the actual file preview.
         internal static byte[] FolderLayer(byte[] data,int size,string tone,BitmapSource cover){
             int[] rgb=RGB[Index(tone)];
-            if(size<1 || size>256 || data.Length<24)throw new InvalidDataException("Неверный размер слоя папки.");
+            if(size<1 || size>256 || data.Length<24)throw new InvalidDataException(L.T("Неверный размер слоя папки."));
             byte[] pixels=null;
             if(cover!=null){
                 var scaled=size==256?cover:new TransformedBitmap(cover,new ScaleTransform(size/256.0,size/256.0));
                 var frame=new FormatConvertedBitmap(scaled,PixelFormats.Bgra32,null,0);
-                if(frame.PixelWidth!=size || frame.PixelHeight!=size)throw new InvalidDataException("Ошибка масштабирования значка папки.");
+                if(frame.PixelWidth!=size || frame.PixelHeight!=size)throw new InvalidDataException(L.T("Ошибка масштабирования значка папки."));
                 pixels=new byte[size*size*4];frame.CopyPixels(pixels,size*4,0);
             }
             if(data[0]==137 && data[1]==80 && data[2]==78 && data[3]==71){
                 if(BitConverter.ToInt32(data,16)!=System.Net.IPAddress.HostToNetworkOrder(size) ||
                    BitConverter.ToInt32(data,20)!=System.Net.IPAddress.HostToNetworkOrder(size))
-                    throw new InvalidDataException("Размер PNG не совпадает с размером слоя папки.");
+                    throw new InvalidDataException(L.T("Размер PNG не совпадает с размером слоя папки."));
                 using(var stream=new MemoryStream(data))
                 using(var output=new MemoryStream()){
                     if(pixels==null){
@@ -58,13 +58,13 @@ namespace Clicknwin {
             if(data.Length<40+4*size*size || BitConverter.ToInt32(data,0)!=40 ||
                BitConverter.ToInt32(data,4)!=size || BitConverter.ToInt32(data,8)!=2*size ||
                BitConverter.ToUInt16(data,12)!=1 || BitConverter.ToUInt16(data,14)!=32 ||
-               BitConverter.ToInt32(data,16)!=0)throw new InvalidDataException("Неизвестный формат слоя папки Windows.");
+               BitConverter.ToInt32(data,16)!=0)throw new InvalidDataException(L.T("Неизвестный формат слоя папки Windows."));
             byte[] result=(byte[])data.Clone();
             if(pixels==null)TintAmber(result,40,size*size,rgb);
             else{
                 // Windows DIB rows and the padded 1-bit AND mask are both bottom-up.
                 int stride=size*4,mask=40+size*stride,maskStride=((size+31)/32)*4;
-                if(result.Length!=mask+size*maskStride)throw new InvalidDataException("Неверный размер маски папки.");
+                if(result.Length!=mask+size*maskStride)throw new InvalidDataException(L.T("Неверный размер маски папки."));
                 Array.Clear(result,mask,result.Length-mask);
                 for(int y=0;y<size;y++){
                     int row=40+y*stride;
@@ -99,7 +99,7 @@ namespace Clicknwin {
                 foreach(var frame in frames){
                     var f=new FormatConvertedBitmap(frame,PixelFormats.Bgra32,null,0);
                     int width=f.PixelWidth,height=f.PixelHeight;
-                    if(width>256 || height>256)throw new IOException("Недопустимый размер значка.");
+                    if(width>256 || height>256)throw new IOException(L.T("Недопустимый размер значка."));
                     var b=new byte[width*height*4];f.CopyPixels(b,width*4,0);
                     for(int i=0;i<b.Length;i+=4){
                         var l=(byte)((b[i]*18+b[i+1]*183+b[i+2]*55+128)>>8);

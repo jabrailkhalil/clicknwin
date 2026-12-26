@@ -90,13 +90,13 @@ namespace Clicknwin {
             }
         }
         static int HotkeyFlags(){
-            int n;if(!Int32.TryParse(Convert.ToString(Get(User,Sticky,"Flags")??"510"),out n))throw new IOException("Windows вернула неизвестный формат StickyKeys.");
+            int n;if(!Int32.TryParse(Convert.ToString(Get(User,Sticky,"Flags")??"510"),out n))throw new IOException(L.T("Windows вернула неизвестный формат StickyKeys."));
             return n;
         }
         static List<string> Places(){
             var raw=Get(User,Start,"VisiblePlaces")??new byte[0];
             var bytes=raw as byte[];
-            if(bytes==null || (bytes.Length%16!=0 && bytes.Any(b=>b!=0)))throw new IOException("У этой версии Windows другой формат списка папок «Пуска».");
+            if(bytes==null || (bytes.Length%16!=0 && bytes.Any(b=>b!=0)))throw new IOException(L.T("У этой версии Windows другой формат списка папок «Пуска»."));
             var ids=new List<string>();
             for(int i=0;i+16<=bytes.Length;i+=16)ids.Add(BitConverter.ToString(bytes,i,16).Replace("-",""));
             return ids;
@@ -110,8 +110,8 @@ namespace Clicknwin {
             string save=Saved+id+"."+index;
             object current=Get(root,param.Key,param.Name);
             if(param.Name=="" && current!=null && !Object.Equals(current,""))
-                throw new IOException("В этом разделе зарегистрировано другое расширение. Изменения отменены.");
-            if(current!=null && !(current is int) && !(current is string))throw new IOException("Неизвестный тип настройки "+param.Name+".");
+                throw new IOException(L.T("В этом разделе зарегистрировано другое расширение. Изменения отменены."));
+            if(current!=null && !(current is int) && !(current is string))throw new IOException(L.T("Неизвестный тип настройки ")+param.Name+".");
             object next=on?param.Enabled:param.Disabled;
             RegistryValueKind kind=next is int?RegistryValueKind.DWord:RegistryValueKind.String;
             using(var key=root.OpenSubKey(param.Key)){
@@ -130,7 +130,7 @@ namespace Clicknwin {
                         if(!active){root.DeleteSubKey(save,false);return;}
                         kind=(RegistryValueKind)(int)stored;
                         next=(int)kind==-1?null:Get(root,save,"Value");
-                        if(param.Name=="" && next!=null && !Object.Equals(next,""))throw new IOException("Неверное сохранённое значение оболочки.");
+                        if(param.Name=="" && next!=null && !Object.Equals(next,""))throw new IOException(L.T("Неверное сохранённое значение оболочки."));
                     }else if(!active)return;
                 }
             }
@@ -143,7 +143,7 @@ namespace Clicknwin {
                 }
                 if(empty && (param.Name=="" || Object.Equals(Get(root,save,"Exists"),0)))root.DeleteSubKey(param.Key,false);
             }
-            if(!Object.Equals(Get(root,param.Key,param.Name),next))throw new IOException("Не удалось записать "+param.Name+".");
+            if(!Object.Equals(Get(root,param.Key,param.Name),next))throw new IOException(L.T("Не удалось записать ")+param.Name+".");
             if(!on)root.DeleteSubKey(save,false);
         }
         internal static void Write(string id,bool on){
@@ -174,7 +174,7 @@ namespace Clicknwin {
                 }
             }
             if(User==Registry.CurrentUser)Platform.Notify(id=="day"?"intl":id=="sticky-hotkey"?"Accessibility":"TraySettings");
-            if(Read(id)!=on)throw new IOException("Windows не подтвердила настройку.");
+            if(Read(id)!=on)throw new IOException(L.T("Windows не подтвердила настройку."));
         }
     }
 }

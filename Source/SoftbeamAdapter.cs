@@ -32,24 +32,24 @@ namespace Clicknwin {
         internal static string Extract(string path){
             Platform.EnsureNormal(path);
             if(Valid(path))return path;
-            if(File.Exists(path))throw new IOException("Файл Softbeam.exe уже существует. Выберите установленную копию через «Указать EXE».");
+            if(File.Exists(path))throw new IOException(L.T("Файл Softbeam.exe уже существует. Выберите установленную копию через «Указать EXE»."));
             var content=Embedded.Value;
-            if(Hash(content)!=Digest)throw new IOException("Повреждён встроенный Softbeam.");
+            if(Hash(content)!=Digest)throw new IOException(L.T("Повреждён встроенный Softbeam."));
             Directory.CreateDirectory(Path.GetDirectoryName(path));
             string staging=path+"."+Guid.NewGuid().ToString("N")+".tmp";
             try{
                 using(var output=new FileStream(staging,FileMode.CreateNew,FileAccess.Write,FileShare.None)){output.Write(content,0,content.Length);output.Flush(true);}
-                if(!Valid(staging))throw new IOException("Не удалось проверить сохранённый Softbeam.");
+                if(!Valid(staging))throw new IOException(L.T("Не удалось проверить сохранённый Softbeam."));
                 File.Move(staging,path);
             }finally{if(File.Exists(staging))File.Delete(staging);}
-            if(!Valid(path))throw new IOException("Не удалось проверить сохранённый Softbeam.");
+            if(!Valid(path))throw new IOException(L.T("Не удалось проверить сохранённый Softbeam."));
             return path;
         }
         internal static string Install(){
             var path=Target;
             if(File.Exists(path)&&!Valid(path))path=Path.Combine(Platform.UserStore,"Softbeam",Version,"Softbeam.exe");
             TrayApp.ById("beam").Remember(Extract(path));
-            return "Softbeam "+Version+" установлен. Нажмите «Открыть».";
+            return "Softbeam "+Version+L.T(" установлен. Нажмите «Открыть».");
         }
         static bool Ready(){
             EventWaitHandle found;
@@ -62,15 +62,15 @@ namespace Clicknwin {
             found.Dispose();return true;
         }
         internal static string Failure(int code){
-            if(code==3)return "Открытая копия Softbeam не отвечает. Закройте её через значок в трее и повторите запуск.";
+            if(code==3)return L.T("Открытая копия Softbeam не отвечает. Закройте её через значок в трее и повторите запуск.");
             string log=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),@"Softbeam\startup.log");
-            return (code==-1?"Softbeam не подтвердил готовность за 12 секунд.":"Softbeam завершился до открытия панели. Код "+code+".")+
-                (File.Exists(log)?"\r\nЖурнал запуска: "+log:"\r\nПроверьте наличие .NET Framework 4.8 и доступ к папке приложения.");
+            return (code==-1?L.T("Softbeam не подтвердил готовность за 12 секунд."):L.T("Softbeam завершился до открытия панели. Код ")+code+".")+
+                (File.Exists(log)?L.T("\r\nЖурнал запуска: ")+log:L.T("\r\nПроверьте наличие .NET Framework 4.8 и доступ к папке приложения."));
         }
         static void Send(string path,string command){
             bool running=Exists();
             using(var proc=Process.Start(new ProcessStartInfo(path,"--"+command){UseShellExecute=true,WorkingDirectory=Path.GetDirectoryName(path)})){
-                if(proc==null)throw new IOException("Windows не запустила Softbeam.");
+                if(proc==null)throw new IOException(L.T("Windows не запустила Softbeam."));
                 var elapsed=Stopwatch.StartNew();
                 while(elapsed.ElapsedMilliseconds<12000){
                     if(!running&&Ready()&&Exists())return;
@@ -78,7 +78,7 @@ namespace Clicknwin {
                         if(proc.ExitCode!=0)throw new IOException(Failure(proc.ExitCode));
                         if(Ready()&&Exists())return;
                         if(!Exists())throw new IOException(Failure(0));
-                        if(running)throw new IOException("Открыта прежняя версия Softbeam. Закройте её через значок в трее и снова нажмите «Открыть».");
+                        if(running)throw new IOException(L.T("Открыта прежняя версия Softbeam. Закройте её через значок в трее и снова нажмите «Открыть»."));
                         Thread.Sleep(100);
                     }
                 }
@@ -87,10 +87,10 @@ namespace Clicknwin {
         }
         internal static string Command(string path,string command){
             if(command!="show" && command!="login-tray")throw new ArgumentException();
-            if(!TrayApp.ById("beam").Accepts(path))throw new FileNotFoundException("Укажите файл Softbeam.exe.");
-            if(Old(path))throw new IOException("Обновите Softbeam до версии "+Version+".");
+            if(!TrayApp.ById("beam").Accepts(path))throw new FileNotFoundException(L.T("Укажите файл Softbeam.exe."));
+            if(Old(path))throw new IOException(L.T("Обновите Softbeam до версии ")+Version+".");
             Send(path,command);
-            return "Softbeam запущен.";
+            return L.T("Softbeam запущен.");
         }
     }
 }

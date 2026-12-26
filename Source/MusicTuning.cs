@@ -9,10 +9,10 @@ namespace Clicknwin {
         readonly TextBlock level=V.Text("",12,"Accent",true),side=V.Text("",12,"Accent",true);
         bool changing;
         internal MusicTuning(bool vertical){
-            var fade=Row(transparency,level,"Прозрачность фона","music-transparency",
-                "От непрозрачного фона до полностью прозрачного. Обложка и кнопки останутся видны.",MusicLook.Fade);
-            var move=Row(position,side,"Положение","music-position",
-                "Переместить плеер влево или вправо по свободным участкам панели задач.",MusicLook.Move);
+            var fade=Row(transparency,level,L.T("Прозрачность фона"),"music-transparency",
+                L.T("От непрозрачного фона до полностью прозрачного. Обложка и кнопки останутся видны."),MusicLook.Fade);
+            var move=Row(position,side,L.T("Положение"),"music-position",
+                L.T("Переместить плеер влево или вправо по свободным участкам панели задач."),MusicLook.Move);
             if(vertical){
                 MinWidth=218;Margin=new Thickness(5,2,5,0);
                 move.Margin=V.M(5,0);Children.Add(V.Stack(fade,move));
@@ -40,12 +40,12 @@ namespace Clicknwin {
             try{
                 transparency.Value=MusicLook.Transparency;position.Value=MusicLook.Position;
                 level.Text=MusicLook.Transparency+" %";
-                side.Text=MusicLook.Position==0?"Слева":MusicLook.Position==100?"Справа":MusicLook.Position+" %";
+                side.Text=MusicLook.Position==0?L.T("Слева"):MusicLook.Position==100?L.T("Справа"):MusicLook.Position+" %";
             }finally{changing=false;}
         }
         internal static Border Preview(){
             var bar=new MusicStrip(false){Width=MusicSpace.Width,Height=MusicSpace.Height,VerticalAlignment=VerticalAlignment.Center,HorizontalAlignment=HorizontalAlignment.Left};
-            V.Name(bar,"music-preview","Управление воспроизведением");
+            V.Name(bar,"music-preview",L.T("Управление воспроизведением"));
             var band=new Grid{Height=56,FlowDirection=FlowDirection.LeftToRight,Margin=new Thickness(10,0,10,0)};
             band.Children.Add(bar);
             Action move=()=>{
@@ -65,7 +65,7 @@ namespace Clicknwin {
                 frame.Background=wash;
             };
             frame.Loaded+=(s,e)=>{Skin.PaletteChanged+=paint;paint();};frame.Unloaded+=(s,e)=>Skin.PaletteChanged-=paint;
-            V.Name(frame,"music-preview-band","Расположение плеера");return frame;
+            V.Name(frame,"music-preview-band",L.T("Расположение плеера"));return frame;
         }
     }
 }

@@ -10,7 +10,7 @@ $catalog=$assembly.GetType('Clicknwin.Catalog')
 $catalog.GetMethod('Init',$flags).Invoke($null,$null)
 $items=$catalog.GetField('All',$flags).GetValue($null)
 if($items.Count -ne ($items.Id|Sort-Object -Unique).Count){throw 'Duplicate action id'}
-if($items.Count -ne 187){throw 'Check the number of registered actions'}
+if($items.Count -ne 190){throw 'Check the number of registered actions'}
 if(@($items|Where-Object {$_.Read -and !$_.Write}).Count){throw 'Incomplete switch'}
 $items|Group-Object Section|ForEach-Object {
     $links=@($_.Group|Where-Object IsLink).Count
@@ -52,6 +52,9 @@ try{
 & (Join-Path $PSScriptRoot 'ManagerLanguage.ps1') -Exe $exePath
 & (Join-Path $PSScriptRoot 'NativeDiagnostics.ps1') -Exe $exePath
 & (Join-Path $PSScriptRoot 'Selection.ps1') -Exe $exePath
+& (Join-Path $PSScriptRoot 'LanguagesAndTools.ps1') -Exe $exePath
+& (Join-Path $PSScriptRoot 'StartupDrop.ps1') -Exe $exePath
+& (Join-Path $PSScriptRoot 'QuickTools.ps1') -Exe $exePath
 $info=[Diagnostics.FileVersionInfo]::GetVersionInfo((Resolve-Path -LiteralPath $Exe).Path)
 if($info.ProductName -cne "Click'n'Win" -or $info.FileDescription -cne "Click'n'Win"){throw 'Unexpected Windows product name'}
 "PASS Click'n'Win"

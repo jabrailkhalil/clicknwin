@@ -45,10 +45,10 @@ namespace Clicknwin {
                 Platform.EnsureNormal(candidate);
                 if(File.Exists(candidate) && Hash(candidate)==digest)return candidate;
             }
-            throw new IOException("Оригинал этой версии imageres.dll.mun не найден в хранилище компонентов Windows.");
+            throw new IOException(L.T("Оригинал этой версии imageres.dll.mun не найден в хранилище компонентов Windows."));
         }
         internal static string Change(bool undo,string tone){
-            if(!Platform.Admin)throw new UnauthorizedAccessException("Для системной темы нужны права администратора.");
+            if(!Platform.Admin)throw new UnauthorizedAccessException(L.T("Для системной темы нужны права администратора."));
             Platform.EnsureNormal(Live);Platform.EnsureNormal(State);
             Directory.CreateDirectory(Platform.MachineStore);
             using(var guard=new FileStream(Path.Combine(Platform.MachineStore,"imageres.lock"),FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None))
@@ -60,10 +60,10 @@ namespace Clicknwin {
             var saved=File.Exists(State)?XElement.Load(State):null;
             bool applied=saved!=null && (string)saved.Attribute("installed")==digest;
             if(undo && !applied){
-                if(BlueResources.IsBlue(Live))throw new IOException("Данные установленной темы изменились. Проверьте версию Windows.");
-                return "Windows уже использует штатный ресурс.";
+                if(BlueResources.IsBlue(Live))throw new IOException(L.T("Данные установленной темы изменились. Проверьте версию Windows."));
+                return L.T("Windows уже использует штатный ресурс.");
             }
-            if(!undo && applied && Tone()==tone && (string)saved.Attribute("layers")==LayerStyle)return "Этот набор уже установлен.";
+            if(!undo && applied && Tone()==tone && (string)saved.Attribute("layers")==LayerStyle)return L.T("Этот набор уже установлен.");
             string expected=applied?(string)saved.Attribute("original"):digest;
             string original=Original(expected);
             string staging=Path.Combine(Platform.MachineStore,Guid.NewGuid().ToString("N")+".mun");
@@ -92,9 +92,9 @@ namespace Clicknwin {
                         Swap(staging,Live,digest,installed,applied && expected!=digest);
                     }
                 }
-                if(Hash(Live)!=installed || Hash(original)!=expected)throw new IOException("Windows не подтвердила смену системного ресурса.");
+                if(Hash(Live)!=installed || Hash(original)!=expected)throw new IOException(L.T("Windows не подтвердила смену системного ресурса."));
                 if(undo)File.Delete(State);
-                return undo?"Возвращён оригинал Windows из WinSxS.":IconPalette.Label(tone)+" · заменено групп значков: "+count+". Версия файла Windows сохранена.";
+                return undo?L.T("Возвращён оригинал Windows из WinSxS."):IconPalette.Label(tone)+L.T(" · заменено групп значков: ")+count+L.T(". Версия файла Windows сохранена.");
             }catch{
                 if(!undo && Hash(Live)==digest){
                     if(saved!=null)Platform.AtomicWrite(State,Encoding.UTF8.GetBytes(saved.ToString()));
@@ -127,18 +127,18 @@ namespace Clicknwin {
 
         static IOException SwapError(int code){
             string reason=code==32 || code==33?
-                "Файл занят. Закройте окна с просмотром значков и повторите применение.":
-                code==5?"Windows не разрешила замену. Проверьте ограничения доступа к системным файлам.":
+                L.T("Файл занят. Закройте окна с просмотром значков и повторите применение."):
+                code==5?L.T("Windows не разрешила замену. Проверьте ограничения доступа к системным файлам."):
                 new Win32Exception(code).Message;
-            return new IOException("Не удалось заменить imageres.dll.mun (код "+code+"). "+reason);
+            return new IOException(L.T("Не удалось заменить imageres.dll.mun (код ")+code+"). "+reason);
         }
 
         static void Swap(string staging,string live,string before,string after,bool ours){
             string held=null;
             try{
                 for(int retry=0;;){
-                    if(Hash(staging)!=after)throw new IOException("Подготовленный файл значков изменился после проверки.");
-                    if(Hash(live)!=before)throw new IOException("Windows обновила набор значков во время подготовки. Повторите применение.");
+                    if(Hash(staging)!=after)throw new IOException(L.T("Подготовленный файл значков изменился после проверки."));
+                    if(Hash(live)!=before)throw new IOException(L.T("Windows обновила набор значков во время подготовки. Повторите применение."));
                     int code=Rename(staging,live);
                     if(code==0)return;
                     // A loaded image cannot lose its last NTFS name. The stock image has
@@ -148,7 +148,7 @@ namespace Clicknwin {
                         string path=Path.Combine(Path.GetDirectoryName(staging),name);
                         if(!CreateHardLink(path,live,IntPtr.Zero))throw SwapError(Marshal.GetLastWin32Error());
                         held=path;
-                        if(Hash(held)!=before)throw new IOException("При смене темы изменилась прежняя версия файла значков.");
+                        if(Hash(held)!=before)throw new IOException(L.T("При смене темы изменилась прежняя версия файла значков."));
                         continue;
                     }
                     if((code==32 || code==33) && retry<3){
@@ -166,7 +166,7 @@ namespace Clicknwin {
         static int Rename(string staging,string live){
             const uint deleteAccess=0x10000,backupSemantics=0x02000000;
             using(var file=CreateFile(staging,deleteAccess,FileShare.ReadWrite|FileShare.Delete,IntPtr.Zero,3,backupSemantics,IntPtr.Zero)){
-                if(file.IsInvalid)throw new IOException("Открытие подготовленного набора. "+new Win32Exception().Message);
+                if(file.IsInvalid)throw new IOException(L.T("Открытие подготовленного набора. ")+new Win32Exception().Message);
                 byte[] path=Encoding.Unicode.GetBytes(live);
                 int size=24+path.Length;
                 IntPtr buffer=Marshal.AllocHGlobal(size);

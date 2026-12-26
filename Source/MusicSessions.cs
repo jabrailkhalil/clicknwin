@@ -33,17 +33,7 @@ namespace Clicknwin {
         Manager manager;
         string last,coverKey;
         BitmapSource artwork;
-        // Use the OS WinMDs directly, so a separate Windows SDK isn't needed to build.
-        static async Task<T> Wait<T>(IAsyncOperation<T> op){
-            var timer=Stopwatch.StartNew();
-            try{
-                while(op.Status==AsyncStatus.Started){
-                    if(timer.ElapsedMilliseconds>2200){op.Cancel();throw new TimeoutException();}
-                    await Task.Delay(25).ConfigureAwait(false);
-                }
-                return op.GetResults();
-            }finally{try{op.Close();}catch{}}
-        }
+        static Task<T> Wait<T>(IAsyncOperation<T> op){return WinOperation.Wait(op,2200);}
         internal static string Clean(string value){
             if(String.IsNullOrWhiteSpace(value))return "";
             string s=new string(value.Take(180).Where(c=>!Char.IsControl(c)&&!(c>='\u202A'&&c<='\u202E')).ToArray()).Trim();
@@ -52,15 +42,15 @@ namespace Clicknwin {
         internal static string Friendly(string app){
             string id=Clean(app),name=id.ToLowerInvariant();
             if(name.Contains("spotify"))return "Spotify";
-            if(name.Contains("zunemusic"))return "Медиаплеер";
+            if(name.Contains("zunemusic"))return L.T("Медиаплеер");
             if(name.Contains("firefox"))return "Firefox";
             if(name.Contains("msedge"))return "Microsoft Edge";
             if(name.Contains("chrome"))return "Chrome";
-            if(name.Contains("yandex")&&name.Contains("music"))return "Яндекс Музыка";
-            if(id.Length>=14&&id.All(Uri.IsHexDigit))return "Браузер или плеер";
+            if(name.Contains("yandex")&&name.Contains("music"))return L.T("Яндекс Музыка");
+            if(id.Length>=14&&id.All(Uri.IsHexDigit))return L.T("Браузер или плеер");
             id=id.Split('\\','/').Last().Split('!','_').First();
             if(id.EndsWith(".exe",StringComparison.OrdinalIgnoreCase))id=id.Substring(0,id.Length-4);
-            return String.IsNullOrEmpty(id)?"Медиаплеер":id;
+            return String.IsNullOrEmpty(id)?L.T("Медиаплеер"):id;
         }
         internal static MusicTrack Pick(IList<MusicTrack> all,string chosen,string current,string previous){
             return all.FirstOrDefault(x=>x.Key==chosen)??all.FirstOrDefault(x=>x.Key==current&&x.Playing)??

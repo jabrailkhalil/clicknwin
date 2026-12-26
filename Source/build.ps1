@@ -8,6 +8,7 @@ if(-not (Test-Path -LiteralPath $compiler)){throw 'Install .NET Framework 4.8 fo
 [void][IO.Directory]::CreateDirectory($Destination)
 $output=[IO.Path]::GetFullPath((Join-Path $Destination 'clicknwin.exe'))
 $argsCsc=@('/nologo','/target:winexe','/platform:x64','/optimize+','/warn:4','/codepage:65001',"/out:$output",
+    "/resource:$PSScriptRoot\messages.json,messages.json",
     "/win32manifest:$PSScriptRoot\app.manifest","/win32icon:$PSScriptRoot\Assets\brand.ico",
     "/resource:$PSScriptRoot\Libraries\TranslucentTB-2026.4-x64.zip,TranslucentTB.zip","/resource:$PSScriptRoot\Libraries\TranslucentTB-LICENSE.md,TranslucentTB-LICENSE.md",
     "/resource:$PSScriptRoot\Libraries\Everything-1.5.0.1427b.x64.zip,Everything.zip","/resource:$PSScriptRoot\Libraries\Everything-LICENSE.txt,Everything-LICENSE.txt",

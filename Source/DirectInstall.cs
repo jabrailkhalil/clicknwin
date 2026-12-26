@@ -63,7 +63,7 @@ namespace Clicknwin {
                 case "cent":return "https://static.centbrowser.com/win_stable/5.3.1184.79/centbrowser_5.3.1184.79_x64_portable.exe";
                 case "rgb":return "https://codeberg.org/OpenRGB/OpenRGB/releases/download/release_1.1/OpenRGB_1.1_Windows_64_8e16de2.msi";
                 case "everything":return "https://community.chocolatey.org/api/v2/package/Everything/1.4.11032";
-                default:throw new ArgumentException("Нет прямой ссылки для этого приложения.");
+                default:throw new ArgumentException(L.T("Нет прямой ссылки для этого приложения."));
             }
         }
         internal static void Verify(string id,string file){
@@ -72,7 +72,7 @@ namespace Clicknwin {
                 case "firefox":
                     RuntimeInstaller.VerifyPublisher(file,"Mozilla Corporation");
                     if(!String.Equals(FileVersionInfo.GetVersionInfo(file).ProductName,"Firefox",StringComparison.OrdinalIgnoreCase))
-                        throw new IOException("Ожидался установщик Mozilla Firefox.");
+                        throw new IOException(L.T("Ожидался установщик Mozilla Firefox."));
                     return;
                 case "chrome":RuntimeInstaller.VerifyPublisher(file,"Google LLC");return;
                 case "edge":RuntimeInstaller.VerifyMicrosoft(file);return;
@@ -83,7 +83,7 @@ namespace Clicknwin {
             }
             if(id=="everything")RuntimeInstaller.VerifyPublisher(file,"voidtools PTY LTD");
             using(var f=File.OpenRead(file))using(var sha=SHA256.Create()){
-                if(BitConverter.ToString(sha.ComputeHash(f)).Replace("-","")!=expected)throw new IOException("Контрольная сумма файла не совпала. Установка остановлена.");
+                if(BitConverter.ToString(sha.ComputeHash(f)).Replace("-","")!=expected)throw new IOException(L.T("Контрольная сумма файла не совпала. Установка остановлена."));
             }
         }
         // Only the original publisher-signed installer is taken from the archive.
@@ -94,7 +94,7 @@ namespace Clicknwin {
                 using(var data=File.OpenRead(package))
                 using(var archive=new ZipArchive(data,ZipArchiveMode.Read)){
                     var entry=archive.Entries.SingleOrDefault(x=>x.FullName.Replace('\\','/')=="tools/Everything-1.4.1.1032.x64-Setup.exe");
-                    if(entry==null||entry.Length!=1998736)throw new IOException("Состав пакета Everything изменился.");
+                    if(entry==null||entry.Length!=1998736)throw new IOException(L.T("Состав пакета Everything изменился."));
                     using(var input=entry.Open())using(var output=new FileStream(file,FileMode.CreateNew,FileAccess.Write,FileShare.None)){
                         byte[] buffer=new byte[32768];int n;
                         while((n=input.Read(buffer,0,buffer.Length))>0){
@@ -110,14 +110,14 @@ namespace Clicknwin {
             var req=(HttpWebRequest)WebRequest.Create(url);req.Timeout=30000;req.ReadWriteTimeout=35000;
             req.UserAgent="clicknwin/0.12";req.MaximumAutomaticRedirections=6;
             using(var res=(HttpWebResponse)req.GetResponse()){
-                if(res.ResponseUri.Scheme!="https"||res.StatusCode!=HttpStatusCode.OK)throw new IOException("Не удалось получить установщик по HTTPS.");
+                if(res.ResponseUri.Scheme!="https"||res.StatusCode!=HttpStatusCode.OK)throw new IOException(L.T("Не удалось получить установщик по HTTPS."));
                 using(var input=res.GetResponseStream())using(var output=new FileStream(file,FileMode.CreateNew,FileAccess.Write,FileShare.None)){
                     byte[] data=new byte[65536];int count;
                     while((count=input.Read(data,0,data.Length))>0){
-                        if(output.Length+count>300L*1024*1024)throw new IOException("Слишком большой файл.");
+                        if(output.Length+count>300L*1024*1024)throw new IOException(L.T("Слишком большой файл."));
                         output.Write(data,0,count);
                     }
-                    if(output.Length==0 || res.ContentLength>0&&res.ContentLength!=output.Length)throw new IOException("Загрузка прервалась.");
+                    if(output.Length==0 || res.ContentLength>0&&res.ContentLength!=output.Length)throw new IOException(L.T("Загрузка прервалась."));
                 }
             }
             TrayApp.SetWebOrigin(file,url);
@@ -130,14 +130,14 @@ namespace Clicknwin {
         }
         internal static void UnpackCent(string file,string target){
             Platform.EnsureNormal(target);
-            if(Directory.Exists(target)||File.Exists(target))throw new IOException("Папка Cent Portable занята. Выберите готовую копию через «Указать путь к программе».");
+            if(Directory.Exists(target)||File.Exists(target))throw new IOException(L.T("Папка Cent Portable занята. Выберите готовую копию через «Указать путь к программе»."));
             var stage=Path.Combine(Path.GetDirectoryName(target),"cent-"+Guid.NewGuid().ToString("N"));
             Platform.EnsureNormal(stage);
             using(var locked=File.OpenRead(file)){
                 Verify("cent",file);
                 Directory.CreateDirectory(stage);
                 Platform.Command("tar.exe","-xf "+Platform.Quote(file)+" -C "+Platform.Quote(stage)).Checked();
-                if(!CentLayout(stage))throw new IOException("Не удалось проверить распакованные файлы Cent.");
+                if(!CentLayout(stage))throw new IOException(L.T("Не удалось проверить распакованные файлы Cent."));
                 TrayApp.SetWebOrigin(Path.Combine(stage,"chrome.exe"),Url("cent"));
                 Directory.Move(stage,target);
             }
@@ -145,7 +145,7 @@ namespace Clicknwin {
         internal static string Install(string id){
             bool browser=Browser(id);
             var app=browser?Browsers.First(x=>x.Id==id):TrayApp.ById(id);
-            if(browser && Locate(id)!=null)return app.Name+" уже установлен.";
+            if(browser && Locate(id)!=null)return app.Name+L.T(" уже установлен.");
             string file=Fetch(id,Path.Combine(Platform.UserStore,"Downloads"));
             try{
                 if(id=="cent")UnpackCent(file,CentFolder);
@@ -155,17 +155,17 @@ namespace Clicknwin {
                     if(id=="everything"||id=="firefox")start.Arguments="/S";
                     start.WorkingDirectory=Path.GetDirectoryName(file);start.UseShellExecute=true;
                     using(var p=Process.Start(start)){
-                        if(p==null)throw new IOException("Windows не запустила установщик.");
+                        if(p==null)throw new IOException(L.T("Windows не запустила установщик."));
                         p.WaitForExit();
                         if(p.ExitCode==1602||p.ExitCode==1223)throw new OperationCanceledException();
-                        if(p.ExitCode!=0&&p.ExitCode!=3010)throw new IOException("Код завершения установщика "+p.ExitCode+".");
+                        if(p.ExitCode!=0&&p.ExitCode!=3010)throw new IOException(L.T("Код завершения установщика ")+p.ExitCode+".");
                     }
                 }
                 for(int i=0;i<15;i++){
-                    if((browser?Locate(id):app.Locate(app.RunningFile()))!=null)return app.Name+" · установка подтверждена.";
+                    if((browser?Locate(id):app.Locate(app.RunningFile()))!=null)return app.Name+L.T(" · установка подтверждена.");
                     Thread.Sleep(400);
                 }
-                throw new IOException("Файлы "+app.Name+" не найдены после установки. Проверьте путь или обновите список клавишей F5.");
+                throw new IOException(L.T("Файлы ")+app.Name+L.T(" не найдены после установки. Проверьте путь или обновите список клавишей F5."));
             }finally{try{File.Delete(file);}catch(IOException){}catch(UnauthorizedAccessException){}}
         }
     }

@@ -36,7 +36,7 @@ namespace Clicknwin {
         }
         internal static string SystemExe(string name) { return Path.Combine(SystemDir,name); }
         internal static string Quote(string value) {
-            if(value.IndexOf('"')>=0) throw new ArgumentException("Недопустимый символ в пути.");
+            if(value.IndexOf('"')>=0) throw new ArgumentException(L.T("Недопустимый символ в пути."));
             int trailing=value.Length-value.TrimEnd('\\').Length;
             return "\""+value+new string('\\',trailing)+"\"";
         }
@@ -46,7 +46,7 @@ namespace Clicknwin {
         internal static void EnsureNormal(string path) {
             for(string current=Path.GetFullPath(path); current!=null; current=Path.GetDirectoryName(current)){
                 if((File.Exists(current)||Directory.Exists(current)) && (File.GetAttributes(current)&FileAttributes.ReparsePoint)!=0)
-                    throw new IOException("Путь проходит через ссылку или точку подключения: "+current);
+                    throw new IOException(L.T("Путь проходит через ссылку или точку подключения: ")+current);
             }
         }
         internal static void AtomicWrite(string path, byte[] bytes) {
@@ -61,7 +61,7 @@ namespace Clicknwin {
         }
         internal static byte[] Resource(string name) {
             using(var src=Assembly.GetExecutingAssembly().GetManifestResourceStream(name)){
-                if(src==null)throw new FileNotFoundException("Ресурс сборки не найден: "+name);
+                if(src==null)throw new FileNotFoundException(L.T("Ресурс сборки не найден: ")+name);
                 using(var dest=new MemoryStream()){src.CopyTo(dest);return dest.ToArray();}
             }
         }
@@ -72,7 +72,7 @@ namespace Clicknwin {
             try{return Marshal.PtrToStringUni(value);}finally{Marshal.FreeCoTaskMem(value);}
         }
         internal static string Size(long bytes) {
-            string[] units={"Б","КБ","МБ","ГБ","ТБ"};
+            string[] units={L.T("Б"),L.T("КБ"),L.T("МБ"),L.T("ГБ"),L.T("ТБ")};
             double n=bytes; int i=0;
             while(n>=1024 && i<units.Length-1){n/=1024;i++;}
             return n.ToString(i==0?"0":"0.#")+" "+units[i];
@@ -92,7 +92,7 @@ namespace Clicknwin {
         }
         internal static void SetDword(string path,string name,int value) {
             using(var k=Registry.CurrentUser.CreateSubKey(path)) k.SetValue(name,value,RegistryValueKind.DWord);
-            if(Dword(path,name,~value)!=value)throw new IOException("Windows не подтвердила запись "+name+".");
+            if(Dword(path,name,~value)!=value)throw new IOException(L.T("Windows не подтвердила запись ")+name+".");
         }
         [StructLayout(LayoutKind.Sequential,Size=32)] private struct ShellState {public uint Bits;}
         internal static bool ShellFlag(uint mask) {
@@ -100,7 +100,7 @@ namespace Clicknwin {
         }
         internal static void SetShellFlag(uint mask,bool value) {
             var s=new ShellState {Bits=value?mask:0};SHGetSetSettings(ref s,mask,true);
-            if(ShellFlag(mask)!=value)throw new IOException("Проводник не подтвердил изменение.");
+            if(ShellFlag(mask)!=value)throw new IOException(L.T("Проводник не подтвердил изменение."));
             Notify("ShellState");
         }
         internal static BitmapSource AssetIcon(string key,int pixels=96) {
@@ -120,7 +120,7 @@ namespace Clicknwin {
         }
         internal static CommandResult Command(string name,string args,bool utf16=false) {
             string exe=SystemExe(name);
-            if(!File.Exists(exe))throw new FileNotFoundException("В этой Windows нет "+name);
+            if(!File.Exists(exe))throw new FileNotFoundException(L.T("В этой Windows нет ")+name);
             // PnPUtil writes redirected text in the Windows ANSI code page. PowerCfg and DISM use OEM.
             var encoding=utf16?Encoding.Unicode:name.Equals("pnputil.exe",StringComparison.OrdinalIgnoreCase)?Encoding.Default:Oem;
             var psi=new ProcessStartInfo(exe,args) {UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true,
@@ -144,8 +144,8 @@ namespace Clicknwin {
     internal class CommandResult {
         public int Code; public string Text;
         public string Checked() {
-            if(Code!=0 && Code!=3010) throw new InvalidOperationException("Код "+Code+". "+Text);
-            return (Code==3010?"Для завершения требуется перезагрузка.\r\n":"")+Text;
+            if(Code!=0 && Code!=3010) throw new InvalidOperationException(L.T("Код ")+Code+". "+Text);
+            return (Code==3010?L.T("Для завершения требуется перезагрузка.\r\n"):"")+Text;
         }
     }
 }

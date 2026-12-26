@@ -24,7 +24,7 @@ namespace Clicknwin {
             if(busy)return;
             if(quickIcon==null){
                 quickImage=Brand.Tray();
-                quickIcon=new Forms.NotifyIcon{Text="Click'n'Win · Правый клик — меню",Icon=quickImage};
+                quickIcon=new Forms.NotifyIcon{Text=L.T("Click'n'Win · Правый клик — меню"),Icon=quickImage};
                 quickIcon.MouseClick+=(s,e)=>Dispatcher.BeginInvoke(new Action(()=>{
                     if(quickIcon==null)return;
                     if(e.Button==Forms.MouseButtons.Left)RestoreTray();
@@ -59,26 +59,26 @@ namespace Clicknwin {
                 }
                 if(id=="beam")await Sta(()=>SoftbeamAdapter.Command(info.Path,"show"));
                 else app.Start(info,false);
-            }catch(Exception e){RestoreTray();Error("Программы",e);}
+            }catch(Exception e){RestoreTray();Error(L.T("Программы"),e);}
         }
         void ShowTrayMenu(){
             if(popup!=null)popup.IsOpen=false;
             var menu=new System.Windows.Controls.ContextMenu{Placement=PlacementMode.MousePoint,Style=(Style)FindResource("TrayPopup"),
                 FlowDirection=FlowDirection,FontFamily=FontFamily,UseLayoutRounding=true,SnapsToDevicePixels=true};
             popup=menu;
-            AddTrayItem(menu,"Открыть Click'n'Win","\uE713",RestoreTray);
+            AddTrayItem(menu,L.T("Открыть Click'n'Win"),"\uE713",RestoreTray);
             menu.Items.Add(new Separator{Style=(Style)FindResource("TrayLine")});
-            AddTrayItem(menu,"Микшер громкости","\uE767",()=>QuickProgram("ear"));
-            AddTrayItem(menu,"Музыка на панели задач","\uE8D6",()=>{RestoreTray();appearanceFilter="Панель задач";Go("appearance");});
-            AddTrayItem(menu,"Яркость мониторов","\uE706",()=>QuickProgram("monitor"));
-            AddTrayItem(menu,"Открыть Softbeam","\uE714",()=>QuickProgram("beam"));
-            AddTrayItem(menu,"Корзина","\uE74D",()=>Platform.Open("shell:RecycleBinFolder"));
-            AddTrayItem(menu,"Поиск Everything","\uE721",()=>QuickProgram("everything"));
+            AddTrayItem(menu,L.T("Микшер громкости"),"\uE767",()=>QuickProgram("ear"));
+            AddTrayItem(menu,L.T("Музыка на панели задач"),"\uE8D6",()=>{RestoreTray();ShowTaskbarSettings();});
+            AddTrayItem(menu,L.T("Яркость мониторов"),"\uE706",()=>QuickProgram("monitor"));
+            AddTrayItem(menu,L.T("Открыть Softbeam"),"\uE714",()=>QuickProgram("beam"));
+            AddTrayItem(menu,L.T("Корзина"),"\uE74D",()=>Platform.Open("shell:RecycleBinFolder"));
+            AddTrayItem(menu,L.T("Поиск Everything"),"\uE721",()=>QuickProgram("everything"));
             AddTrayItem(menu,Brand.Translator,"\uE8C1",()=>QuickProgram("translate"));
-            AddTrayItem(menu,"Подсветка OpenRGB","\uE790",()=>QuickProgram("rgb"));
+            AddTrayItem(menu,L.T("Подсветка OpenRGB"),"\uE790",()=>QuickProgram("rgb"));
             menu.Items.Add(new Separator{Style=(Style)FindResource("TrayLine")});
-            if(planned!=null)AddTrayItem(menu,"Остановить таймер","\uE823",CancelTimer);
-            AddTrayItem(menu,"Выход","\uE711",Close);
+            if(planned!=null)AddTrayItem(menu,L.T("Остановить таймер"),"\uE823",CancelTimer);
+            AddTrayItem(menu,L.T("Выход"),"\uE711",Close);
             menu.Opened+=(s,e)=>{
                 var src=PresentationSource.FromVisual(menu) as HwndSource;
                 if(src!=null)SetForegroundWindow(src.Handle);

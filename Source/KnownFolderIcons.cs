@@ -47,7 +47,7 @@ namespace Clicknwin {
                     }
                     using(var registered=Registry.LocalMachine.OpenSubKey(icon)){if(registered==null)continue;}
                     if(row==null || !ours){
-                        if(current!=null && !(current is string))throw new IOException("Windows использует нестандартное значение значка "+id+".");
+                        if(current!=null && !(current is string))throw new IOException(L.T("Windows использует нестандартное значение значка ")+id+".");
                         if(row!=null)row.Remove();
                         row=new XElement("namespaceIcon",new XAttribute("id",id),new XAttribute("hadClass",cls!=null),new XAttribute("hadKey",key!=null));
                         if(current!=null){row.SetAttributeValue("kind",key.GetValueKind("").ToString());row.Value=(string)current;}

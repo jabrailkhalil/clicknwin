@@ -71,7 +71,7 @@ namespace Clicknwin {
         }
         internal static string RefreshOpenWindows(){
             Platform.SHChangeNotify(0x08000000,0,null,IntPtr.Zero);
-            return "Проводник получил уведомление об изменении значков. Обновлено открытых окон: "+Windows(null)+".";
+            return L.T("Проводник получил уведомление об изменении значков. Обновлено открытых окон: ")+Windows(null)+".";
         }
         static bool Ping(IntPtr w){
             UIntPtr ignored;
@@ -112,7 +112,7 @@ namespace Clicknwin {
             // Winlogon, a delayed shutdown or another shell currently starting up.
             if(!old.HasExited && !old.WaitForExit(3000)){
                 if(WaitReady(2500))return;
-                if(!old.HasExited)throw new IOException("Предыдущий Проводник ещё не завершился. Откройте Диспетчер задач (Ctrl + Shift + Esc) и выберите «Проводник → Перезапустить».");
+                if(!old.HasExited)throw new IOException(L.T("Предыдущий Проводник ещё не завершился. Откройте Диспетчер задач (Ctrl + Shift + Esc) и выберите «Проводник → Перезапустить»."));
             }
             if(Vacant(old) && !NewExplorerInSession(session,since)){
                 int code=restart.Restart();
@@ -125,7 +125,7 @@ namespace Clicknwin {
                 }
             }
             if(!WaitReady(14000))
-                throw new IOException("Windows не подтвердила запуск рабочего стола и панели задач. Проверьте Проводник в Диспетчере задач (Ctrl + Shift + Esc).");
+                throw new IOException(L.T("Windows не подтвердила запуск рабочего стола и панели задач. Проверьте Проводник в Диспетчере задач (Ctrl + Shift + Esc)."));
         }
         static void Reopen(List<string> paths){
             if(paths.Count==0)return;
@@ -144,14 +144,14 @@ namespace Clicknwin {
             using(var gate=new Mutex(false,@"Local\clicknwin.ExplorerRefresh")){
                 bool entered;
                 try{entered=gate.WaitOne(0);}catch(AbandonedMutexException){entered=true;}
-                if(!entered)throw new IOException("Проводник уже обновляется.");
+                if(!entered)throw new IOException(L.T("Проводник уже обновляется."));
                 try{return RebuildLocked(iconsOnly);}finally{gate.ReleaseMutex();}
             }
         }
         static string RebuildLocked(bool iconsOnly){
             int oldId=ReadyShell();
-            if(oldId==0)throw new IOException("Панель задач или рабочий стол не отвечают. Перезапуск отменён.");
-            if(HasFileDialog())throw new IOException("В Проводнике открыт диалог или выполняется операция с файлами. Завершите её и повторите обновление.");
+            if(oldId==0)throw new IOException(L.T("Панель задач или рабочий стол не отвечают. Перезапуск отменён."));
+            if(HasFileDialog())throw new IOException(L.T("В Проводнике открыт диалог или выполняется операция с файлами. Завершите её и повторите обновление."));
             var paths=Locations();
             var translucent=TrayApp.ById("ttb");
             string activeTTB=translucent.RunningFile();
@@ -164,13 +164,13 @@ namespace Clicknwin {
             int error;
             using(var old=Process.GetProcessById(oldId))
             using(var manager=new ExplorerRestart(old)){
-                if(HasFileDialog() || old.HasExited || ReadyShell()!=oldId)throw new IOException("Состояние Проводника изменилось. Повторите после завершения операций с файлами.");
+                if(HasFileDialog() || old.HasExited || ReadyShell()!=oldId)throw new IOException(L.T("Состояние Проводника изменилось. Повторите после завершения операций с файлами."));
                 int session=old.SessionId;DateTime since=DateTime.UtcNow;
                 try{
                     error=manager.Shutdown();
                     if(error==0 && old.WaitForExit(15000)){
                         foreach(string file in files){
-                            if(!Vacant(old)){locked.Add("Проводник уже запустился");break;}
+                            if(!Vacant(old)){locked.Add(L.T("Проводник уже запустился"));break;}
                             try{
                                 Platform.EnsureNormal(file);
                                 if(!File.Exists(file))continue;
@@ -181,12 +181,12 @@ namespace Clicknwin {
                 }finally{Recover(old,manager,session,since);}
             }
             foreach(string path in moved){try{File.Delete(path);}catch(IOException){}catch(UnauthorizedAccessException){}}
-            if(error!=0)throw new IOException("Сброс кэша пропущен. "+new Win32Exception(error).Message);
+            if(error!=0)throw new IOException(L.T("Сброс кэша пропущен. ")+new Win32Exception(error).Message);
             Thread.Sleep(1100);Reopen(paths);
             if(activeTTB!=null && translucent.RunningFile()==null)
                 translucent.Start(new TrayInfo{App=translucent,Path=activeTTB,IsStore=translucent.Store},true);
-            if(locked.Count!=0)throw new IOException("Проводник отвечает. Не удалось обновить весь кэш. "+String.Join(", ",locked)+".");
-            return "Рабочий стол и панель задач отвечают. Обновлено файлов кэша: "+moved.Count+". Папок до обновления: "+paths.Count+".";
+            if(locked.Count!=0)throw new IOException(L.T("Проводник отвечает. Не удалось обновить весь кэш. ")+String.Join(", ",locked)+".");
+            return L.T("Рабочий стол и панель задач отвечают. Обновлено файлов кэша: ")+moved.Count+L.T(". Папок до обновления: ")+paths.Count+".";
         }
     }
 }
