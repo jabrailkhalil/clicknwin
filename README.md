@@ -1,76 +1,81 @@
 <div align="center">
-  <img src="Source/Assets/brand.png" alt="" width="90">
+  <img src="Source/Assets/brand.png" alt="" width="92">
   <h1>ClickNWin</h1>
-  <p><strong>Настройте Windows под себя и сохраните свой набор для следующего ПК.</strong></p>
-  <p>Windows 11 x64 &nbsp; · &nbsp; .NET Framework 4.8 &nbsp; · &nbsp; Тестовая версия 0.16.1</p>
+  <p><strong>Set up Windows once. Take your favorite settings and apps to your next PC.</strong></p>
+  <p>Windows 11 x64 &nbsp; · &nbsp; .NET Framework 4.8 &nbsp; · &nbsp; Russian interface</p>
   <p>
-    <a href="https://github.com/jabrailkhalil/clicknwin/archive/refs/heads/main.zip"><strong>Скачать исходники</strong></a>
-    &nbsp; · &nbsp; <a href="#start">Сборка и запуск</a>
-    &nbsp; · &nbsp; <a href="Source/Каталог.md">187 команд</a>
-    &nbsp; · &nbsp; <a href="https://github.com/jabrailkhalil/clicknwin/issues">Сообщить об ошибке</a>
+    <a href="https://github.com/jabrailkhalil/clicknwin/releases/latest/download/clicknwin-portable.zip"><strong>Download for Windows</strong></a>
+    &nbsp; · &nbsp; <a href="https://github.com/jabrailkhalil/clicknwin/releases/latest">Release notes</a>
+    &nbsp; · &nbsp; <a href="#build-from-source">Build from source</a>
+    &nbsp; · &nbsp; <a href="README.ru.md">Русский</a>
   </p>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/home-dark.png">
-    <img alt="Главная страница ClickNWin с готовыми наборами настроек" src="docs/home-light.png" width="100%">
+    <img alt="ClickNWin home screen with basic setup, file tools, dark mode and custom presets" src="docs/home-light.png" width="100%">
   </picture>
 </div>
 
-## С чего начать
+## Download and run
 
-После переустановки Windows откройте **Базовую настройку**. Здесь можно включить расширения файлов, открывать Проводник на странице «Этот компьютер», убрать подсказки и выбрать программы. ClickNWin покажет, что уже настроено. Перед применением снимите лишние галочки.
-
-Если собираете несколько компьютеров, откройте **Мой набор** и сохраните выбор в JSON. На следующем ПК загрузите файл с диска или из GitHub и проверьте список изменений.
-
-| Задача | Куда зайти |
+| Windows x64 | Choose this package if… |
 | --- | --- |
-| Установить сразу несколько программ | **Программы** → отметьте приложения → проверьте источники установки |
-| Освободить место на диске | **Очистка** → сравните размеры категорий и выберите, что удалить |
-| Изменить цвет папок и ярлыков | **Оформление** → **Значки** → выберите цвет и нужные папки |
-| Переключать треки с панели задач | **Оформление** → **Панель задач** → настройте положение и прозрачность плеера |
-| Управлять запуском при входе | **Автозагрузка** → перетащите ярлык или измените состояние записи |
-| Проверить результат | **Журнал действий** → откройте подробности выполненной операции |
+| [**Portable ZIP**](https://github.com/jabrailkhalil/clicknwin/releases/latest/download/clicknwin-portable.zip) · 24 MB | You want to start with ClickNWin and download extra apps as needed. |
+| [**Offline bundle**](https://github.com/jabrailkhalil/clicknwin/releases/latest/download/clicknwin-offline.zip) · 372 MB | You want local copies of the Click’n’Translate, Visual C++ and DirectX installers, plus .NET tools. Some features still need internet access. |
 
-| Выбор программ | Оформление Windows |
+1. Extract the entire ZIP into a folder you want to keep. Run **clicknwin.exe** as a regular user.
+2. On the home screen, choose **Базовая настройка** (Basic setup). Review the proposed changes and clear anything you want to skip.
+3. Choose **Применить** (Apply). Check **Журнал действий** (Activity log) to see what changed.
+
+Version 0.16.1 is an unsigned test build. The [release page](https://github.com/jabrailkhalil/clicknwin/releases/latest) includes SHA-256 checksums and known limitations. Some system changes require administrator approval.
+
+## What you can do
+
+| Task | How it works |
+| --- | --- |
+| **Install apps** | Select multiple apps, review their download sources and install them together. Point ClickNWin to a portable app you already have. |
+| **Free up space** | Compare cache sizes, choose categories and see which files were locked or skipped. |
+| **Customize Explorer** | Show file extensions, start in This PC, change folder colors and adjust shortcut arrows. |
+| **Set up the taskbar** | Adjust transparency and put media controls where you want them. |
+| **Manage startup** | Drag a shortcut into the startup list or toggle an existing entry. |
+
+| App selection | Folder colors and shortcuts |
 | :---: | :---: |
-| [![Программы в светлой теме](docs/programs.png)](docs/programs.png) | [![Цвета папок в тёмной теме](docs/appearance.png)](docs/appearance.png) |
+| [![Choosing three apps for installation in the light theme](docs/programs.png)](docs/programs.png) | [![Choosing a folder color in the dark theme](docs/appearance.png)](docs/appearance.png) |
 
-### Готовые наборы
+> [!IMPORTANT]
+> Create a restore point before replacing system icons. Finish any file transfers first, since Explorer may restart. A Windows update can restore the original icons.
 
-- [Работа с файлами](Source/Presets/work.json) — расширения, скрытые файлы, копирование пути, Everything и QuickLook.
-- [Тёмное оформление](Source/Presets/night.json) — тёмная тема Windows и приложений.
-- [Программы автора](Source/Presets/author.json) — [Click’n’Translate](https://github.com/jabrailkhalil/clickntranslate) для перевода текста и снимков экрана и [Softbeam](https://github.com/jabrailkhalil/Softbeam) для подсветки лица на видеозвонках.
+## Take your setup with you
 
-<a id="start"></a>
-## Сборка и запуск
+Open **Мой набор** (My preset) to save a selection as JSON. On another PC, load the file from disk or GitHub and review the choices before applying them.
 
-Распакуйте [ZIP с исходниками](https://github.com/jabrailkhalil/clicknwin/archive/refs/heads/main.zip). Откройте **Windows PowerShell** в папке с этим README. Скрипт использует компилятор .NET Framework из Windows. Устанавливать Visual Studio и Git не требуется.
+- [**File tools**](Source/Presets/work.json) shows extensions and hidden files, adds Copy path, and selects Everything and QuickLook.
+- [**Dark mode**](Source/Presets/night.json) switches Windows and supported apps to a dark theme.
+- [**Author’s apps**](Source/Presets/author.json) pairs [Click’n’Translate](https://github.com/jabrailkhalil/clickntranslate) for text and screenshot translation with [Softbeam](https://github.com/jabrailkhalil/Softbeam) for screen lighting during video calls.
+
+**Shortcuts** &nbsp; <kbd>Ctrl</kbd> + <kbd>K</kbd> Search &nbsp; · &nbsp; <kbd>Esc</kbd> Clear search &nbsp; · &nbsp; <kbd>F5</kbd> Refresh
+
+## Build from source
+
+ClickNWin uses C# and WPF. Download the [source ZIP](https://github.com/jabrailkhalil/clicknwin/archive/refs/heads/main.zip) or clone the repository. Open Windows PowerShell in the project root. The build script uses the .NET Framework compiler included with Windows.
 
 ```powershell
 .\Source\build.ps1
 .\clicknwin.exe
 ```
 
-Запускайте приложение с обычными правами. Если операции нужны права администратора, Windows запросит подтверждение. Для загрузки некоторых программ потребуется интернет.
-
-> [!IMPORTANT]
-> Перед изменением системных значков создайте точку восстановления и завершите копирование файлов. При обновлении значков может перезапуститься Проводник. После обновления Windows системные значки могут вернуться к исходному виду.
-
-### Горячие клавиши
-
-<kbd>Ctrl</kbd> + <kbd>K</kbd> Поиск &nbsp; · &nbsp; <kbd>Esc</kbd> Очистить поиск &nbsp; · &nbsp; <kbd>F5</kbd> Обновить состояние
-
-## Разработка
-
-Интерфейс написан на C# и WPF. [Каталог команд](Source/Каталог.md) связывает названия в интерфейсе с идентификаторами в коде. После сборки запустите [проверки](Source/Checks) из корня проекта.
+To run the [verification suite](Source/Checks) after building, use Windows PowerShell in STA mode.
 
 ```powershell
 powershell.exe -NoProfile -STA -File .\Source\Checks\Verify.ps1
 ```
 
-Условия использования сторонних компонентов приведены в [Source/Libraries](Source/Libraries). Для [Softbeam](Source/Softbeam/README.ru.md) в репозитории есть отдельные исходники и инструкция по сборке.
+The [command catalog](Source/Каталог.md) maps 187 Russian UI entries to their identifiers in the source. See [third-party components and licenses](Source/Libraries) and the [Softbeam build guide](Source/Softbeam/README.md).
 
-Если нашли ошибку, [создайте задачу](https://github.com/jabrailkhalil/clicknwin/issues/new). Укажите версию Windows, версию ClickNWin, шаги для повторения и текст ошибки. Перед отправкой скриншота скройте личные данные.
+## Report a problem
+
+[Open an issue](https://github.com/jabrailkhalil/clicknwin/issues/new) with your Windows build, ClickNWin version, steps to reproduce and the exact error message. Remove personal information from screenshots before sharing them.
 
 ---
 
-Разработчик — [@jabrailkhalil](https://github.com/jabrailkhalil)
+Built by [@jabrailkhalil](https://github.com/jabrailkhalil)
