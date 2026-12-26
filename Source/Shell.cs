@@ -35,7 +35,7 @@ namespace Clicknwin {
             Brand.Attach(this);
             SourceInitialized+=(s,e)=>{Skin.Chrome(this);HwndSource.FromHwnd(new WindowInteropHelper(this).Handle).AddHook(WindowsMessage);};
             Closing+=(s,e)=>{if(busy){e.Cancel=true;SetStatus(L.T("Дождитесь завершения текущего действия."));}};
-            Closed+=(s,e)=>{noticeTimer.Stop();SystemEvents.UserPreferenceChanged-=Preferences;StopTimer();StopAwake();DesktopWatch.Change(false);ReleaseTray();CancelInspection();};
+            Closed+=(s,e)=>{if(spaceView!=null)spaceView.Stop();noticeTimer.Stop();SystemEvents.UserPreferenceChanged-=Preferences;StopTimer();StopAwake();DesktopWatch.Change(false);ReleaseTray();CancelInspection();};
             SystemEvents.UserPreferenceChanged+=Preferences;
             Build();Render();SizeChanged+=(s,e)=>{
                 sideCol.Width=new GridLength(ActualWidth<940?201:224);
@@ -46,7 +46,7 @@ namespace Clicknwin {
             Activated+=(s,e)=>{
                 if(!IsLoaded||busy||updating)return;
                 InvalidatePrograms();
-                if(search.Text.Length>0||page!="startup"&&page!="clean"&&page!="device"&&page!="packages")ScheduleRender();
+                if(search.Text.Length>0||page!="startup"&&page!="clean"&&page!="space"&&page!="device"&&page!="packages")ScheduleRender();
             };
             PreviewKeyDown+=KeyDownHandler;
             if(initialFolder!=null){
@@ -91,6 +91,7 @@ namespace Clicknwin {
         void KeyDownHandler(object sender,KeyEventArgs e){
             if(busy)return;
             if(e.Key==Key.K && Keyboard.Modifiers==ModifierKeys.Control){search.Focus();search.SelectAll();e.Handled=true;}
+            else if(e.Key==Key.F&&Keyboard.Modifiers==ModifierKeys.Control&&SpaceVisible&&spaceView!=null&&spaceView.FindFiles())e.Handled=true;
             else if(e.Key==Key.F5&&!busy){Reload();e.Handled=true;}
             else if(e.Key==Key.Escape&&search.Text.Length!=0){search.Clear();e.Handled=true;}
         }
@@ -99,7 +100,7 @@ namespace Clicknwin {
             double h=layout.ActualHeight>0?layout.ActualHeight:ActualHeight-40;
             bool small=h<637;
             sidebar.RowDefinitions[0].Height=new GridLength(small?61:84);
-            double available=Math.Max(27,Math.Min(40,Math.Floor((h-(small?116:139))/12)));
+            double available=Math.Max(27,Math.Min(40,Math.Floor((h-(small?116:139))/Math.Max(1,navButtons.Count))));
             foreach(var n in navButtons.Values){
                 n.MinHeight=available;n.Margin=V.M(0,small?0:2);n.Padding=new Thickness(0,2,0,2);
                 var content=(Grid)n.Content;
@@ -119,7 +120,8 @@ namespace Clicknwin {
             var name=V.Stack(user,device);name.VerticalAlignment=VerticalAlignment.Center;name.Margin=new Thickness(6,0,0,0);V.At(brand,name,1);V.At(side,brand);
             navigation=new StackPanel{Margin=new Thickness(12,2,8,2)};
             AddNav("home",L.T("Главная"),"\uE80F");AddNav("tray",L.T("Программы"),"\uE7F4");
-            AddNav("clean",L.T("Очистка"),"\uE74D");
+            AddNav("clean",L.T("Очистка"),"\uE74D");AddNav("space","FreeSpace","\uE9D2");
+            EnableSpaceDrop(navButtons["space"]);
             var separator=V.Rule();separator.Margin=new Thickness(10,8,10,10);navigation.Children.Add(separator);
             foreach(string id in new[]{"appearance","menu","system","drivers","apps","tools"}){
                 var section=Catalog.Sections.Single(x=>x.Id==id);AddNav(id,section.Name,section.Glyph);
@@ -159,6 +161,7 @@ namespace Clicknwin {
             var center=V.Grid(-1);V.Rows(center,0,-1);V.At(main,center,0,1);
             shelf=new StackPanel{Margin=new Thickness(28,0,28,0)};V.At(center,shelf);
             scroll=V.Scroll(body);V.At(center,scroll,0,1);
+            spaceHost=new Border{Margin=new Thickness(28,0,28,18),Visibility=Visibility.Collapsed};V.At(center,spaceHost,0,1);
             var bottom=V.Grid(22,-1,0);bottom.Margin=new Thickness(9,1,14,1);
             statusDot=new Ellipse{Width=7,Height=7};statusDot.SetResourceReference(Shape.FillProperty,"Good");V.At(bottom,statusDot);
             status=V.Text(lastStatus,12,"Muted");status.TextTrimming=TextTrimming.CharacterEllipsis;status.TextWrapping=TextWrapping.NoWrap;V.At(bottom,status,1);
@@ -171,7 +174,7 @@ namespace Clicknwin {
         Button MakeNav(string id,string label,string glyph){
             var grid=V.Grid(4,38,-1);
             var rail=V.Box(null,"Accent",2,0,false);rail.Width=3;rail.Height=18;rail.VerticalAlignment=VerticalAlignment.Center;V.At(grid,rail);
-            V.At(grid,V.Fluent(id=="device"?"board":id=="startup"?"timer":id,21),1);
+            V.At(grid,V.Fluent(id=="device"?"board":id=="space"?"file":id=="startup"?"timer":id,21),1);
             var t=V.Text(label,14,"Ink");t.Margin=new Thickness(1,0,5,0);V.At(grid,t,2);
             var b=V.Flat(grid,()=>Go(id),label);b.Margin=V.M(0,3);b.Padding=new Thickness(0,7,0,7);b.MinHeight=38;
             V.Name(b,"nav-"+id,label);navButtons[id]=b;return b;
@@ -190,7 +193,7 @@ namespace Clicknwin {
                 themeButton.ToolTip=L.T("Тема интерфейса: ")+(Skin.Mode=="system"?L.T("как в Windows"):Skin.Mode=="dark"?L.T("тёмная"):L.T("светлая"))+L.T(". Нажмите для переключения.");
             }
         }
-        void Reload(){InvalidatePrograms();ResetPage();Render(true);if(inspection==null&&!waitingForPrograms)SetStatus(L.T("Состояние перечитано из Windows."));else messageBar.Visibility=Visibility.Collapsed;}
+        void Reload(){if(SpaceVisible){spaceView.RefreshScan();return;}InvalidatePrograms();ResetPage();Render(true);if(inspection==null&&!waitingForPrograms)SetStatus(L.T("Состояние перечитано из Windows."));else messageBar.Visibility=Visibility.Collapsed;}
         void Go(string id){
             if(busy)return;
             if(id=="icons"){appearanceFilter="Значки";id="appearance";}
@@ -208,7 +211,14 @@ namespace Clicknwin {
                 waitingForPrograms=false;
                 body.Children.Clear();shelf.Children.Clear();UpdateNav();string query=search.Text.Trim();
                 main.AllowDrop=page=="startup" && query.Length==0;
-                if(query!=""){
+                bool disk=SpaceVisible;
+                scroll.Visibility=disk?Visibility.Collapsed:Visibility.Visible;
+                spaceHost.Visibility=disk?Visibility.Visible:Visibility.Collapsed;
+                if(disk){
+                    Heading("FreeSpace",null);
+                    if(spaceView==null)spaceView=new SpaceView(this);
+                    spaceView.Attach(spaceHost);
+                }else if(query!=""){
                     var matches=commands.Find(query);
                     string corrected=matches.Correction==null?"":"  ·  "+L.S("Поиск по запросу «","Showing results for “","搜索「")+
                         matches.Correction+L.S("»","”","」");

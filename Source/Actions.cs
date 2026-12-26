@@ -67,6 +67,7 @@ namespace Clicknwin {
             if(f.Id=="startup-list"){Go("startup");return;}
             if(f.Id=="ram-clean"){MemoryDialog();return;}
             if(f.Id=="native-clean"){ChooseSystemClean();return;}
+            if(f.Id=="disk-space"){Go("space");return;}
             if(f.Id=="cache-sweep"){Go("clean");return;}
             if(f.Id=="compact-query"||f.Id=="power-status"||f.Id=="reserve-query"){Go("device");return;}
             if(f.Id=="packaged-apps"){Go("packages");return;}

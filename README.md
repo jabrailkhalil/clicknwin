@@ -26,7 +26,7 @@
 2. On the home screen, choose **Quick setup**. Review the proposed changes and clear anything you want to skip.
 3. Choose **Apply**. Check **Activity log** to see what changed.
 
-**Version 0.19.1** fixes black squares on shortcuts at certain Windows display scales. If you hid arrows in an earlier build, open **Appearance → Icons** and select **Fix** beside **Hide shortcut arrows**.
+**New in 0.20.0** · [FreeSpace](#freespace) shows which folders and files take up space. Drop a folder on the sidebar, explore the map, then compare scans to see what changed.
 
 This release uses a self-signed project certificate for clicknwin.exe. Windows may show an unknown publisher or a SmartScreen warning. No certificate needs to be installed. Some Windows changes require administrator approval.
 
@@ -45,6 +45,25 @@ The verifier compares the signature against the project certificate pinned in th
 **All caches** and **Recommended** leave personal files alone. Choose **Downloads** or **Recycle Bin** explicitly and select **Review**. In Downloads, only top-level files created and last modified over 30 days ago are preselected. Check or uncheck individual files, or select all eligible files. Subfolders, links and common partial downloads are skipped.
 
 Emptying the Recycle Bin permanently deletes its current contents across drives. If both boxes are checked, the bin is emptied first. Downloads then go into the bin and their size is excluded from reclaimed space. For caches alone, **Clean up** deletes the selected cache files immediately. Close busy apps and press **F5** to rescan.
+
+### FreeSpace
+
+![FreeSpace showing three levels of a sample folder as concentric rings](docs/freespace-en.png)
+
+Open **FreeSpace** below **Cleanup**, choose a local drive or drop a folder onto the sidebar tab. The scan continues while you use other pages. It reads directory metadata and skips links to other locations, offline placeholders and inaccessible paths. Check **Skipped** for a breakdown and example paths. On supported NTFS solid-state drives, FreeSpace uses up to four readers. Other drives use one.
+
+| To find out… | Use |
+| --- | --- |
+| Which folder is growing? | **Tree**. Expand with the arrow, enter a folder by its name and go up with Backspace. Press **F5**, then choose **… → Changes since last scan**. |
+| Where does the space go? | **Map**. Click a rectangle to zoom in or switch to **Rings** to see three levels together. |
+| Which files should I review? | **Files** or **Ctrl+F**. Search by name or path, filter by size or age, or find empty folders. Counts cover all matches. The list shows up to 1,000 files, largest first. |
+| How much space does a file type take? | **Types**. Select an extension to see the corresponding files in this folder and its subfolders. |
+| Which files have identical contents? | **… → Find duplicates**. This optional step reads eligible files of matching sizes and compares SHA-256 hashes. The results omit one reference file per group. |
+| How do I keep a report? | **… → Export folder to CSV** saves paths and metadata. **Save scan snapshot** records folder paths and their logical sizes for later comparison against the same root. Keep reports private if file names are sensitive. |
+
+Select the size in the header to switch between logical size and NTFS allocation when available. Allocation counts hard links once, at the first path visited. Volume metadata, inaccessible folders and skipped files can cause totals to differ from Windows drive properties.
+
+Scanning never removes files. Right-click a file to reveal it in Explorer, copy its path or request a move to the Recycle Bin. Recycling requires confirmation.
 
 ## Languages and tools
 

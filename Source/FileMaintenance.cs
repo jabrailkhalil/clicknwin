@@ -29,7 +29,7 @@ namespace Clicknwin {
                     throw new IOException(L.T("Выберите отдельную рабочую папку или файл вне Windows."));
             }
         }
-        static string Hash(string file,CancellationToken cancel){
+        internal static string Hash(string file,CancellationToken cancel){
             using(var src=new FileStream(file,FileMode.Open,FileAccess.Read,FileShare.Read))
             using(var alg=SHA256.Create()){
                 var buffer=new byte[128*1024];int n;

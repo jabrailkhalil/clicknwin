@@ -20,6 +20,7 @@ namespace Clicknwin {
                     case "blue":aliases="синие папки синим цветом цветные иконки папок folder colors icons 蓝色文件夹";break;
                     case "hide-arrows":aliases="убрать стрелочки ярлыки убрать стрелку shortcut arrows 快捷方式箭头";break;
                     case "startup-list":aliases="автозапуск запуск со стартом windows перетаскивание перетащить ярлык в автозагрузку EXE LNK startup login drag drop 开机启动 拖放";break;
+                    case "disk-space":aliases="freespace free space treesize tree size wiztree windirstat большие файлы размер папок место на диске что занимает место диски storage largest files directory space usage disk analyzer 磁盘空间 文件夹大小 大文件";break;
                     case "awake":aliases="awake sleep сон спящий режим 不休眠 保持唤醒";break;
                     case "batch-rename":aliases="rename PowerRename переименовать переименование 重命名";break;
                     case "clipboard-text":aliases="plain text Advanced Paste вставка буфер обмена форматирование переносы строк 剪贴板 纯文本";break;
@@ -46,6 +47,7 @@ namespace Clicknwin {
         internal static readonly Section[] Sections={
             new Section("appearance","Оформление","\uE771","Папки, панель задач и персонализация Windows.","#70ABFF"),
             new Section("menu","Контекстное меню","\uE8FD","Команды по правому клику и работа с файлами.","#C798ED"),
+            new Section("space","FreeSpace","\uEDA2","Размеры папок, карта занятого места и самые большие файлы.","#54BBFF"),
             new Section("clean","Очистка","\uE74D","Временные файлы, системное хранилище и кэш.","#63CCAA"),
             new Section("system","Оптимизация","\uE9D9","Питание, параметры системы и обслуживание.","#FDAC80"),
             new Section("drivers","Драйверы","\uE950","Пакеты устройств, резервные копии и установка.","#E2C266"),
@@ -171,6 +173,8 @@ namespace Clicknwin {
             All.Last().Detail="Редактор команд Проводника. WinGet или переносимая версия с GitHub.";
             All.Last().Question="Получить Context Menu Manager 3.3.3.1 через WinGet или напрямую с GitHub? Click'n'Win проверит файл перед открытием.";
 
+            sec="space";group="FreeSpace";
+            Add("disk-space","Анализ диска","Размеры папок, карта занятого места и самые большие файлы.","Открыть");
             sec="clean";group="Очистка по категориям";
             Add("cache-sweep","Кэш и временные файлы","Браузеры, программы, Steam, Epic Games, шейдеры, кэш графики и временные файлы.","Проверить");
             Add("native-clean","Системные файлы","Очистка диска Windows. Эскизы, файлы установки, доставка обновлений, дампы и отчёты.","Выбрать категории").Admin=true;

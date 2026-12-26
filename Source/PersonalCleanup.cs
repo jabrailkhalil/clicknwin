@@ -11,7 +11,7 @@ namespace Clicknwin {
         internal bool Personal {get{return Id=="downloads"||Id=="recycle";}}
         internal int CleanOrder {get{return Id=="recycle"?0:Id=="downloads"?1:2;}}
         internal string DownloadRoot;
-        const string DownloadId="374DE290-123F-4565-9164-39C4925E467B";
+        internal const string DownloadId="374DE290-123F-4565-9164-39C4925E467B";
         static readonly string[] ProtectedFolders={
             "B4BFCC3A-DB2C-424C-B029-7FE99A87C641","FDD39AD0-238F-46AF-ADB4-6C85480369C7",
             "33E28130-4E1E-4676-835A-98395C3BC3BB","4BD8D571-6D19-48D3-BE97-422220080E43",

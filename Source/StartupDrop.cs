@@ -105,6 +105,7 @@ namespace Clicknwin {
                 }else highlight.Visibility=on?Visibility.Visible:Visibility.Collapsed;
             };
             DragEventHandler preview=(s,e)=>{
+                if(!tab&&SpaceVisible)return;
                 if(!e.Data.GetDataPresent(DataFormats.FileDrop))return;
                 bool ok=!busy && (tab || page=="startup" && String.IsNullOrWhiteSpace(search.Text)) &&
                     (e.AllowedEffects&DragDropEffects.Copy)!=0;
@@ -113,6 +114,7 @@ namespace Clicknwin {
             area.PreviewDragEnter+=preview;area.PreviewDragOver+=preview;
             area.PreviewDragLeave+=(s,e)=>draw(false);
             area.PreviewDrop+=(s,e)=>{
+                if(!tab&&SpaceVisible)return;
                 if(!e.Data.GetDataPresent(DataFormats.FileDrop))return;
                 preview(s,e);draw(false);
                 if(e.Effects!=DragDropEffects.Copy)return;

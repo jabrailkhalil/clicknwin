@@ -10,7 +10,7 @@ $catalog=$assembly.GetType('Clicknwin.Catalog')
 $catalog.GetMethod('Init',$flags).Invoke($null,$null)
 $items=$catalog.GetField('All',$flags).GetValue($null)
 if($items.Count -ne ($items.Id|Sort-Object -Unique).Count){throw 'Duplicate action id'}
-if($items.Count -ne 190){throw 'Check the number of registered actions'}
+if($items.Count -ne 191){throw 'Check the number of registered actions'}
 if(@($items|Where-Object {$_.Read -and !$_.Write}).Count){throw 'Incomplete switch'}
 $items|Group-Object Section|ForEach-Object {
     $links=@($_.Group|Where-Object IsLink).Count
@@ -42,6 +42,7 @@ try{
 & (Join-Path $PSScriptRoot 'Files.ps1') -Exe $exePath
 & (Join-Path $PSScriptRoot 'Desktop.ps1') -Exe $exePath
 & (Join-Path $PSScriptRoot 'Overview.ps1') -Exe $exePath
+& (Join-Path $PSScriptRoot 'Space.ps1') -Exe $exePath
 & (Join-Path $PSScriptRoot 'Programs.ps1') -Exe $exePath
 & (Join-Path $PSScriptRoot 'IconFile.ps1') -Exe $exePath
 & (Join-Path $PSScriptRoot 'FolderLayers.ps1') -Exe $exePath
