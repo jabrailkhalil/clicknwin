@@ -50,7 +50,7 @@ namespace Clicknwin {
             V.Name(sw,id,name);V.OnCheck(sw,()=>apply(sw.IsChecked==true));return sw;
         }
         static bool MatchApp(TrayApp app,string query){
-            return (app.Name+" "+app.Description+" "+app.Id+(app.Id=="ttb"?" прозрачность транслюсент":"")+" "+(DirectInstall.Browser(app.Id)?"браузер браузеры "+(app.Id=="firefox"?"мозилла фаерфокс файрфокс лиса firefox":app.Id=="chrome"?"хром":app.Id=="cent"?"цент":"эдж"):app.Id=="beam"?"лампа софтбин софтбим кольцевой свет SoftBin":app.Id=="translate"?"ClicknTranslate Click and Translate":"")).IndexOf(query,StringComparison.CurrentCultureIgnoreCase)>=0 ||
+            return (app.Name+" "+app.Description+" "+app.Id+(app.Id=="ttb"?" прозрачность транслюсент":"")+" "+(DirectInstall.Browser(app.Id)?"браузер браузеры "+(app.Id=="firefox"?"мозилла фаерфокс файрфокс лиса firefox":app.Id=="chrome"?"хром":app.Id=="cent"?"цент":"эдж"):app.Id=="beam"?"лампа софтбин софтбим кольцевой свет SoftBin":app.Id=="translate"?"ClicknTranslate Click’n’Translate Click and Translate":"")).IndexOf(query,StringComparison.CurrentCultureIgnoreCase)>=0 ||
                 !DirectInstall.Browser(app.Id)&&(query.Equals("автозапуск",StringComparison.CurrentCultureIgnoreCase)||query.Equals("трей",StringComparison.CurrentCultureIgnoreCase));
         }
         static bool NeedsInstall(TrayInfo info){
@@ -188,7 +188,7 @@ namespace Clicknwin {
                     var name=OneLine(IntegratedBar(p)?"Прозрачная панель задач":app.Name,14,"Ink",true);
                     string detail=IntegratedBar(p)?"Оформление  ·  TranslucentTB":app.Description;
                     bool everything=app.Id=="everything",managed=everything&&EverythingDark.Managed(p.Path);
-                    if(everything)detail=managed?"1.5 β  ·  Профиль ClickNWin":available?"1.5 β  ·  Тёмная тема в комплекте":EverythingDark.Label(p.Path);
+                    if(everything)detail=managed?"1.5 β  ·  Профиль Click'n'Win":available?"1.5 β  ·  Тёмная тема в комплекте":EverythingDark.Label(p.Path);
                     bool guide=app.Id=="quicklook"&&p.Running&&!available;
                     if(guide)detail=compact?"Выберите файл и нажмите пробел":"Выберите файл в Проводнике и нажмите пробел";
                     else if(!compact&&!available&&!IntegratedBar(p)&&p.Running&&!DirectInstall.Browser(app.Id))detail="Запущено  ·  "+detail;
@@ -259,7 +259,7 @@ namespace Clicknwin {
             if(running && (app.Id=="ear"||app.Id=="monitor"||app.Id=="rgb")){
                 RunAction(name,async()=>{
                     if(await Task.Run(()=>InvokeTray(app)))return new Outcome("Открыто из области уведомлений · "+name);
-                    return new Outcome("Откройте "+name+" в скрытых значках панели задач. Для открытия из clicknwin переместите значок в видимую часть трея.","Значок скрыт в области уведомлений.",true);
+                    return new Outcome("Откройте "+name+" в скрытых значках панели задач. Для открытия из Click'n'Win переместите значок в видимую часть трея.","Значок скрыт в области уведомлений.",true);
                 });return;
             }
             RunAction(name,async()=>new Outcome(await Sta(()=>{
@@ -331,10 +331,10 @@ namespace Clicknwin {
         }
         void ProgramOptions(TrayInfo info){
             var app=info.App;
-            string name=info.Builtin?"Корзина clicknwin":app.Name;
+            string name=info.Builtin?"Корзина Click'n'Win":app.Name;
             var w=new Sheet(this,name,app.Description);
-            string description=info.Builtin?"Корзина работает внутри clicknwin. Если у вас уже есть MiniBin, укажите путь к MiniBin.exe.":
-                info.IsStore?"Установлено из Microsoft Store":info.Path??(IntegratedBar(info)?"Компонент панели задач входит в ClickNWin.":"Не установлено");
+            string description=info.Builtin?"Корзина работает внутри Click'n'Win. Если у вас уже есть MiniBin, укажите путь к MiniBin.exe.":
+                info.IsStore?"Установлено из Microsoft Store":info.Path??(IntegratedBar(info)?"Компонент панели задач входит в Click'n'Win.":"Не установлено");
             var detail=V.Text(description,13);detail.Margin=new Thickness(15,0,0,0);
             var row=V.Grid(48,-1);V.At(row,AppIcon(info,42));V.At(row,detail,1);w.Body.Children.Add(row);
             if(info.Running && !info.Builtin && !TaskbarEngine.Owned(info.Path)){
@@ -390,7 +390,7 @@ namespace Clicknwin {
         }
         void InstallProgram(TrayInfo info){InstallPrograms(new[]{info});}
         internal static string InstallHint(TrayApp app){
-            if(app.Id=="beam")return "Версия "+SoftbeamAdapter.Version+" из комплекта clicknwin. Сохранится в вашем профиле.";
+            if(app.Id=="beam")return "Версия "+SoftbeamAdapter.Version+" из комплекта Click'n'Win. Сохранится в вашем профиле.";
             if(app.Id=="translate")return "GitHub · версия 1.8.3, 210 МБ. Проверим SHA-256. Windows может предупредить о сертификате.";
             if(app.Id=="bin")return "MajorGeeks · оригинальный мастер MiniBin 6.6 для личного использования. Проверим SHA-256.";
             if(app.Id=="everything")return "Тёмная "+EverythingDark.Version+" от voidtools, в комплекте. Отдельный индекс. При первом запуске может понадобиться служба поиска.";

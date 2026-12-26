@@ -105,7 +105,7 @@ namespace Clicknwin {
         }
         static bool MessageBoxAnswer(string path){
             return System.Windows.MessageBox.Show("Установить совместимые драйверы из этой папки и её подпапок?\r\n\r\n"+path,
-                "clicknwin",System.Windows.MessageBoxButton.OKCancel,System.Windows.MessageBoxImage.Question,System.Windows.MessageBoxResult.Cancel)==System.Windows.MessageBoxResult.OK;
+                Brand.DisplayName,System.Windows.MessageBoxButton.OKCancel,System.Windows.MessageBoxImage.Question,System.Windows.MessageBoxResult.Cancel)==System.Windows.MessageBoxResult.OK;
         }
         internal static string Elevated(string id){
             string token=Guid.NewGuid().ToString("N");

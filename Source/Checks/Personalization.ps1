@@ -69,9 +69,9 @@ try{
         if($id -eq 'everything' -and ([IO.File]::ReadAllBytes($ini) -join ',') -ne '1,2,3'){throw 'Custom icon lost'}
         Remove-Item -LiteralPath $lnk
         [void]$art.GetMethod('ApplyAt',$flags).Invoke($null,@($info,'blue',$false,$dirs,[string]$ini))
-        if(!(Get-ChildItem -LiteralPath "$base\Start\ClickNWin" -Filter '*.lnk')){throw 'No Start shortcut'}
+        if(!(Get-ChildItem -LiteralPath "$base\Start\Click'n'Win" -Filter '*.lnk')){throw 'No Start shortcut'}
         [void]$art.GetMethod('ApplyAt',$flags).Invoke($null,@($info,'blue',$true,$dirs,[string]$ini))
-        if(Get-ChildItem -LiteralPath "$base\Start\ClickNWin" -Filter '*.lnk'){throw 'Start shortcut not removed'}
+        if(Get-ChildItem -LiteralPath "$base\Start\Click'n'Win" -Filter '*.lnk'){throw 'Start shortcut not removed'}
         "PASS $id, 6 colors and white outline, 10 ICO sizes, arguments preserved, exact restore and Start shortcut"
     }
     $dark=$asm.GetType('Clicknwin.EverythingDark')
@@ -98,7 +98,7 @@ try{
     $info.GetType().GetField('Path',$inst).SetValue($info,$managed)
     $ico=$art.GetMethod('EverythingIcon',$flags).Invoke($null,@($managed,$roaming))
     if($ico -ne (Join-Path $folder 'Everything-ClickAndWin.ico')){throw 'Wrong instance icon'}
-    $generated=Join-Path $dirs[1] 'ClickNWin\Everything 1.5.lnk'
+    $generated=Join-Path $dirs[1] "Click'n'Win\Everything 1.5.lnk"
     $dark.GetMethod('Link',$flags).Invoke($null,@([string]$generated,$managed,$false))
     foreach($tone in 'blue','white'){
         $replace.Invoke($null,@([string]$pin,[string]$oldExe,$false))

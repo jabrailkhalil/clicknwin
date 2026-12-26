@@ -86,7 +86,7 @@ namespace Clicknwin {
         internal readonly StackPanel Body=new StackPanel();
         internal readonly WrapPanel Actions=new WrapPanel{HorizontalAlignment=HorizontalAlignment.Right};
         internal Sheet(Window parent,string title,string hint,bool big=false){
-            Owner=parent;Title=title+" · ClickNWin";UseLayoutRounding=true;SnapsToDevicePixels=true;Icon=parent.Icon;WindowStartupLocation=WindowStartupLocation.CenterOwner;
+            Owner=parent;Title=title+" · Click'n'Win";UseLayoutRounding=true;SnapsToDevicePixels=true;Icon=parent.Icon;WindowStartupLocation=WindowStartupLocation.CenterOwner;
             Brand.Attach(this);
             ShowInTaskbar=false;FontFamily=new FontFamily("Segoe UI Variable Text, Segoe UI");FontSize=14;
             Width=Math.Min(big?720:530,SystemParameters.WorkArea.Width-36);MaxHeight=SystemParameters.WorkArea.Height-40;

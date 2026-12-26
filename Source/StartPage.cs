@@ -38,14 +38,14 @@ namespace Clicknwin {
             var list=new StackPanel();
             AddSet(list,"work","Работа с файлами","Расширения, скрытые файлы, копирование пути, Everything и QuickLook.","\uE8B7","#5AC6FF",()=>Review(SetupSet.Work));
             AddSet(list,"night","Тёмное оформление","Тёмные цвета для окон приложений, панели задач и меню «Пуск».","\uE708","#BD95FA",()=>Review(SetupSet.Night));
-            AddSet(list,"author","Программы автора","Click’n’Translate для перевода и Softbeam для освещения во время видеозвонков.","\uE735","#F0B039",()=>Review(SetupSet.Author));
+            AddSet(list,"author","Программы автора","Click'n'Translate для перевода и Softbeam для освещения во время видеозвонков.","\uE735","#F0B039",()=>Review(SetupSet.Author));
             bool saved=File.Exists(SetupSet.Mine);
             AddSet(list,"custom","Мой набор",saved?"Сохранён на этом компьютере. Откройте для изменения или экспорта.":"Соберите свои настройки и программы для этого или другого компьютера.","\uE713","#48CEA4",
                 ()=>Review(File.Exists(SetupSet.Mine)?SetupSet.Load(SetupSet.Mine):SetupSet.Empty,true));
             var card=V.Box(list);card.Margin=V.M(0,10);body.Children.Add(card);
             var import=V.Grid(-1,0,0);import.Margin=V.M(0,13);V.At(import,V.Text("Загрузить набор",14,"Ink",true));
             var file=V.Btn("Из файла",()=>{
-                string path=FileChoice("Набор ClickNWin или список программ","Набор JSON|*.json");
+                string path=FileChoice("Набор Click'n'Win или список программ","Набор JSON|*.json");
                 if(path!=null)Review(SetupSet.Load(path));
             });
             V.Name(file,"home-file","Загрузить набор из файла JSON");V.At(import,file,1);
@@ -66,7 +66,7 @@ namespace Clicknwin {
                 new[]{"Об устройстве","Сведения о компьютере, версии Windows и оборудовании."}
             })InformationRow(guide,item[0],item[1]);
             var pad=V.Box(guide,"Card",8,15,false);
-            Fold("help","Как пользоваться ClickNWin","Галочки отмечают выбор перед применением. Переключатели срабатывают сразу.",pad);
+            Fold("help","Как пользоваться Click'n'Win","Галочки отмечают выбор перед применением. Переключатели срабатывают сразу.",pad);
         }
         void AddSet(StackPanel parent,string id,string title,string hint,string glyph,string color,Action action){
             var row=V.Grid(51,-1,26);row.Margin=new Thickness(15,12,12,12);

@@ -107,7 +107,7 @@ namespace Clicknwin {
             Ms("start-folders","Папки рядом с кнопкой питания","Значки параметров и личных каталогов в «Пуске».","personalization-start-places");
 
             sec="menu";group="Команды Проводника";
-            Switch("context-folder","Синий значок папки","Добавить в классическое контекстное меню папки команду clicknwin.",()=>ContextMenu.Active(false),b=>ContextMenu.Set(false,b));
+            Switch("context-folder","Синий значок папки","Добавить в классическое контекстное меню папки команду Click'n'Win.",()=>ContextMenu.Active(false),b=>ContextMenu.Set(false,b));
             Switch("context-path","Скопировать полный путь","Команда для файлов и папок в «Показать дополнительные параметры».",()=>ContextMenu.Active(true),b=>ContextMenu.Set(true,b));
             Tweak("classic-menu","Классическое контекстное меню","Запросить полное меню при правом клике. Нужен перезапуск Проводника. Зависит от сборки Windows.",22000);
             foreach(var item in ShellCommands.Titles){
@@ -135,16 +135,16 @@ namespace Clicknwin {
             Add("files-locked","Закрыть программу или удалить файл","Запросить закрытие удерживающего окна или переместить файл в корзину.","Выбрать файл");
             Add("locks","Кто использует файл","Найти удерживающее файл приложение через Windows Restart Manager.","Выбрать файл").Report=true;
             group="Работа с окнами";
-            Add("pin","Окно поверх других","Ctrl + Пробел закрепляет активное окно. Сочетание работает, пока открыт clicknwin.","Включить");
+            Add("pin","Окно поверх других","Ctrl + Пробел закрепляет активное окно. Сочетание работает, пока открыт Click'n'Win.","Включить");
             group="Управление командами";
-            Switch("shell-shift","Показывать команды только с Shift","Удерживайте Shift при правом клике. Применяется к командам clicknwin в классическом меню.",
+            Switch("shell-shift","Показывать команды только с Shift","Удерживайте Shift при правом клике. Применяется к командам Click'n'Win в классическом меню.",
                 ()=>ShellCommands.Option("ShiftOnly"),b=>ShellCommands.SetOption("ShiftOnly",b));
-            Switch("shell-top","Поместить команды вверху","При отключении команды clicknwin располагаются внизу классического меню.",
+            Switch("shell-top","Поместить команды вверху","При отключении команды Click'n'Win располагаются внизу классического меню.",
                 ()=>ShellCommands.Option("AtTop"),b=>ShellCommands.SetOption("AtTop",b));
             Add("open-with","Меню «Открыть с помощью»","Скрыть или вернуть классические программы в общем списке Windows.","Изменить");
             Install("context-manager","Context Menu Manager","BluePointLilac.ContextMenuManager");
             All.Last().Detail="Редактор команд Проводника. WinGet или переносимая версия с GitHub.";
-            All.Last().Question="Получить Context Menu Manager 3.3.3.1 через WinGet или напрямую с GitHub? clicknwin проверит файл перед открытием.";
+            All.Last().Question="Получить Context Menu Manager 3.3.3.1 через WinGet или напрямую с GitHub? Click'n'Win проверит файл перед открытием.";
 
             sec="clean";group="Очистка по категориям";
             Add("cache-sweep","Кэш и временные файлы","Браузеры, программы, Steam, Epic Games, шейдеры, кэш графики и временные файлы.","Проверить");
@@ -156,7 +156,7 @@ namespace Clicknwin {
             Add("temp","Временные файлы","Найти .tmp и .temp старше семи дней. Перед удалением появятся список и размер.","Просканировать");
             Add("edge-cache","Загрузки обновлений Edge","Показать файлы из EdgeUpdate старше семи дней. Профиль браузера сохраняется.","Просканировать").Admin=true;
             Add("windows-cache","Загрузки Центра обновления","Проверить кэш SoftwareDistribution. Удаление доступно после просмотра списка.","Просканировать").Admin=true;
-            Add("clean-settings","Параметры расширенной очистки","Выбрать категории в штатном мастере. Профиль clicknwin № 651.","Настроить").Admin=true;
+            Add("clean-settings","Параметры расширенной очистки","Выбрать категории в штатном мастере. Профиль Click'n'Win № 651.","Настроить").Admin=true;
             Add("clean-profile","Запуск расширенной очистки","Использовать сохранённый набор категорий на всех дисках.","Запустить").Admin=true;
             Tool("disk-clean","Очистка диска","Выбор категорий, включая эскизы и предыдущие установки Windows.","cleanmgr.exe");
             Ms("storage","Рекомендации по очистке","Посмотреть, сколько места Windows предлагает освободить.","storagerecommendations");
@@ -240,7 +240,7 @@ namespace Clicknwin {
             Add("vc-legacy","Visual C++ 2005–2013","Установить библиотеки x86 и x64 для старых программ через WinGet. Нужен интернет.","Установить").Question=
                 "Установить пакеты Visual C++ 2005, 2008, 2010, 2012 и 2013 по условиям Microsoft для обеих архитектур?";
             Console("dx-install","DirectX для старых игр","Тихая установка официального пакета June 2010. Скачанная копия работает офлайн.","Установить",true,
-                "Установить компоненты DirectX June 2010 по условиям Microsoft? clicknwin выполнит распаковку и установку в фоне.");
+                "Установить компоненты DirectX June 2010 по условиям Microsoft? Click'n'Win выполнит распаковку и установку в фоне.");
             Console("packages-cache","Подготовить офлайн-пакеты","Сохранить проверенные установщики Visual C++ и DirectX на этом компьютере. Первая загрузка около 120 МБ.","Подготовить");
             Add("vs-install","Visual Studio Community","Установить среду разработки через WinGet в фоне. Нужен интернет.","Установить").Question=
                 "Установить Visual Studio Community по условиям Microsoft? WinGet загрузит среду разработки. Может потребоваться несколько гигабайт.";
@@ -268,7 +268,7 @@ namespace Clicknwin {
             sec="tools";group="Этот компьютер";
             Add("pc-summary","Системная информация","Windows, процессор, видеокарта, драйвер, оперативная память, BIOS и накопители.","Показать");
             group="Рабочий стол и питание";
-            Switch("desktop-watch","Автообновление рабочего стола","Обновлять значки после загрузки и переименования файлов, пока открыт clicknwin.",()=>DesktopWatch.Enabled,DesktopWatch.Change);
+            Switch("desktop-watch","Автообновление рабочего стола","Обновлять значки после загрузки и переименования файлов, пока открыт Click'n'Win.",()=>DesktopWatch.Enabled,DesktopWatch.Change);
             Add("power-timer","Таймер выключения и перезагрузки","Задать время до завершения работы. Таймер доступен и в трее.","Настроить");
             group="Диагностика";
             Console("device-issues","Устройства с ошибками","Показать подключённые устройства, коды ошибок и пояснения Windows.","Проверить",false);

@@ -224,11 +224,15 @@ namespace Clicknwin {
             if(!undo){data=Icon(Source(p),tone);Platform.AtomicWrite(icon,data);}
             int found=0;var details=new List<string>();
             bool dark=p.App.Id=="everything"&&EverythingDark.Managed(p.Path);
-            string created=Path.Combine(roots[1],Brand.StartGroup(roots[1]),dark?"Everything 1.5.lnk":p.App.Name+".lnk");
+            string group=Path.Combine(roots[1],Brand.StartGroup(roots[1]));
+            string created=Path.Combine(group,dark?"Everything 1.5.lnk":p.App.Name+".lnk");
+            const string oldTranslator="Click’n’Translate";
+            if(p.App.Id=="translate"&&File.Exists(Path.Combine(group,oldTranslator+".lnk")))created=Path.Combine(group,oldTranslator+".lnk");
+            var linkNames=p.App.Processes.Concat(p.App.Id=="translate"?new[]{p.App.Name,oldTranslator}:new[]{p.App.Name});
             foreach(string root in roots){
                 foreach(string file in PortableApps.Links(root,Equal(root,roots[1])?3:0).ToArray()){
                     if(Equal(file,created)||Equal(Path.GetDirectoryName(file),Environment.GetFolderPath(Environment.SpecialFolder.Startup)))continue;
-                    if(!Equal(root,roots[2])&&!p.App.Processes.Concat(new[]{p.App.Name}).Any(s=>Path.GetFileName(file).IndexOf(s,StringComparison.OrdinalIgnoreCase)>=0))continue;
+                    if(!Equal(root,roots[2])&&!linkNames.Any(s=>Path.GetFileName(file).IndexOf(s,StringComparison.OrdinalIgnoreCase)>=0))continue;
                     try{if(ChangeLink(p,file,icon,undo,false,Equal(root,roots[2])))found++;}
                     catch(COMException){}catch(UnauthorizedAccessException){details.Add("Нет доступа к "+file);}
                 }

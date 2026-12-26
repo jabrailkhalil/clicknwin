@@ -77,8 +77,8 @@ namespace Clicknwin {
                     var row=Entry(root,"StartupFolder",f.Name,path,root==User?"Папка · мой профиль":"Папка · все пользователи",f.FullName+"|"+f.Length+"|"+f.LastWriteTimeUtc.Ticks);
                     if(row!=null&&root==User&&path!=null&&String.Equals(Path.GetFileName(path),"clicknwin.exe",StringComparison.OrdinalIgnoreCase)){
                         var known=TrayApp.All.FirstOrDefault(x=>String.Equals(f.Name,"clicknwin-"+x.Id+".lnk",StringComparison.OrdinalIgnoreCase)&&args=="--tray-open "+x.Id);
-                        if(known!=null){row.Name=known.Name;row.Source="Ярлык clicknwin";row.TrayId=known.Id;}
-                        else if(args=="--music-bar"){row.Name="ClickNWin · Музыка на панели задач";row.Source="Ярлык ClickNWin Music";}
+                        if(known!=null){row.Name=known.Name;row.Source="Ярлык Click'n'Win";row.TrayId=known.Id;}
+                        else if(args=="--music-bar"){row.Name="Click'n'Win · Музыка на панели задач";row.Source="Ярлык Click'n'Win Music";}
                     }
                     if(row!=null)list.Add(row);
                 }

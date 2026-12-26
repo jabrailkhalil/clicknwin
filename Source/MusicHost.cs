@@ -10,7 +10,7 @@ namespace Clicknwin {
     internal static class MusicHost {
         const string Prefix=@"Local\ClickNWin.Music.";
         const string Arguments="--music-bar";
-        static readonly string Link=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Startup),"ClickNWin Music.lnk");
+        static readonly string Link=Brand.StartupLink(Environment.GetFolderPath(Environment.SpecialFolder.Startup)," Music.lnk");
         static bool Signal(string name,bool set){
             EventWaitHandle h;
             if(!EventWaitHandle.TryOpenExisting(Prefix+name,out h))return false;
@@ -47,7 +47,7 @@ namespace Clicknwin {
                 dynamic link=shell.CreateShortcut(file);
                 try{
                     link.TargetPath=Platform.Exe;link.Arguments=Arguments;link.WorkingDirectory=Path.GetDirectoryName(Platform.Exe);
-                    link.Description="Музыка на панели задач · ClickNWin";link.Save();
+                    link.Description="Музыка на панели задач · Click'n'Win";link.Save();
                 }finally{Marshal.FinalReleaseComObject(link);}
             }finally{Marshal.FinalReleaseComObject(shell);}
             if(!Linked(file,true))throw new IOException("Не удалось проверить ярлык музыкальной панели.");
@@ -69,8 +69,8 @@ namespace Clicknwin {
                     }
                 }
                 SetLink(Link,true);
-                if(!Login())throw new IOException("Windows отключила этот ярлык. Включите ClickNWin Music в разделе «Автозагрузка».");
-                return InTray?"Нет места на панели задач. Управление доступно в трее через значок ClickNWin.":"Плеер включён. Нажмите на обложку для выбора источника.";
+                if(!Login())throw new IOException("Windows отключила этот ярлык. Включите Click'n'Win Music в разделе «Автозагрузка».");
+                return InTray?"Нет места на панели задач. Управление доступно в трее через значок Click'n'Win.":"Плеер включён. Нажмите на обложку для выбора источника.";
             }catch{
                 if(!existed)SetLink(Link,false);
                 if(started)Signal("Stop",true);

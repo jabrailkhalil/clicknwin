@@ -33,10 +33,10 @@ namespace Clicknwin {
                     menu.Items.Add("Открыть корзину",null,(s,e)=>open());
                     var clear=menu.Items.Add("Очистить корзину…",null,(s,e)=>{
                         int hr=SHEmptyRecycleBin(IntPtr.Zero,null,0);
-                        if(hr<0 && hr!=unchecked((int)0x800704C7))Forms.MessageBox.Show("Не удалось очистить корзину. Код "+hr.ToString("X8"),"clicknwin");
+                        if(hr<0 && hr!=unchecked((int)0x800704C7))Forms.MessageBox.Show("Не удалось очистить корзину. Код "+hr.ToString("X8"),Brand.DisplayName);
                     });
                     menu.Items.Add(new Forms.ToolStripSeparator());
-                    menu.Items.Add("Открыть clicknwin",null,(s,e)=>Platform.Open(Platform.Exe));
+                    menu.Items.Add("Открыть Click'n'Win",null,(s,e)=>Platform.Open(Platform.Exe));
                     menu.Items.Add("Выход",null,(s,e)=>Forms.Application.ExitThread());
                     tray.ContextMenuStrip=menu;tray.MouseClick+=(s,e)=>{if(e.Button==Forms.MouseButtons.Left)open();};
                     Action refresh=()=>{

@@ -221,7 +221,7 @@ namespace Clicknwin {
             });
         }
         void RemoveStartup(StartupRow[] items){
-            var w=new Sheet(this,"Убрать из автозагрузки?","Сами приложения останутся на диске. Запись можно вернуть в меню «…» до закрытия clicknwin.",true);
+            var w=new Sheet(this,"Убрать из автозагрузки?","Сами приложения останутся на диске. Запись можно вернуть в меню «…» до закрытия Click'n'Win.",true);
             var checks=items.Select(x=>Choice(x.Name+"  ·  "+x.Source,items.Length==1)).ToArray();
             var all=Master("startup-all",on=>{foreach(var b in checks)b.IsChecked=on;});
             if(checks.Length>1){w.Body.Children.Add(all);w.Body.Children.Add(V.Rule());}

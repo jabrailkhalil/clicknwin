@@ -31,10 +31,10 @@ namespace Clicknwin {
                 if(String.IsNullOrWhiteSpace(value)||value.Length>96)throw new InvalidDataException("Недопустимая запись в списке.");
                 string id=value;
                 if(fromWinUtil&&!WinUtil.TryGetValue(value,out id)){skipped++;continue;}
-                if(!known.Any(x=>x.Id==id))throw new InvalidDataException("Неизвестная программа в профиле clicknwin.");
+                if(!known.Any(x=>x.Id==id))throw new InvalidDataException("Неизвестная программа в профиле Click'n'Win.");
                 chosen.Add(id);
             }
-            if(chosen.Count==0)throw new InvalidDataException("В списке нет программ, поддерживаемых clicknwin.");
+            if(chosen.Count==0)throw new InvalidDataException("В списке нет программ, поддерживаемых Click'n'Win.");
             return known.Where(x=>chosen.Contains(x.Id)).Select(x=>x.Id).ToArray();
         }
         internal static void Save(string path,string[] ids){
@@ -67,7 +67,7 @@ namespace Clicknwin {
                     if(doc.Version==0&&doc.Ids==null&&doc.WPFInstall!=null)return Validate(doc.WPFInstall,true,out skipped);
                 }
             }catch(SerializationException){throw new InvalidDataException("Не удалось прочитать список программ JSON.");}
-            throw new InvalidDataException("Выберите список clicknwin или профиль WinUtil.");
+            throw new InvalidDataException("Выберите список Click'n'Win или профиль WinUtil.");
         }
     }
 
@@ -102,7 +102,7 @@ namespace Clicknwin {
                 var ids=programs.Where((x,i)=>Marked(checks[i])).Select(x=>x.App.Id).ToArray();
                 ProgramProfiles.Save(path.FileName,ids);SetStatus("Сохранено программ · "+ids.Length);return;
             }
-            var dlg=new OpenFileDialog{Title="Список clicknwin или WinUtil",Filter=filter};
+            var dlg=new OpenFileDialog{Title="Список Click'n'Win или WinUtil",Filter=filter};
             if(dlg.ShowDialog(this)!=true)return;
             LoadPrograms(dlg.FileName,programs);
         }

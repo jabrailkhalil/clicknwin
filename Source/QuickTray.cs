@@ -24,7 +24,7 @@ namespace Clicknwin {
             if(busy)return;
             if(quickIcon==null){
                 quickImage=Brand.Tray();
-                quickIcon=new Forms.NotifyIcon{Text="ClickNWin · Правый клик — меню",Icon=quickImage};
+                quickIcon=new Forms.NotifyIcon{Text="Click'n'Win · Правый клик — меню",Icon=quickImage};
                 quickIcon.MouseClick+=(s,e)=>Dispatcher.BeginInvoke(new Action(()=>{
                     if(quickIcon==null)return;
                     if(e.Button==Forms.MouseButtons.Left)RestoreTray();
@@ -66,7 +66,7 @@ namespace Clicknwin {
             var menu=new System.Windows.Controls.ContextMenu{Placement=PlacementMode.MousePoint,Style=(Style)FindResource("TrayPopup"),
                 FlowDirection=FlowDirection,FontFamily=FontFamily,UseLayoutRounding=true,SnapsToDevicePixels=true};
             popup=menu;
-            AddTrayItem(menu,"Открыть ClickNWin","\uE713",RestoreTray);
+            AddTrayItem(menu,"Открыть Click'n'Win","\uE713",RestoreTray);
             menu.Items.Add(new Separator{Style=(Style)FindResource("TrayLine")});
             AddTrayItem(menu,"Микшер громкости","\uE767",()=>QuickProgram("ear"));
             AddTrayItem(menu,"Музыка на панели задач","\uE8D6",()=>{RestoreTray();appearanceFilter="Панель задач";Go("appearance");});
@@ -74,7 +74,7 @@ namespace Clicknwin {
             AddTrayItem(menu,"Открыть Softbeam","\uE714",()=>QuickProgram("beam"));
             AddTrayItem(menu,"Корзина","\uE74D",()=>Platform.Open("shell:RecycleBinFolder"));
             AddTrayItem(menu,"Поиск Everything","\uE721",()=>QuickProgram("everything"));
-            AddTrayItem(menu,"Click’n’Translate","\uE8C1",()=>QuickProgram("translate"));
+            AddTrayItem(menu,Brand.Translator,"\uE8C1",()=>QuickProgram("translate"));
             AddTrayItem(menu,"Подсветка OpenRGB","\uE790",()=>QuickProgram("rgb"));
             menu.Items.Add(new Separator{Style=(Style)FindResource("TrayLine")});
             if(planned!=null)AddTrayItem(menu,"Остановить таймер","\uE823",CancelTimer);

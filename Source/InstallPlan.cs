@@ -72,7 +72,7 @@ namespace Clicknwin {
                 if(App.Id=="everything"&&Selected=="direct")return "Классическая светлая 1.4.1.1032 из архива Chocolatey. Проверим подпись и SHA-256.";
                 if(Selected=="winget")return "Пакет "+Package+" из каталога WinGet. Загрузку и проверку выполняет Windows.";
                 if(Selected=="store-page")return "Откроется выбор ссылок Microsoft Store для ручной установки.";
-                if(Selected=="local")return "Click’n’Translate 1.8.3 с диска. Проверим размер и SHA-256. Windows может предупредить о сертификате.";
+                if(Selected=="local")return "Click'n'Translate 1.8.3 с диска. Проверим размер и SHA-256. Windows может предупредить о сертификате.";
                 return Shell.InstallHint(App)+(Pick=="auto"&&Alternative?" Если сервер недоступен, попробуем WinGet.":"");
             }
         }

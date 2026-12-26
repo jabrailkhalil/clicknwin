@@ -19,7 +19,7 @@ namespace Clicknwin {
         static string Startup=Environment.GetFolderPath(Environment.SpecialFolder.Startup);
         internal static string Link {get{
             string legacy=Path.Combine(Startup,"Click and Win · Панель задач.lnk");
-            return File.Exists(legacy)?legacy:Path.Combine(Startup,"ClickNWin · Панель задач.lnk");
+            return File.Exists(legacy)?legacy:Brand.StartupLink(Startup," · Панель задач.lnk");
         }}
         internal static bool Supported {get{return Platform.Build>=22000&&
             !String.Equals(Environment.GetEnvironmentVariable("PROCESSOR_ARCHITECTURE"),"ARM64",StringComparison.OrdinalIgnoreCase);}}
@@ -79,7 +79,7 @@ namespace Clicknwin {
                     dynamic link=shell.CreateShortcut(Link);
                     try{
                         link.TargetPath=Target;link.WorkingDirectory=Root;
-                        link.Description="Прозрачная панель задач · TranslucentTB для ClickNWin";link.Save();
+                        link.Description="Прозрачная панель задач · TranslucentTB для Click'n'Win";link.Save();
                     }finally{Marshal.FinalReleaseComObject(link);}
                 }finally{Marshal.FinalReleaseComObject(shell);}
             }

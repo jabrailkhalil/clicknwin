@@ -13,7 +13,7 @@ namespace Clicknwin {
             bool active=false,auto=false;string state=null;
             try{active=MusicHost.Active;auto=MusicHost.Login();}
             catch(Exception e){state=e.GetBaseException().Message;}
-            string hint=active&&MusicHost.InTray?"Панель занята. Нажмите значок ClickNWin в трее.":
+            string hint=active&&MusicHost.InTray?"Панель занята. Нажмите значок Click'n'Win в трее.":
                 !active&&auto?"Сейчас плеер закрыт. Он запустится при входе в Windows.":
                 active&&!auto?"Плеер работает до выхода из Windows.":
                 "При включении плеер запускается вместе с Windows.";
@@ -21,7 +21,7 @@ namespace Clicknwin {
             var info=V.Stack(V.Text("Музыка на панели задач",15,"Ink",true),V.Text(state??hint,12,"Muted"));
             info.Margin=new Thickness(0,0,10,0);V.At(head,info);
             var license=V.IconButton("\uE946","О плеере и лицензии",()=>
-                Sheet.Report(this,"TaskbarPlayer · MIT","Управление через медиасеансы Windows. Если места мало, плеер свернётся в трей. Полноэкранные приложения скрывают панель.\r\n\r\nВ ClickNWin использованы части проекта github.com/RDirven/TaskbarPlayer.\r\n\r\n"+Encoding.UTF8.GetString(Platform.Resource("TaskbarPlayer-LICENSE.txt"))));
+                Sheet.Report(this,"TaskbarPlayer · MIT","Управление через медиасеансы Windows. Если места мало, плеер свернётся в трей. Полноэкранные приложения скрывают панель.\r\n\r\nВ Click'n'Win использованы части проекта github.com/RDirven/TaskbarPlayer.\r\n\r\n"+Encoding.UTF8.GetString(Platform.Resource("TaskbarPlayer-LICENSE.txt"))));
             license.Margin=new Thickness(0,0,9,0);V.Name(license,"music-about","О плеере и лицензии");V.At(head,license,1);
             var toggle=Toggle("taskbar-music","Музыка на панели задач","Показывать плеер сейчас и при входе в Windows. Выключение уберёт плеер и его ярлык из автозагрузки.",active||auto,
                 on=>{

@@ -52,4 +52,6 @@ try{
 & (Join-Path $PSScriptRoot 'ManagerLanguage.ps1') -Exe $exePath
 & (Join-Path $PSScriptRoot 'NativeDiagnostics.ps1') -Exe $exePath
 & (Join-Path $PSScriptRoot 'Selection.ps1') -Exe $exePath
-'PASS clicknwin'
+$info=[Diagnostics.FileVersionInfo]::GetVersionInfo((Resolve-Path -LiteralPath $Exe).Path)
+if($info.ProductName -cne "Click'n'Win" -or $info.FileDescription -cne "Click'n'Win"){throw 'Unexpected Windows product name'}
+"PASS Click'n'Win"

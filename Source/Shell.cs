@@ -23,7 +23,7 @@ namespace Clicknwin {
         Ellipse statusDot;ProgressBar progress;
         readonly Dictionary<string,Button> navButtons=new Dictionary<string,Button>();
         internal Shell(string file){
-            initialFolder=file;Title="ClickNWin";FontFamily=new FontFamily("Segoe UI Variable Text, Segoe UI");FontSize=14;
+            initialFolder=file;Title=Brand.DisplayName;FontFamily=new FontFamily("Segoe UI Variable Text, Segoe UI");FontSize=14;
             WindowStartupLocation=WindowStartupLocation.CenterScreen;UseLayoutRounding=true;SnapsToDevicePixels=true;
             var wa=SystemParameters.WorkArea;Width=Math.Min(1170,wa.Width);Height=Math.Min(827,wa.Height);
             MinWidth=Math.Min(735,wa.Width);MinHeight=Math.Min(480,wa.Height);
@@ -104,7 +104,7 @@ namespace Clicknwin {
             var side=sidebar=new Grid();V.Rows(side,84,-1,0);V.At(layout,side);
             var brand=V.Grid(48,-1);brand.Margin=new Thickness(14,4,4,0);
             V.At(brand,Brand.Mark(43));
-            var user=V.Text("ClickNWin",17,"Ink",true);
+            var user=V.Text(Brand.DisplayName,17,"Ink",true);
             var device=V.Text("Версия "+typeof(Shell).Assembly.GetName().Version.ToString(3),12,"Muted");device.Margin=V.M(2,0);
             var name=V.Stack(user,device);name.VerticalAlignment=VerticalAlignment.Center;name.Margin=new Thickness(9,0,0,0);V.At(brand,name,1);V.At(side,brand);
             navigation=new StackPanel{Margin=new Thickness(12,2,8,2)};

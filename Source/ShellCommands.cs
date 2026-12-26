@@ -98,7 +98,7 @@ namespace Clicknwin {
             if(User==Registry.CurrentUser)Platform.SHChangeNotify(0x08000000,0,null,IntPtr.Zero);
         }
         static bool Confirm(string message){
-            return MessageBox.Show(message,"clicknwin",MessageBoxButton.OKCancel,MessageBoxImage.Question,MessageBoxResult.Cancel)==MessageBoxResult.OK;
+            return MessageBox.Show(message,Brand.DisplayName,MessageBoxButton.OKCancel,MessageBoxImage.Question,MessageBoxResult.Cancel)==MessageBoxResult.OK;
         }
         internal static int Run(string[] args){
             string verb=args[1];if(!Titles.ContainsKey(verb))return 1;

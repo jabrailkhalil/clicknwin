@@ -36,7 +36,7 @@ namespace Clicknwin {
         int ticks;
         DateTime probeTime;
         internal MusicWindow(){
-            Title="ClickNWin · Музыка";WindowStyle=WindowStyle.None;ResizeMode=ResizeMode.NoResize;
+            Title="Click'n'Win · Музыка";WindowStyle=WindowStyle.None;ResizeMode=ResizeMode.NoResize;
             AllowsTransparency=true;ShowActivated=false;ShowInTaskbar=false;Background=Brushes.Transparent;
             Topmost=true;UseLayoutRounding=true;Content=bar;Width=MusicSpace.Width;Height=MusicSpace.Height;Left=Top=0;
             SourceInitialized+=(s,e)=>{
@@ -122,7 +122,7 @@ namespace Clicknwin {
         void TrayMode(bool value){
             if(value&&icon==null){
                 graphic=Brand.Tray();
-                icon=new Forms.NotifyIcon{Icon=graphic,Text="Музыка · ClickNWin"};
+                icon=new Forms.NotifyIcon{Icon=graphic,Text="Музыка · Click'n'Win"};
                 icon.MouseClick+=(s,e)=>Dispatcher.BeginInvoke(new Action(()=>{if(!disposed)bar.OpenMenu(true);}));
             }
             if(icon!=null&&icon.Visible!=value)icon.Visible=value;

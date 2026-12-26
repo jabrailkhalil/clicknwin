@@ -8,8 +8,17 @@ using Icon=System.Drawing.Icon;
 
 namespace Clicknwin {
     internal static class Brand {
+        internal const string DisplayName="Click'n'Win";
+        internal const string Translator="Click'n'Translate";
+        // Reuse an existing installation's shortcuts and restore records without creating duplicates.
+        internal static string StartupLink(string folder,string suffix){
+            string existing=System.IO.Path.Combine(folder,"ClickNWin"+suffix);
+            return System.IO.File.Exists(existing)?existing:System.IO.Path.Combine(folder,DisplayName+suffix);
+        }
         internal static string StartGroup(string programs){
-            return System.IO.Directory.Exists(System.IO.Path.Combine(programs,"Click and Win"))?"Click and Win":"ClickNWin";
+            foreach(string previous in new[]{"Click and Win","ClickNWin"})
+                if(System.IO.Directory.Exists(System.IO.Path.Combine(programs,previous)))return previous;
+            return DisplayName;
         }
         internal static string StartName{get{return StartGroup(Environment.GetFolderPath(Environment.SpecialFolder.Programs));}}
         [DllImport("user32.dll")]static extern IntPtr SendMessage(IntPtr h,int m,IntPtr wp,IntPtr lp);

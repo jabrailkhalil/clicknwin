@@ -110,7 +110,7 @@ namespace Clicknwin {
                     if(apps.Count==0)return new Outcome("Подходящие пакеты Visual C++ не найдены.",null,true);
                     var choices=new List<string>();
                     if(apps.Count>hidden)choices.Add("Скрыть видимые записи ("+(apps.Count-hidden)+")");
-                    if(hidden!=0)choices.Add("Вернуть скрытые через clicknwin ("+hidden+")");
+                    if(hidden!=0)choices.Add("Вернуть скрытые через Click'n'Win ("+hidden+")");
                     int pick=PickOne(f.Title,"Это изменит список приложений для всех пользователей. Библиотеки останутся установленными. Внутренние компоненты Windows пропускаются.",choices.ToArray(),"Применить",-1);
                     if(pick<0)return null;
                     string result=await Task.Run(()=>Worker.Elevated(pick==0 && apps.Count>hidden?"vc-hide":"vc-show"));

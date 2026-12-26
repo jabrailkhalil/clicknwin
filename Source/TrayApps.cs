@@ -25,7 +25,7 @@ namespace Clicknwin {
             new TrayApp("ear","EarTrumpet","Громкость отдельных приложений","board","EarTrumpet","9NBLGGH516XP","","40459File-New-Project.EarTrumpet_1sdd7yawvg6ne","EarTrumpet","EarTrumpet"),
             new TrayApp("monitor","Monitorian","Яркость подключённых мониторов","bright","MonitorianPlus,Monitorian","9NW33J738BL0","","10186emoacht.Monitorian_0q7myvhtpbc7w","Monitorian","MonitorianStartupTask"),
             new TrayApp("beam","Softbeam","Кольцевая лампа для видеозвонков","bright","Softbeam",null,"--login-tray"),
-            new TrayApp("translate","Click’n’Translate","Перевод выделенного текста и снимков экрана","apps","ClicknTranslateApp,ClicknTranslate",null,"--autostart"),
+            new TrayApp("translate",Brand.Translator,"Перевод выделенного текста и снимков экрана","apps","ClicknTranslateApp,ClicknTranslate",null,"--autostart"),
             new TrayApp("everything","Everything","Мгновенный поиск по именам файлов","list","Everything,Everything64,Everything32,Everything-1.5a,Everything64-1.5a,EverythingPortable","voidtools.Everything","-startup"),
             new TrayApp("quicklook","QuickLook","Просмотр файлов по пробелу","media","QuickLook","9NV4BS3L1H4S","","21090PaddyXu.QuickLook_egxr34yet59cg","Main","QuickLookTask"),
             new TrayApp("rgb","OpenRGB","Управление подсветкой устройств","color","OpenRGB","OpenRGB.OpenRGB","--startminimized")
@@ -177,7 +177,7 @@ namespace Clicknwin {
                 string part=Path.Combine(folder,Guid.NewGuid().ToString("N")+".part");
                 try{
                     DirectInstall.Download(url,part);
-                    if(!TranslateValid(part))throw new IOException("Контрольная сумма установщика Click’n’Translate не совпала с релизом.");
+                    if(!TranslateValid(part))throw new IOException("Контрольная сумма установщика Click'n'Translate не совпала с релизом.");
                     SetWebOrigin(part,url);
                     if(File.Exists(file))File.Replace(part,file,null);else File.Move(part,file);
                 }finally{if(File.Exists(part))File.Delete(part);}
@@ -193,11 +193,11 @@ namespace Clicknwin {
                 if(!TranslateValid(file))throw new IOException("Загруженный файл был изменён.");
                 using(var p=Process.Start(new ProcessStartInfo(file,"/VERYSILENT /NORESTART /SP- /TASKS=\"\""){UseShellExecute=true,WorkingDirectory=folder})){
                     p.WaitForExit();if(p.ExitCode==2)throw new OperationCanceledException();
-                    if(p.ExitCode!=0)throw new IOException("Установщик Click’n’Translate завершился с кодом "+p.ExitCode+".");
+                    if(p.ExitCode!=0)throw new IOException("Установщик Click'n'Translate завершился с кодом "+p.ExitCode+".");
                 }
             }
-            if(Locate(RunningFile())==null)throw new IOException("Установка Click’n’Translate не подтверждена. Проверьте путь к программе.");
-            return "Click’n’Translate 1.8.3 установлен.";
+            if(Locate(RunningFile())==null)throw new IOException("Установка Click'n'Translate не подтверждена. Проверьте путь к программе.");
+            return "Click'n'Translate 1.8.3 установлен.";
         }
     }
 

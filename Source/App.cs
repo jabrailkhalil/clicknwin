@@ -14,8 +14,8 @@ using System.Windows.Media;
 using System.Xml.Linq;
 using Microsoft.Win32;
 
-[assembly:System.Reflection.AssemblyTitle("ClickNWin")]
-[assembly:System.Reflection.AssemblyProduct("ClickNWin")]
+[assembly:System.Reflection.AssemblyTitle(Clicknwin.Brand.DisplayName)]
+[assembly:System.Reflection.AssemblyProduct(Clicknwin.Brand.DisplayName)]
 [assembly:System.Reflection.AssemblyDescription("Локальная настройка Windows")]
 [assembly:System.Reflection.AssemblyVersion("0.16.1.0")]
 [assembly:System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
@@ -55,7 +55,7 @@ namespace Clicknwin {
                 if(args.Length>0 && (args[0]=="--tray-open"||args[0]=="--tray-bin"||args[0]=="--music-bar")){
                     try{Journal.Add(args[0]=="--music-bar"?"Музыка на панели задач":"Запуск в трее","Ошибка",e.GetBaseException().Message);}catch{}return 1;
                 }
-                if(args.Length==0||(args[0]!="--worker"&&!args[0].StartsWith("--probe-",StringComparison.Ordinal)&&args[0]!="--read-preview"))MessageBox.Show(e.GetBaseException().Message,"clicknwin",MessageBoxButton.OK,MessageBoxImage.Error);
+                if(args.Length==0||(args[0]!="--worker"&&!args[0].StartsWith("--probe-",StringComparison.Ordinal)&&args[0]!="--read-preview"))MessageBox.Show(e.GetBaseException().Message,Brand.DisplayName,MessageBoxButton.OK,MessageBoxImage.Error);
                 return 1;
             }
         }

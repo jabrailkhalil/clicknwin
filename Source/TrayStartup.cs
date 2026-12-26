@@ -120,7 +120,7 @@ namespace Clicknwin {
                         dynamic link=shell.CreateShortcut(path);
                         try{
                             link.TargetPath=Platform.Exe;link.Arguments=Args(app);
-                            link.Description="clicknwin · "+app.Name;link.WorkingDirectory=Path.GetDirectoryName(Platform.Exe);
+                            link.Description="Click'n'Win · "+app.Name;link.WorkingDirectory=Path.GetDirectoryName(Platform.Exe);
                             link.Save();
                         }finally{Marshal.FinalReleaseComObject(link);}
                     }finally{Marshal.FinalReleaseComObject(shell);}

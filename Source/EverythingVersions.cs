@@ -115,9 +115,9 @@ namespace Clicknwin {
                 bool dark=isPortable;
                 string label=dark?"Everything 1.5 β":"Everything 1.4";
                 var row=V.Grid(-1,0);row.Margin=V.M(9,9);
-                V.At(row,V.Stack(V.Text(label,14,"Ink",true),V.Text(dark?"Переносимая версия ClickNWin":"Светлая версия · мастер voidtools",12,"Muted")));
+                V.At(row,V.Stack(V.Text(label,14,"Ink",true),V.Text(dark?"Переносимая версия Click'n'Win":"Светлая версия · мастер voidtools",12,"Muted")));
                 var remove=V.Btn("Удалить…",()=>{
-                    string hint=dark?"Закроется только версия 1.5. Удалятся файлы программы и ярлык из «Пуска». Индекс и настройки сохранятся. Если прежней версии нет, созданный ClickNWin автозапуск будет отключён.":
+                    string hint=dark?"Закроется только версия 1.5. Удалятся файлы программы и ярлык из «Пуска». Индекс и настройки сохранятся. Если прежней версии нет, созданный Click'n'Win автозапуск будет отключён.":
                         "Откроется мастер voidtools для старой светлой версии. Он может удалить её службу и автозапуск. Выберите, какие данные оставить. У версии 1.5 отдельный профиль.";
                     if(!Sheet.Confirm(w,"Удалить "+label+"?",hint,dark?"Удалить":"Открыть мастер"))return;
                     w.Close();
