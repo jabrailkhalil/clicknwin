@@ -17,6 +17,9 @@ namespace Clicknwin {
         [StructLayout(LayoutKind.Sequential,CharSet=CharSet.Unicode)]
         struct SHINFO{public IntPtr icon;public int index;public uint attr;[MarshalAs(UnmanagedType.ByValTStr,SizeConst=260)]public string name;[MarshalAs(UnmanagedType.ByValTStr,SizeConst=80)]public string type;}
         [DllImport("shell32.dll",CharSet=CharSet.Unicode)]static extern IntPtr SHGetFileInfo(string path,uint attrib,out SHINFO info,uint len,uint flags);
+        [DllImport("shell32.dll")]static extern int SHGetImageList(int kind,ref Guid iid,out IntPtr list);
+        [DllImport("comctl32.dll")]static extern IntPtr ImageList_GetIcon(IntPtr list,int index,uint flags);
+        [DllImport("comctl32.dll")]static extern bool ImageList_GetIconSize(IntPtr list,out int width,out int height);
         static int[] Pixels(IntPtr h,int size,int colour,uint mode){
             IntPtr dc=CreateCompatibleDC(IntPtr.Zero),ptr;
             var info=new byte[40];info[0]=40;info[12]=1;info[14]=32;
@@ -32,27 +35,71 @@ namespace Clicknwin {
                 GdiFlush();Marshal.Copy(ptr,data,0,data.Length);return data;
             }finally{SelectObject(dc,previous);DeleteObject(bmp);DeleteDC(dc);}
         }
-        static int Count(int[] a,int colour){
-            int changed=0;foreach(int p in a)if((p&0xffffff)!=colour)changed++;return changed;
+        static bool Visible(int a,int b){
+            // Allow the 2/255 alpha marker and one level of rounding in the compositor.
+            for(int bit=0;bit<24;bit+=8)if(Math.Abs(((a>>bit)&255)-((b>>bit)&255))>3)return true;
+            return false;
+        }
+        static bool Clear(IntPtr h,int size,int colour){
+            int faint=0;
+            foreach(int pixel in Pixels(h,size,colour,3)){
+                if(((pixel^colour)&0xffffff)==0)continue;
+                if(Visible(pixel,colour)||++faint>36)return false;
+            }
+            return true;
         }
         internal static void Inspect(string file){
-            foreach(int size in new[]{16,18,20,22,24,28,30,32,36,40,44,48,56,60,64,72,80,96,112,120,128,192,256}){
+            foreach(int size in ExplorerOptions.OverlaySizes){
                 IntPtr h;uint id;uint n=PrivateExtractIcons(file,0,size,size,out h,out id,1,0);
                 if(n!=1||h==IntPtr.Zero)throw new IOException(L.T("Windows не смогла прочитать значок размером ")+size+L.T(" пикс. Настройка оставлена без изменений."));
                 try{
-                    int dark=Count(Pixels(h,size,0x243650,3),0x243650);
-                    int white=Count(Pixels(h,size,0xfae8da,3),0xfae8da);
-                    int mask=Count(Pixels(h,size,0,1),0xffffff);
-                    if(dark+white+mask!=0)throw new IOException(L.T("Windows рисует непрозрачный значок размером ")+size+L.T(" пикс. Изменение отменено."));
+                    bool masked=true;
+                    foreach(int p in Pixels(h,size,0,1))if((p&0xffffff)!=0xffffff){masked=false;break;}
+                    if(!masked||!Clear(h,size,0x243650)||!Clear(h,size,0xfae8da))throw new IOException(L.T("Windows рисует непрозрачный значок размером ")+size+L.T(" пикс. Изменение отменено."));
                 }finally{DestroyIcon(h);}
             }
         }
-        static int[] Shell(string path,bool overlay,bool small,int size,int background){
+        // Ask the shell for the actual overlay slot and compare two renders of the
+        // same image-list index. A successful DrawIconEx on the ICO alone is insufficient.
+        internal static int CheckLink(string path){
             SHINFO info;
-            uint flags=0x100u|(small?1u:0)|(overlay?0x60u:0u);
-            var ret=SHGetFileInfo(path,0,out info,(uint)Marshal.SizeOf(typeof(SHINFO)),flags);
-            if(ret==IntPtr.Zero||info.icon==IntPtr.Zero)throw new IOException("SHGetFileInfo");
-            try{return Pixels(info.icon,size,background,3);}finally{DestroyIcon(info.icon);}
+            const uint flags=0x100u|0x4000u|0x60u; // ICON | SYSICONINDEX | ADDOVERLAYS | OVERLAYINDEX
+            var result=SHGetFileInfo(path,0,out info,(uint)Marshal.SizeOf(typeof(SHINFO)),flags);
+            if(result==IntPtr.Zero||info.icon==IntPtr.Zero)return 3;
+            DestroyIcon(info.icon);
+            int index=info.index&0xffffff,slot=(info.index>>24)&255;
+            if(slot==0||slot>15)return 3;
+            var iid=new Guid("46EB5926-582E-4017-9FDF-E8998DAA0950");
+            bool same=false,changed=false;
+            foreach(int kind in new[]{1,0,2,3,4}){
+                IntPtr list;
+                if(SHGetImageList(kind,ref iid,out list)<0||list==IntPtr.Zero)return 3;
+                IntPtr plain=IntPtr.Zero,linked=IntPtr.Zero;
+                try{
+                    int size,height;
+                    if(!ImageList_GetIconSize(list,out size,out height)||size!=height||size<8||size>512)return 3;
+                    plain=ImageList_GetIcon(list,index,1);
+                    linked=ImageList_GetIcon(list,index,(uint)(1|(slot<<8)));
+                    if(plain==IntPtr.Zero||linked==IntPtr.Zero)return 3;
+                    bool differs=false;
+                    foreach(int bg in new[]{0x263850,0xfae8da}){
+                        var a=Pixels(plain,size,bg,3);var b=Pixels(linked,size,bg,3);
+                        int black=0;
+                        for(int i=0;i<a.Length;i++){
+                            if(!Visible(a[i],b[i]))continue;
+                            differs=true;
+                            if(i%size<size/2&&i/size>=size/2&&(b[i]&0xffffff)==0)black++;
+                        }
+                        if(black>size*size/16)return 4;
+                    }
+                    if(differs)changed=true;else same=true;
+                }finally{
+                    if(plain!=IntPtr.Zero)DestroyIcon(plain);
+                    if(linked!=IntPtr.Zero)DestroyIcon(linked);
+                    Marshal.Release(list);
+                }
+            }
+            return same&&!changed?0:!same&&changed?2:3;
         }
         // A fresh shell image list avoids reusing this process's pre-change overlay.
         internal static int Probe(){
@@ -65,24 +112,7 @@ namespace Clicknwin {
                     try{link.TargetPath=Platform.Exe;link.Save();}
                     finally{Marshal.FinalReleaseComObject(link);}
                 }finally{Marshal.FinalReleaseComObject(shell);}
-                bool changed=false,same=false;
-                foreach(bool small in new[]{true,false}){
-                    int size=small?24:48;
-                    foreach(int bg in new[]{0x263850,0xfae8da}){
-                        var plain=Shell(Platform.Exe,false,small,size,bg);
-                        var linked=Shell(path,true,small,size,bg);
-                        int differences=0,black=0;
-                        for(int i=0;i<plain.Length;i++){
-                            if(((plain[i]^linked[i])&0xffffff)==0)continue;
-                            differences++;
-                            if(i%size<size/2&&i/size>=size/2&&(linked[i]&0xffffff)==0)black++;
-                        }
-                        if(black>size*size/16)return 4;
-                        if(differences==0)same=true;
-                        else changed=true;
-                    }
-                }
-                return same&&!changed?0:!same&&changed?2:3;
+                return CheckLink(path);
             }catch{return 3;}
             finally{try{File.Delete(path);}catch{}}
         }

@@ -19,7 +19,8 @@ namespace Clicknwin {
             Platform.Notify("ShellState");
             Shell.StaRefresh();
         }
-        static string FileName {get{return Path.Combine(Platform.MachineStore,"ShortcutOverlay","clear-v2.ico");}}
+        static string FileName {get{return Path.Combine(Platform.MachineStore,"ShortcutOverlay","clear-v3.ico");}}
+        static string V2File {get{return Path.Combine(Platform.MachineStore,"ShortcutOverlay","clear-v2.ico");}}
         static string PreviousFile {get{return Path.Combine(Platform.MachineStore,"ShortcutOverlay","transparent.ico");}}
         static readonly Lazy<byte[]> Required=new Lazy<byte[]>(Transparent);
         static object Raw(RegistryKey key,string name){
@@ -27,6 +28,9 @@ namespace Clicknwin {
         }
         static bool PointsTo(object value,string icon){
             return String.Equals(value as string,icon+",0",StringComparison.OrdinalIgnoreCase);
+        }
+        static bool Earlier(object value){
+            return PointsTo(value,V2File)||PointsTo(value,PreviousFile);
         }
         static object Setting(RegistryKey hive){
             using(var key=hive.OpenSubKey(FolderIcons.ShellKey))return Raw(key,"29");
@@ -44,7 +48,7 @@ namespace Clicknwin {
             foreach(var root in new[]{Registry.LocalMachine,Registry.CurrentUser}){
                 object current=Setting(root);
                 if(current==null)continue;
-                if(!PointsTo(current,PreviousFile)&&!PointsTo(current,FileName))return true;
+                if(!Earlier(current)&&!PointsTo(current,FileName))return true;
                 using(var store=root.OpenSubKey(Backup))if(Raw(store,"Old")!=null)return true;
             }
             return false;
@@ -52,13 +56,15 @@ namespace Clicknwin {
         internal static string ArrowNote(bool hidden){
             if(hidden)return L.T("Выключите, чтобы вернуть стрелки");
             object active=Setting(Registry.CurrentUser)??Setting(Registry.LocalMachine);
-            if(PointsTo(active,PreviousFile)||PointsTo(active,FileName))return L.T("Обновить значок прежней версии");
+            if(Earlier(active)||PointsTo(active,FileName))return L.T("Обновить значок прежней версии");
             return active!=null?L.T("Есть настройка другой программы"):L.T("Без стрелок на рабочем столе и в папках");
         }
-        // DIB icons have two planes. Legacy decoders ignore a completely zero alpha
-        // channel, so each size must also have a solid white 1-bit AND mask.
+        // Include native small, large and extra-large image-list sizes at common
+        // 100–500% scales. Explorer scales the overlay independently of its target.
+        internal static readonly int[] OverlaySizes={16,18,20,22,24,28,30,32,36,40,44,48,52,56,60,64,
+            68,72,76,80,84,88,96,100,104,108,112,120,128,132,136,144,152,156,160,168,180,192,204,216,228,240,256};
         internal static byte[] Transparent(){
-            int[] sizes={16,20,24,32,40,48,64,96,128,256};
+            int[] sizes=OverlaySizes;
             using(var stream=new MemoryStream())using(var w=new BinaryWriter(stream)){
                 w.Write((ushort)0);w.Write((ushort)1);w.Write((ushort)sizes.Length);
                 int offset=6+sizes.Length*16;
@@ -69,7 +75,14 @@ namespace Clicknwin {
                     w.Write((ushort)1);w.Write((ushort)32);w.Write(length);w.Write(offset);
                     long entry=stream.Position;stream.Position=offset;
                     w.Write(40);w.Write(size);w.Write(size*2);w.Write((ushort)1);w.Write((ushort)32);
-                    w.Write(0);w.Write(bytes);w.Write(new byte[16]);w.Write(new byte[bytes]);
+                    w.Write(0);w.Write(bytes);w.Write(new byte[16]);
+                    // An entirely zero alpha plane can be treated as legacy XRGB after
+                    // scaling or caching. A tiny alpha marker survives resampling. The
+                    // 1-bit mask remains fully transparent for older AND/XOR readers.
+                    var pixels=new byte[bytes];
+                    for(int y=size/2-2;y<size/2+2;y++)
+                        for(int x=size/2-2;x<size/2+2;x++)pixels[(y*size+x)*4+3]=2;
+                    w.Write(pixels);
                     w.Write(Enumerable.Repeat((byte)255,maskLength).ToArray());
                     offset+=length;stream.Position=entry;
                 }
@@ -79,7 +92,8 @@ namespace Clicknwin {
         internal static void Change(RegistryKey key,RegistryKey store,string icon,bool hide){
             var original=Raw(key,"29");
             bool mine=PointsTo(original,icon);
-            bool migrates=PointsTo(original,PreviousFile)&&Object.Equals(Raw(store,"Owned"),PreviousFile);
+            var owned=Raw(store,"Owned") as string;
+            bool migrates=Earlier(original)&&owned!=null&&PointsTo(original,owned);
             if(hide){
                 if(mine&&Object.Equals(Raw(store,"Owned"),icon))return;
                 if(original!=null&&!(original is string))throw new IOException(L.T("Обнаружена нестандартная настройка стрелок. Она оставлена без изменений."));

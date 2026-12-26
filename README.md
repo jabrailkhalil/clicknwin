@@ -26,7 +26,9 @@
 2. On the home screen, choose **Quick setup**. Review the proposed changes and clear anything you want to skip.
 3. Choose **Apply**. Check **Activity log** to see what changed.
 
-**Version 0.19.0** uses a self-signed project certificate for clicknwin.exe. Windows may show an unknown publisher or a SmartScreen warning. No certificate needs to be installed. Some Windows changes require administrator approval.
+**Version 0.19.1** fixes black squares on shortcuts at certain Windows display scales. If you hid arrows in an earlier build, open **Appearance → Icons** and select **Fix** beside **Hide shortcut arrows**.
+
+This release uses a self-signed project certificate for clicknwin.exe. Windows may show an unknown publisher or a SmartScreen warning. No certificate needs to be installed. Some Windows changes require administrator approval.
 
 ### Check your download
 

@@ -3,7 +3,7 @@
   <h1>Click'n'Win</h1>
   <p><a href="README.md">English</a> &nbsp; · &nbsp; <strong>Русский</strong></p>
   <p><strong>Настройте Windows под себя и сохраните свой набор для следующего ПК.</strong></p>
-  <p>Windows 11 x64 &nbsp; · &nbsp; .NET Framework 4.8 &nbsp; · &nbsp; Версия 0.19.0</p>
+  <p>Windows 11 x64 &nbsp; · &nbsp; .NET Framework 4.8 &nbsp; · &nbsp; Версия 0.19.1</p>
   <p>
     <a href="https://github.com/jabrailkhalil/clicknwin/releases/latest/download/clicknwin-portable.zip"><strong>Скачать для Windows x64</strong></a>
     &nbsp; · &nbsp; <a href="#start">Сборка и запуск</a>
@@ -22,7 +22,9 @@
 
 [Расширенный архив](https://github.com/jabrailkhalil/clicknwin/releases/latest/download/clicknwin-offline.zip) дополнительно включает установщики Click'n'Translate, Visual C++ и DirectX, а также инструменты для .NET Framework. Для некоторых операций по-прежнему нужен интернет.
 
-В версии 0.19.0 файл **clicknwin.exe** подписан собственным сертификатом проекта. Windows может показать предупреждение SmartScreen или неизвестного издателя. Устанавливать сертификат не нужно.
+В версии **0.19.1** исправлены чёрные квадраты на ярлыках при некоторых масштабах экрана. Если вы скрывали стрелки в старой версии, откройте **Оформление → Значки** и нажмите **Исправить** рядом с пунктом **Скрыть стрелки ярлыков**.
+
+Файл **clicknwin.exe** подписан собственным сертификатом проекта. Windows может показать предупреждение SmartScreen или неизвестного издателя. Устанавливать сертификат не нужно.
 
 Скачайте **SHA256SUMS.txt** и **SHA256SUMS.txt.p7s** со [страницы релиза](https://github.com/jabrailkhalil/clicknwin/releases/latest) в папку с архивом. Отдельно возьмите [VerifyDownload.ps1](Source/VerifyDownload.ps1) из исходников той же версии. Для проверки подписи и контрольной суммы выполните в Windows PowerShell команду `.\VerifyDownload.ps1 -File .\clicknwin-portable.zip`. Для офлайн-версии замените имя архива.
 

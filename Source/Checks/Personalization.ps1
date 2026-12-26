@@ -150,12 +150,20 @@ try{
     $stream=[IO.MemoryStream]::new($transparent)
     try{
         $frames=[Windows.Media.Imaging.IconBitmapDecoder]::new($stream,0,1).Frames
-        if($frames.Count -ne 10){throw 'Overlay frames'}
+        if($frames.Count -ne 43){throw 'Overlay frames'}
         foreach($frame in $frames){
             $image=[Windows.Media.Imaging.FormatConvertedBitmap]::new($frame,[Windows.Media.PixelFormats]::Bgra32,$null,0)
             $stride=4*$image.PixelWidth
             $bytes=[byte[]]::new($stride*$image.PixelHeight)
             $image.CopyPixels($bytes,$stride,0)
+            $center=[int]($image.PixelWidth/2)
+            for($y=$center-2;$y -lt $center+2;$y++){
+                for($x=$center-2;$x -lt $center+2;$x++){
+                    $alpha=$y*$stride+$x*4+3
+                    if($bytes[$alpha] -ne 2){throw 'Unexpected alpha marker'}
+                    $bytes[$alpha]=0
+                }
+            }
             for($i=3;$i -lt $bytes.Length;$i+=4){if($bytes[$i] -ne 0){throw 'Visible overlay pixel'}}
         }
     }finally{$stream.Dispose()}
@@ -182,7 +190,7 @@ try{
         $key.Dispose();$backup.Dispose()
         [Microsoft.Win32.Registry]::CurrentUser.DeleteSubKeyTree($branch)
     }
-    'PASS transparent overlay, all ten frames, registry absence, expandable previous value and conflict handling in isolated hive'
+    'PASS transparent overlay, all 43 frames, registry absence, expandable previous value and conflict handling in isolated hive'
     $disk=$asm.GetType('Clicknwin.DiskMaintenance')
     $volumes=$disk.GetMethod('Ready',$flags).Invoke($null,$null)
     $validate=$disk.GetMethod('Validate',$flags)
