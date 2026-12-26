@@ -150,10 +150,11 @@ namespace Clicknwin {
                     row.IconPath=info.RunningPath??info.Path;
                     if(row.TrayId!=null||row.IconPath!=null)row.DisplayPath=row.IconPath??row.Path;
                 }
-                if(!info.Installed || info.Builtin || info.Automatic || list.Any(x=>x.TrayId==app.Id ||
+                bool unified=TrayStartup.Unified(info);
+                if(!info.Installed || info.Builtin || (info.Automatic&&!unified) || list.Any(x=>x.TrayId==app.Id ||
                     (x.Family!=null&&x.Family==app.Family)||app.Accepts(x.Path)))continue;
                 list.Add(new StartupRow{Name=app.Name,Group="Known",TrayId=app.Id,Entry=app.Id,
-                    Source=L.T("Из раздела «Программы»"),Path=info.Path,On=false});
+                    Source=unified?L.S("Через Click’n’Win","Via Click’n’Win","通过 Click’n’Win"):L.T("Из раздела «Программы»"),Path=info.Path,On=unified});
             }
             ReadSource(()=>PackageImages(list));
             return list.ToArray();

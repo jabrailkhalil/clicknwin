@@ -10,16 +10,28 @@ using Windows.Media.Control;
 using Windows.Storage.Streams;
 using Session=Windows.Media.Control.GlobalSystemMediaTransportControlsSession;
 using Manager=Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager;
+using Repeat=Windows.Media.MediaPlaybackAutoRepeatMode;
 using Status=Windows.Media.Control.GlobalSystemMediaTransportControlsSessionPlaybackStatus;
 
 namespace Clicknwin {
-    internal enum Transport { Previous, PlayPause, Next }
+    internal enum Transport { Previous, PlayPause, Next, Shuffle, Repeat }
     internal sealed class MusicTrack {
         internal string Key,App,Title,Artist;
         internal bool Playing,CanBack,CanNext,CanPlay;
+        internal bool CanShuffle,CanRepeat,Shuffled;
+        internal int RepeatMode;
+        internal double Duration,Position,Rate;
+        internal DateTime Sample;
+        internal Func<double,Task<bool>> Seek;
+        internal double Elapsed(){
+            double value=Position+(Playing&&Sample!=default(DateTime)?Math.Max(0,(DateTime.UtcNow-Sample).TotalSeconds)*Rate:0);
+            return Math.Min(Duration,Math.Max(0,value));
+        }
         internal BitmapSource Cover;
         internal Func<Transport,Task<bool>> Command;
         internal bool Allows(Transport command){
+            if(command==Transport.Shuffle)return CanShuffle;
+            if(command==Transport.Repeat)return CanRepeat;
             return command==Transport.Previous?CanBack:command==Transport.Next?CanNext:CanPlay;
         }
         internal Task<bool> Send(Transport command){
@@ -68,7 +80,7 @@ namespace Clicknwin {
                         byte[] data=new byte[length];reader.ReadBytes(data);
                         using(var bytes=new MemoryStream(data,false)){
                             var image=new BitmapImage();image.BeginInit();image.StreamSource=bytes;
-                            image.CacheOption=BitmapCacheOption.OnLoad;image.DecodePixelWidth=84;image.DecodePixelHeight=84;
+                            image.CacheOption=BitmapCacheOption.OnLoad;image.DecodePixelWidth=168;image.DecodePixelHeight=168;
                             image.EndInit();image.Freeze();return image;
                         }
                     }
@@ -77,11 +89,39 @@ namespace Clicknwin {
         }
         static Task<bool> Send(Session session,Transport action){
             var p=session.GetPlaybackInfo();var c=p.Controls;
+            if(action==Transport.Shuffle)return c.IsShuffleEnabled?Wait(session.TryChangeShuffleActiveAsync(!(p.IsShuffleActive??false))):Task.FromResult(false);
+            if(action==Transport.Repeat){
+                if(!c.IsRepeatEnabled)return Task.FromResult(false);
+                var next=p.AutoRepeatMode==Repeat.List?Repeat.Track:p.AutoRepeatMode==Repeat.Track?Repeat.None:Repeat.List;
+                return Wait(session.TryChangeAutoRepeatModeAsync(next));
+            }
             if(action==Transport.Next)return c.IsNextEnabled?Wait(session.TrySkipNextAsync()):Task.FromResult(false);
             if(action==Transport.Previous)return c.IsPreviousEnabled?Wait(session.TrySkipPreviousAsync()):Task.FromResult(false);
             if(c.IsPlayPauseToggleEnabled)return Wait(session.TryTogglePlayPauseAsync());
             if(p.PlaybackStatus==Status.Playing)return c.IsPauseEnabled?Wait(session.TryPauseAsync()):Task.FromResult(false);
             return c.IsPlayEnabled?Wait(session.TryPlayAsync()):Task.FromResult(false);
+        }
+        static void Timeline(Session source,MusicTrack track){
+            var info=source.GetPlaybackInfo();var controls=info.Controls;
+            track.CanRepeat=controls.IsRepeatEnabled;
+            track.RepeatMode=info.AutoRepeatMode==Repeat.List?1:info.AutoRepeatMode==Repeat.Track?2:0;
+            track.CanShuffle=controls.IsShuffleEnabled;track.Shuffled=info.IsShuffleActive??false;
+            var t=source.GetTimelineProperties();
+            double length=(t.EndTime-t.StartTime).TotalSeconds;
+            if(length<=0||length>604800)return;
+            track.Duration=length;track.Position=(t.Position-t.StartTime).TotalSeconds;
+            double rate=info.PlaybackRate??1;
+            track.Rate=rate>=0&&rate<=16?rate:1;
+            track.Sample=t.LastUpdatedTime.UtcDateTime;
+            if(controls.IsPlaybackPositionEnabled){
+                track.Seek=seconds=>{
+                    var current=source.GetTimelineProperties();
+                    if(!source.GetPlaybackInfo().Controls.IsPlaybackPositionEnabled||current.StartTime!=t.StartTime||current.EndTime!=t.EndTime)return Task.FromResult(false);
+                    var target=t.StartTime+TimeSpan.FromSeconds(Math.Max(0,Math.Min(length,seconds)));
+                    if(t.MaxSeekTime>t.MinSeekTime)target=target<t.MinSeekTime?t.MinSeekTime:target>t.MaxSeekTime?t.MaxSeekTime:target;
+                    return Wait(source.TryChangePlaybackPositionAsync(target.Ticks));
+                };
+            }
         }
         internal async Task<MusicTrack[]> Read(string chosen){
             try{
@@ -106,6 +146,7 @@ namespace Clicknwin {
                 MusicTrack first=Pick(all,chosen,active,last);
                 if(first==null){last=coverKey=null;artwork=null;return new MusicTrack[0];}
                 last=first.Key;all.Remove(first);all.Insert(0,first);
+                try{Timeline(sessions[first.Key],first);}catch(Exception){/* Live streams may omit timing. */}
                 try{
                     var meta=await Wait(sessions[first.Key].TryGetMediaPropertiesAsync());
                     first.Title=Clean(meta.Title);first.Artist=Clean(meta.Artist);

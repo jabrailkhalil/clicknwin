@@ -14,6 +14,7 @@ namespace Clicknwin {
         internal long Bytes,Allocated,Files,Folders,Skipped;
         internal long Measure(bool disk){return disk?Allocated:Bytes;}
         internal bool Unreadable;
+        internal long Identity;
         internal SpaceFolder(string name,SpaceFolder parent){Name=name;Parent=parent;}
         internal string Location {
             get {
@@ -52,9 +53,9 @@ namespace Clicknwin {
         internal readonly string Name;
         internal readonly long Bytes,Allocated,Written;
         internal readonly bool Linked;
-        internal string Group,Note,Digest;
-        internal SpaceEntry Original;
-        internal long Count;
+        internal string Group=null,Note=null,Digest=null;
+        internal SpaceEntry Original=null;
+        internal long Count=0;
         internal long Measure(bool disk){return disk?Allocated:Bytes;}
         internal string Location {get{return Parent.Location.TrimEnd('\\')+"\\"+Name;}}
         internal SpaceEntry(SpaceFolder parent,SpaceFile file):this(parent,file.Name,file.Bytes,null,file.Allocated){
@@ -132,7 +133,16 @@ namespace Clicknwin {
         }
         internal static SpaceScan Run(string path,CancellationToken ct,Action<SpaceProgress> report,ManualResetEventSlim gate){
             ct.ThrowIfCancellationRequested();
-            var scan=new SpaceScan(Validate(path),ct,report);
+            string root=Validate(path),fallback=null;
+            if(CanReadTable(root)){
+                try{return Table(root,ct,report,gate);}
+                catch(IOException e){fallback=e.Message;}
+                catch(InvalidDataException e){fallback=e.Message;}
+                catch(UnauthorizedAccessException e){fallback=e.Message;}
+                catch(OverflowException e){fallback=e.Message;}
+                ct.ThrowIfCancellationRequested();
+            }
+            var scan=new SpaceScan(root,ct,report){Fallback=fallback};
             scan.running=gate;
             try{scan.Traverse();return scan;}
             finally{scan.running=null;scan.progress=null;}
@@ -171,12 +181,20 @@ namespace Clicknwin {
             }
             if((attributes&DirectoryBit)!=0){
                 if(dir.Children==null)dir.Children=new List<SpaceFolder>();
-                dir.Children.Add(new SpaceFolder(name,dir));dir.Folders++;
+                dir.Children.Add(new SpaceFolder(name,dir){Identity=id});dir.Folders++;
             }else{
                 if(dir.Leaves==null)dir.Leaves=new List<SpaceFile>();
                 dir.Leaves.Add(new SpaceFile(name,length,allocation,stamp,id));
                 dir.Bytes+=length;dir.Allocated+=allocation;dir.Files++;
             }
+        }
+        // An update only enumerates the immediate children of a changed folder.
+        internal static SpaceFolder Level(string path,CancellationToken cancel){
+            var scan=new SpaceScan(Validate(path),cancel,null);
+            using(var buffer=new DirectoryBuffer()){
+                scan.ReadDirectory(buffer,scan.Root,path,true);
+            }
+            return scan.Root;
         }
         void ReadDirectory(DirectoryBuffer buffer,SpaceFolder dir,string path,bool native){
             if(native&&Collect(buffer,dir,path))return;
@@ -268,6 +286,35 @@ namespace Clicknwin {
                 if(failure!=null)System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(failure).Throw();
             }
         }
+        // NTFS usually issues dense record numbers. Keep the high 16 bits for
+        // each occupied slot. Sparse IDs, zero tags and reused slots always
+        // fall back to full-width equality. The table is private to one scan.
+        sealed class FileIds {
+            readonly ushort[][] pages;
+            readonly HashSet<long> overflow=new HashSet<long>();
+            int budget;
+            internal FileIds(long files){
+                // Bound page allocation to eight bytes per input file, even
+                // for tiny selections scattered over a very large volume.
+                budget=(int)Math.Min(4096,files/1024);
+                if(budget>0)pages=new ushort[4096][];
+            }
+            internal bool Add(long id){
+                ulong slot=(ulong)id&0xffffffffffffUL;
+                ushort tag=(ushort)((ulong)id>>48);
+                if(pages!=null&&slot<16777216&&tag!=0){
+                    int page=(int)(slot>>12),index=(int)(slot&4095);
+                    var block=pages[page];
+                    if(block==null){
+                        if(budget==0)return overflow.Add(id);
+                        budget--;pages[page]=block=new ushort[4096];
+                    }
+                    if(block[index]==0){block[index]=tag;return true;}
+                    if(block[index]==tag)return false;
+                }
+                return overflow.Add(id);
+            }
+        }
         void Traverse(){
             var drive=new DriveInfo(Path.GetPathRoot(Root.Name));
             bool native=String.Equals(drive.DriveFormat,"NTFS",StringComparison.OrdinalIgnoreCase);
@@ -277,9 +324,11 @@ namespace Clicknwin {
             Check();
             if(Root.Unreadable&&Root.Files+Root.Folders==0)throw InvalidFolder();
 
+            Sum(native);
+        }
+        void Sum(bool native){
             // Resolve links in the same depth-first order regardless of I/O completion order.
-            // Pre-size the set once so it doesn't double several times on large volumes.
-            var seen=new HashSet<long>((int)Math.Min(native?Files:0,4000000));
+            var seen=native?new FileIds(Files):null;
             var ordered=new List<SpaceFolder>((int)Math.Min(Folders+1,2000000));
             foreach(var dir in FoldersFrom(Root)){
                 Check();ordered.Add(dir);

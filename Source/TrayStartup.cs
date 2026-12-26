@@ -8,7 +8,7 @@ using Microsoft.Win32;
 namespace Clicknwin {
     internal static class TrayStartup {
         const string Managed="clicknwin",Scheduled="Планировщик",Windows="Windows";
-        static string Folder=Environment.GetFolderPath(Environment.SpecialFolder.Startup);
+        internal static string Folder=Environment.GetFolderPath(Environment.SpecialFolder.Startup);
         static string Link(TrayApp app){return Path.Combine(Folder,"clicknwin-"+app.Id+".lnk");}
         static string Args(TrayApp app){return "--tray-open "+app.Id;}
         static bool Approved(string type,string name){
@@ -71,6 +71,11 @@ namespace Clicknwin {
                     }
                 }
             });
+            ScanPrograms(()=>{
+                var ids=ServiceLogin.Read();
+                if(ids.Count>0&&ServiceLogin.Enabled)foreach(var item in results)
+                    if(ids.Contains(item.App.Id)&&item.Startup==null)item.Startup=Managed;
+            });
             var bin=results.First(x=>x.App.Id=="bin");bin.Builtin=bin.Path==null;
             return results;
         }
@@ -100,6 +105,7 @@ namespace Clicknwin {
                 }
             }finally{Marshal.FinalReleaseComObject(shell);}
         }
+        internal static bool Unified(TrayInfo item){return item.Startup==Managed && item.ExistingLink==null;}
         internal static bool External(TrayInfo item){return item.Startup==Windows;}
         internal static string Change(TrayApp app,bool on){
             var info=Read().First(t=>t.App==app);
@@ -108,23 +114,12 @@ namespace Clicknwin {
             if(info.TaskPresent && info.Startup!=Managed){
                 if(!RegisteredTask(info,on))throw new IOException(L.T("Задача MiniBin изменилась."));
             }else{
-                var path=Link(app);Platform.EnsureNormal(path);
                 if(on){
+                    if(ServiceLogin.OptedOut)throw new IOException(L.S("Включите «Запускать вместе с Windows» для Click’n’Win в начале страницы.","Enable Click’n’Win at sign-in at the top of the page.","请在页面顶部启用 Click’n’Win 随 Windows 启动。"));
                     if(!info.Installed)throw new IOException(L.T("Сначала установите ")+app.Name+".");
-                    if(File.Exists(path) && info.ExistingLink==null)throw new IOException(L.T("Имя ярлыка уже занято."));
-                    if(!Approved("StartupFolder",Path.GetFileName(path)))throw new IOException(L.T("Ярлык отключён в параметрах автозагрузки Windows."));
-                    if(!info.IsStore && !info.Builtin)app.Remember(info.Path);
-                    Directory.CreateDirectory(Folder);
-                    dynamic shell=Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
-                    try{
-                        dynamic link=shell.CreateShortcut(path);
-                        try{
-                            link.TargetPath=Platform.Exe;link.Arguments=Args(app);
-                            link.Description="Click'n'Win · "+app.Name;link.WorkingDirectory=Path.GetDirectoryName(Platform.Exe);
-                            link.Save();
-                        }finally{Marshal.FinalReleaseComObject(link);}
-                    }finally{Marshal.FinalReleaseComObject(shell);}
-                }else if(info.ExistingLink!=null)File.Delete(info.ExistingLink);
+                    if(!info.IsStore&&!info.Builtin)app.Remember(info.Path);
+                }
+                ServiceLogin.Change(app.Id,on);
             }
             if(Read().First(t=>t.App==app).Automatic!=on)throw new IOException(L.T("Не удалось проверить автозапуск ")+app.Name+".");
             return (on?L.T("Автозапуск включён. "):L.T("Автозапуск выключен. "))+app.Name;

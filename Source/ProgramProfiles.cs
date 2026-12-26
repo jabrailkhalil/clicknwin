@@ -20,10 +20,10 @@ namespace Clicknwin {
         }
         static readonly Dictionary<string,string> WinUtil=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase){
             {"WPFInstallchrome","chrome"},{"WPFInstallfirefox","firefox"},{"WPFInstalledge","edge"},
-            {"WPFInstalleartrumpet","ear"},{"WPFInstallopenrgb","rgb"},{"WPFInstallttaskbar","ttb"},
+            {"WPFInstalleartrumpet","ear"},{"WPFInstallopenrgb","rgb"},
             {"WPFInstalleverything","everything"}
         };
-        internal static TrayApp[] CatalogApps(){return TrayApp.All.Concat(DirectInstall.Browsers).ToArray();}
+        internal static TrayApp[] CatalogApps(){return new[]{TrayApp.Find}.Concat(TrayApp.All.Where(a=>a.Id!="everything")).Concat(DirectInstall.Browsers).ToArray();}
         internal static string[] Validate(IEnumerable<string> names,bool fromWinUtil,out int skipped){
             skipped=0;var chosen=new HashSet<string>(StringComparer.Ordinal);
             var known=CatalogApps();
@@ -31,10 +31,12 @@ namespace Clicknwin {
                 if(String.IsNullOrWhiteSpace(value)||value.Length>96)throw new InvalidDataException(L.T("Недопустимая запись в списке."));
                 string id=value;
                 if(fromWinUtil&&!WinUtil.TryGetValue(value,out id)){skipped++;continue;}
-                if(!known.Any(x=>x.Id==id))throw new InvalidDataException(L.T("Неизвестная программа в профиле Click'n'Win."));
+                if(id=="ttb"){skipped++;continue;} // removed legacy tray application
+                if(id=="everything")id="find";
+                if(!known.Any(x=>x.Id==id))throw new InvalidDataException(L.T("Неизвестная программа в профиле Click’n’Win."));
                 chosen.Add(id);
             }
-            if(chosen.Count==0)throw new InvalidDataException(L.T("В списке нет программ, поддерживаемых Click'n'Win."));
+            if(chosen.Count==0)throw new InvalidDataException(L.T("В списке нет программ, поддерживаемых Click’n’Win."));
             return known.Where(x=>chosen.Contains(x.Id)).Select(x=>x.Id).ToArray();
         }
         internal static void Save(string path,string[] ids){
@@ -67,7 +69,7 @@ namespace Clicknwin {
                     if(doc.Version==0&&doc.Ids==null&&doc.WPFInstall!=null)return Validate(doc.WPFInstall,true,out skipped);
                 }
             }catch(SerializationException){throw new InvalidDataException(L.T("Не удалось прочитать список программ JSON."));}
-            throw new InvalidDataException(L.T("Выберите список Click'n'Win или профиль WinUtil."));
+            throw new InvalidDataException(L.T("Выберите список Click’n’Win или профиль WinUtil."));
         }
     }
 
@@ -102,7 +104,7 @@ namespace Clicknwin {
                 var ids=programs.Where((x,i)=>Marked(checks[i])).Select(x=>x.App.Id).ToArray();
                 ProgramProfiles.Save(path.FileName,ids);SetStatus(L.T("Сохранено программ · ")+ids.Length);return;
             }
-            var dlg=new OpenFileDialog{Title=L.T("Список Click'n'Win или WinUtil"),Filter=filter};
+            var dlg=new OpenFileDialog{Title=L.T("Список Click’n’Win или WinUtil"),Filter=filter};
             if(dlg.ShowDialog(this)!=true)return;
             LoadPrograms(dlg.FileName,programs);
         }

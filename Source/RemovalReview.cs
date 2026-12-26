@@ -1,0 +1,251 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Windows;
+using System.Windows.Controls;
+using Microsoft.Win32;
+
+namespace Clicknwin {
+    // Older journal records only carry a display name. They can be used to
+    // locate and display candidates but never authorize a registry deletion.
+    internal static class RemovalReview {
+        static readonly string[] prefixes={"Удаление программ · ","Uninstaller · ","卸载程序 · "};
+        internal static List<Entry> Recent(){
+            return Journal.Read().Where(e=>prefixes.Any(p=>e.Name.StartsWith(p,StringComparison.Ordinal))&&
+                new[]{"Удалено · ","Uninstalled · ","已卸载 · "}.Any(p=>e.Text.StartsWith(p,StringComparison.Ordinal))).
+                GroupBy(e=>Label(e),StringComparer.OrdinalIgnoreCase).Select(g=>g.First()).Take(30).ToList();
+        }
+        internal static string Label(Entry item){
+            return item.Name.Substring(item.Name.IndexOf(" · ",StringComparison.Ordinal)+3);
+        }
+        static bool Safe(string name){
+            return !String.IsNullOrWhiteSpace(name)&&name.Length>=4&&name.Length<125&&name.TrimEnd(' ','.')==name&&
+                name.IndexOfAny(Path.GetInvalidFileNameChars())<0&&!name.Contains("..")&&name.All(c=>!Char.IsControl(c));
+        }
+        internal static string Inspect(string name,string vendor,List<RemovalTrace> approved){
+            var product=RemovalTraces.Product(name);
+            if(!Safe(product))return L.S("Название неоднозначно. Изменений нет.","Ambiguous name. Nothing changed.","名称不明确，未更改。");
+            var roots=new HashSet<string>(StringComparer.OrdinalIgnoreCase){product};
+            string first=product.Split(' ')[0];
+            if(Safe(first)&&first.Length>=5)roots.Add(first);
+            if(Safe(vendor))roots.Add(vendor);
+            var owners=new HashSet<string>(roots,StringComparer.OrdinalIgnoreCase);
+            foreach(string brand in new[]{"Microsoft","Microsoft Corporation","OpenAI","Voidtools","Meishe","Insta360","Insta360 Studio","Adobe","Google","Mozilla","Valve","JetBrains","WindowsApps"})owners.Add(brand);
+            var watch=new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+            var folders=new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+            string slug=String.Concat(product.Where(Char.IsLetterOrDigit));
+            Func<string,bool> match=raw=>{
+                if(String.IsNullOrEmpty(raw))return false;
+                if(raw.Length>250)return false;
+                string leaf=raw.EndsWith(".exe",StringComparison.OrdinalIgnoreCase)?raw.Substring(0,raw.Length-4):raw;
+                leaf=RemovalTraces.Product(leaf);
+                return roots.Contains(leaf)||(slug.Length>=5&&(String.Equals(slug,String.Concat(leaf.Where(Char.IsLetterOrDigit)),StringComparison.OrdinalIgnoreCase)||
+                    leaf.StartsWith(slug+".",StringComparison.OrdinalIgnoreCase)||leaf.StartsWith(slug+" ",StringComparison.OrdinalIgnoreCase)||
+                    leaf.StartsWith(slug+"_",StringComparison.OrdinalIgnoreCase)||leaf.EndsWith("."+slug,StringComparison.OrdinalIgnoreCase)));
+            };
+            // Match full path components, not arbitrary fragments or typed document names.
+            Func<object,bool> reference=value=>{
+                string path=value as string;
+                if(String.IsNullOrWhiteSpace(path)||path.Length>4096)return false;
+                return path.Split('\\','/','"',',').Any(chunk=>match(chunk.Trim()));
+            };
+            Action<string> add=full=>{if(!approved.Any(t=>String.Equals(t.ShortPath,full,StringComparison.OrdinalIgnoreCase)))watch.Add(full);};
+            int inspected=0,unreadable=0;
+            const string cur=@"SOFTWARE\Microsoft\Windows\CurrentVersion\";
+            var branches=new[]{@"SOFTWARE",@"SOFTWARE\Classes",@"SOFTWARE\Classes\Applications",cur+"App Paths",cur+"Uninstall",
+                cur+"Run",cur+"RunOnce",@"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Run",
+                @"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall",@"SOFTWARE\RegisteredApplications",@"SOFTWARE\WOW6432Node",
+                @"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\App Paths",@"SOFTWARE\Classes\Directory\shell",
+                @"SOFTWARE\Classes\Directory\Background\shell",@"SOFTWARE\Classes\Folder\shell",@"SOFTWARE\Classes\*\shell",
+                @"SOFTWARE\Classes\*\shellex\ContextMenuHandlers",@"SOFTWARE\Classes\AllFilesystemObjects\shellex\ContextMenuHandlers",
+                @"SOFTWARE\Classes\Directory\shellex\ContextMenuHandlers",@"SOFTWARE\Classes\Folder\shellex\ContextMenuHandlers",
+                @"SOFTWARE\Classes\Directory\Background\shellex\ContextMenuHandlers",@"SYSTEM\CurrentControlSet\Services"};
+            foreach(bool machine in new[]{false,true}){
+                using(var root=UninstallCatalog.Hive(machine,false)){
+                    foreach(string parent in branches){
+                        if(!machine&&parent.StartsWith("SYSTEM"))continue;
+                        try{
+                            using(var group=root.OpenSubKey(parent)){
+                                if(group==null)continue;
+                                inspected++;
+                                var prefix=(machine?"HKLM":"HKCU")+"\\"+parent+"\\";
+                                foreach(string entry in group.GetSubKeyNames()){
+                                    bool known=match(entry);
+                                    if(known)add(prefix+entry);
+                                    bool settings=parent==@"SOFTWARE"||parent==@"SOFTWARE\WOW6432Node";
+                                    if(settings&&!entry.StartsWith("{",StringComparison.Ordinal)){
+                                        try{using(var child=group.OpenSubKey(entry)){
+                                            if(child==null)continue;
+                                            inspected++;
+                                            foreach(string sub in child.GetSubKeyNames())
+                                                if(match(sub))add(prefix+entry+"\\"+sub);
+                                        }}catch(UnauthorizedAccessException){unreadable++;}catch(System.Security.SecurityException){unreadable++;}
+                                    }else if(!known&&(parent.EndsWith("Uninstall")||parent.StartsWith("SYSTEM")||parent.EndsWith("App Paths")||parent.EndsWith(@"\shell")||parent.EndsWith(@"\Applications"))){
+                                        try{using(var child=group.OpenSubKey(entry)){
+                                            if(child==null)continue;
+                                            inspected++;
+                                            if(match(child.GetValue("DisplayName") as string)||reference(child.GetValue("ImagePath"))||
+                                                reference(child.GetValue("InstallLocation"))||reference(child.GetValue("DisplayIcon"))||reference(child.GetValue("")))add(prefix+entry);
+                                            else if(parent.EndsWith(@"\shell")||parent.EndsWith(@"\Applications")){
+                                                using(var cmd=child.OpenSubKey(parent.EndsWith(@"\shell")?"command":@"shell\open\command"))
+                                                    if(cmd!=null&&reference(cmd.GetValue("")))add(prefix+entry);
+                                            }
+                                        }}catch(UnauthorizedAccessException){unreadable++;}catch(System.Security.SecurityException){unreadable++;}
+                                    }
+                                }
+                                if(parent.EndsWith("\\Run")||parent==cur+"RunOnce"||parent.EndsWith("RegisteredApplications"))
+                                    foreach(var value in group.GetValueNames())if(match(value)||reference(group.GetValue(value)))add(prefix+"["+value+"]");
+                            }
+                        }catch(UnauthorizedAccessException){unreadable++;}catch(System.Security.SecurityException){unreadable++;}catch(IOException){unreadable++;}
+                    }
+                }
+            }
+            foreach(var location in new[]{Environment.SpecialFolder.ApplicationData,Environment.SpecialFolder.LocalApplicationData,
+                Environment.SpecialFolder.CommonApplicationData,Environment.SpecialFolder.ProgramFiles,Environment.SpecialFolder.ProgramFilesX86,
+                Environment.SpecialFolder.Programs,Environment.SpecialFolder.CommonPrograms}){
+                string root=Environment.GetFolderPath(location);
+                if(String.IsNullOrEmpty(root))continue;
+                foreach(string parent in owners.Concat(new[]{"","Programs"})){
+                    if(parent=="WindowsApps")continue;
+                    foreach(string leaf in new[]{product,slug}){
+                        if(!Safe(leaf))continue;
+                        var dir=Path.Combine(root,parent,leaf);
+                        if(Directory.Exists(dir))folders.Add(dir);
+                        if(File.Exists(dir+".lnk"))folders.Add(dir+".lnk");
+                    }
+                }
+            }
+            // User profiles often use a developer name that differs from the name in Add/Remove Programs.
+            foreach(var location in new[]{Environment.SpecialFolder.ApplicationData,Environment.SpecialFolder.LocalApplicationData,Environment.SpecialFolder.CommonApplicationData}){
+                try{
+                    string dir=Environment.GetFolderPath(location);if(String.IsNullOrWhiteSpace(dir))continue;
+                    foreach(string owner in Directory.EnumerateDirectories(dir)){
+                        try{
+                            if((File.GetAttributes(owner)&FileAttributes.ReparsePoint)!=0)continue;
+                            foreach(string leaf in new[]{product,slug}){
+                                if(!Safe(leaf))continue;
+                                string full=Path.Combine(owner,leaf);
+                                if(Directory.Exists(full))folders.Add(full);
+                            }
+                        }catch(IOException){}catch(UnauthorizedAccessException){}
+                    }
+                }catch(IOException){}catch(UnauthorizedAccessException){}
+            }
+            // Look for old COM servers by the registered DLL/EXE path. COM ownership can be shared.
+            if(slug.Length>=5)foreach(bool machine in new[]{true,false}){
+                using(var root=UninstallCatalog.Hive(machine,false)){
+                    foreach(string path in new[]{@"SOFTWARE\Classes\CLSID",@"SOFTWARE\Classes\WOW6432Node\CLSID"}){
+                        try{using(var clsids=root.OpenSubKey(path)){
+                            if(clsids==null)continue;inspected++;
+                            foreach(string id in clsids.GetSubKeyNames()){
+                                try{using(var c=clsids.OpenSubKey(id)){
+                                    if(c==null)continue;
+                                    foreach(string child in new[]{"InprocServer32","LocalServer32"}){
+                                        using(var server=c.OpenSubKey(child)){
+                                            if(server==null)continue;
+                                            string command=server.GetValue("") as string;
+                                            if(String.IsNullOrWhiteSpace(command))continue;
+                                            if(command.IndexOf("\\"+product+"\\",StringComparison.OrdinalIgnoreCase)>=0||
+                                               command.IndexOf("\\"+slug+".",StringComparison.OrdinalIgnoreCase)>=0)
+                                                add((machine?"HKLM":"HKCU")+"\\"+path+"\\"+id+"\\"+child);
+                                        }
+                                    }
+                                }}catch(UnauthorizedAccessException){unreadable++;}catch(System.Security.SecurityException){unreadable++;}
+                            }
+                        }}catch(IOException){unreadable++;}catch(UnauthorizedAccessException){unreadable++;}catch(System.Security.SecurityException){unreadable++;}
+                    }
+                }
+            }
+            var b=new StringBuilder();
+            b.AppendLine(L.S("Проверено разделов реестра · ","Registry branches inspected · ","已检查注册表分支 · ")+inspected+
+                (unreadable>0?L.S("   Недоступно · ","   Unavailable · ","   无法读取 · ")+unreadable:""));
+            if(approved.Count>0){
+                b.AppendLine().AppendLine(L.S("Подтверждённые записи","Verified entries","已确认的项")+" · "+approved.Count);
+                foreach(var t in approved)b.AppendLine(t.ShortPath);
+            }
+            if(watch.Count>0){
+                b.AppendLine().AppendLine(L.S("Совпадения по имени · только просмотр. Могут использоваться другими программами.","Name matches · review only. Other apps may still use these keys.","名称匹配 · 仅供查看，其他应用可能仍在使用。"));
+                foreach(string v in watch)b.AppendLine(v);
+            }
+            if(folders.Count>0){
+                b.AppendLine().AppendLine(L.S("Данные на диске · оставлены, могут содержать настройки и проекты.","App data retained · may include settings or projects.","保留的应用数据 · 可能含有设置和项目。"));
+                foreach(string v in folders)b.AppendLine(v);
+            }
+            if(watch.Count==0&&folders.Count==0&&approved.Count==0)b.AppendLine(L.S("В проверенных разделах и папках совпадений нет.","No matches in the locations checked.","已检查的位置中没有匹配项。"));
+            return b.ToString().TrimEnd();
+        }
+    }
+
+    internal partial class Shell {
+        static string RemovalReports {get{return L.S("Проверка остатков","Review leftovers","检查残留");}}
+        string removalSummary,removalDetails;
+        void PastRemovals(){
+            try{
+                var history=RemovalReview.Recent();
+                var dialog=new Sheet(this,RemovalReports,L.S("Проверьте, что осталось на компьютере. Сначала покажем список. Общие ключи и личные файлы оставим.",
+                    "Review traces of past removals. Shared keys and personal files are protected.","查看报告或按名称检查已卸载的应用。名称匹配仅供查看。"),true);
+                if(history.Count==0)dialog.Body.Children.Add(V.Text(L.S("Подтверждённых удалений в журнале пока нет.","No confirmed removals yet.","暂无已确认的卸载记录。"),14,"Muted"));
+                if(history.Count>0){
+                    var all=V.Btn(L.S("Проверить все","Scan all","检查全部")+"  ·  "+history.Count,()=>{},true);
+                    all.Margin=V.M(0,8);all.HorizontalAlignment=HorizontalAlignment.Left;V.Name(all,"rescan-all",RemovalReports);
+                    all.Click+=async(s,e)=>{
+                        all.IsEnabled=false;
+                        try{
+                            var result=await System.Threading.Tasks.Task.Run(()=>String.Join("\r\n\r\n",history.Select(h=>{
+                                string n=RemovalReview.Label(h);var app=RemovalTraces.Historical(n);
+                                return n+"\r\n"+RemovalReview.Inspect(n,null,RemovalTraces.Scan(app));
+                            })));
+                            if(dialog.IsVisible)Sheet.Report(dialog,RemovalReports,result,true);
+                        }catch(Exception ex){if(dialog.IsVisible)Sheet.Report(dialog,RemovalReports,ex.GetBaseException().Message);}
+                        finally{all.IsEnabled=true;}
+                    };
+                    var bar=new StackPanel{Orientation=Orientation.Horizontal};
+                    all.Margin=new Thickness(0,0,9,0);bar.Children.Add(all);
+                    DeepButton(dialog,bar,history.Select(RemovalReview.Label).ToArray());dialog.Body.Children.Add(bar);
+                }
+                foreach(var e in history){
+                    var name=RemovalReview.Label(e);
+                    var row=V.Grid(-1,0,0);row.Margin=V.M(8,8);
+                    var label=OneLine(name,14,"Ink",true);label.ToolTip=name;
+                    V.At(row,V.Stack(label,V.Text(e.Time.ToString("g"),12,"Muted")));
+                    var report=V.Btn(L.S("Отчёт","Report","报告"),()=>Sheet.Report(dialog,name,e.Text));
+                    report.Margin=new Thickness(10,0,8,0);V.At(row,report,1);
+                    Button scan=null;
+                    scan=V.Btn(L.S("Проверить","Scan","检查"),async()=>{
+                        scan.IsEnabled=false;
+                        try{
+                            var app=RemovalTraces.Historical(name);
+                            var dataLog=await RemainingData(dialog,app);
+                            var matches=await System.Threading.Tasks.Task.Run(()=>RemovalTraces.Scan(app));
+                            var result=dataLog+await System.Threading.Tasks.Task.Run(()=>RemovalReview.Inspect(name,null,matches));
+                            if(!dialog.IsVisible)return;
+                            if(matches.Count==0){Sheet.Report(dialog,name,result);return;}
+                            var check=new Sheet(dialog,name,L.S("Можно убрать пустой раздел. Сначала сохраним REG-копию. Файлы останутся на месте.",
+                                "Back up and remove the empty registry key. Files will stay in place.","可在备份后删除空注册表项，保留文件。"),true);
+                            check.Body.Children.Add(V.Text(result,13));
+                            var cancel=check.ActionButton(L.T("Закрыть"),false,false);cancel.IsDefault=true;cancel.IsCancel=true;
+                            check.ActionButton(L.S("Копия и очистка","Back up and clean","备份并清理"),true,true);
+                            if(check.ShowDialog()!=true)return;
+                            var folder=await System.Threading.Tasks.Task.Run(()=>RemovalTraces.Clean(app,matches.ToArray()));
+                            string receipt=L.S("Очищено ключей · ","Keys removed · ","已清理 · ")+matches.Count+"\r\n"+
+                                String.Join("\r\n",matches.Select(m=>m.ShortPath))+"\r\nREG · "+folder;
+                            Journal.Add(RemovalReports+" · "+name,L.T("Готово"),receipt);
+                            if(dialog.IsVisible)Sheet.Report(dialog,name,receipt);
+                        }catch(Exception ex){if(dialog.IsVisible)Sheet.Report(dialog,name,ex.GetBaseException().Message);}
+                        finally{scan.IsEnabled=true;}
+                    });
+                    V.Name(scan,"rescan-"+dialog.Body.Children.Count,name);V.At(row,scan,2);
+                    dialog.Body.Children.Add(row);dialog.Body.Children.Add(V.Rule());
+                }
+                dialog.ActionButton(L.T("Закрыть"),true,true).IsDefault=true;dialog.ShowDialog();
+            }catch(Exception e){Error(RemovalReports,e);}
+        }
+        Outcome Receipt(string done,string status,string details){
+            removalSummary=done+"   ·   "+status;
+            removalDetails=done+"\r\n"+status+"\r\n\r\n"+details;
+            return new Outcome(removalDetails,removalSummary,true);
+        }
+    }
+}

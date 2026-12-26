@@ -26,7 +26,7 @@ try{
         $start=$offset+40+$size*$size*4
         $found+=$size
         $pos=$offset+40+4*([int]($size/2)*($size+1))+3
-        if($data[$pos] -ne 2){throw "Missing alpha marker at $size px"}
+        if($data[$pos] -ne 1 -or $data[$offset+43] -ne 1 -or $data[$start-1] -ne 1){throw "Missing alpha plane at $size px"}
         [Array]::Clear($data,$start,[int]([Math]::Ceiling($size/32)*4*$size))
     }
     foreach($base in 16,32,48){
@@ -43,19 +43,21 @@ try{
     $store=$user.CreateSubKey($branch+'\Backup')
     $old=$shell.GetProperty('PreviousFile',$flags).GetValue($null,$null)
     $v2=$shell.GetProperty('V2File',$flags).GetValue($null,$null)
+    $v3=$shell.GetProperty('V3File',$flags).GetValue($null,$null)
     $icon=$shell.GetProperty('FileName',$flags).GetValue($null,$null)
     $other='%SystemRoot%\AnotherTool\Icon.ico,0'
     $key.SetValue('3','custom-folder')
     $key.SetValue('4','custom-open')
-    foreach($mode in 'absent','other','legacy','v2','v2-empty','standard'){
+    foreach($mode in 'absent','other','legacy','v2','v2-empty','v3','v3-empty','standard'){
         $key.DeleteValue('29',$false)
-        if($mode -notin 'absent','v2-empty'){$key.SetValue('29',$other,'ExpandString')}
+        if($mode -notin 'absent','v2-empty','v3-empty'){$key.SetValue('29',$other,'ExpandString')}
         if($mode -eq 'legacy'){$shell.GetMethod('Change',$flags).Invoke($null,@($key,$store,$old,$true))}
         if($mode -in 'v2','v2-empty'){$shell.GetMethod('Change',$flags).Invoke($null,@($key,$store,$v2,$true))}
+        if($mode -in 'v3','v3-empty'){$shell.GetMethod('Change',$flags).Invoke($null,@($key,$store,$v3,$true))}
         foreach($i in 1,2){$set.Invoke($null,@($key,$store,$true,$false))}
         if($key.GetValue('29') -ne ($icon+',0')){throw 'Wrong overlay'}
         $set.Invoke($null,@($key,$store,$false,($mode -eq 'standard')))
-        if($mode -in 'other','legacy','v2'){
+        if($mode -in 'other','legacy','v2','v3'){
             if($key.GetValue('29',$null,'DoNotExpandEnvironmentNames') -ne $other -or $key.GetValueKind('29') -ne 'ExpandString'){throw $mode}
         }elseif($null -ne $key.GetValue('29')){throw $mode}
         if($key.GetValue('3') -ne 'custom-folder' -or $key.GetValue('4') -ne 'custom-open' -or $store.ValueCount){throw 'Stray changes'}

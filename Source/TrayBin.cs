@@ -48,7 +48,7 @@ namespace Clicknwin {
                         if(hr<0 && hr!=unchecked((int)0x800704C7))Forms.MessageBox.Show(L.T("Не удалось очистить корзину. Код ")+hr.ToString("X8"),Brand.DisplayName);
                     });
                     menu.Items.Add(new Forms.ToolStripSeparator());
-                    menu.Items.Add(L.T("Открыть Click'n'Win"),null,(s,e)=>Platform.Open(Platform.Exe));
+                    menu.Items.Add(L.T("Открыть Click’n’Win"),null,(s,e)=>Platform.Open(Platform.Exe));
                     menu.Items.Add(L.T("Выход"),null,(s,e)=>Forms.Application.ExitThread());
                     tray.ContextMenuStrip=menu;tray.MouseClick+=(s,e)=>{if(e.Button==Forms.MouseButtons.Left)open();};
                     Action refresh=()=>{

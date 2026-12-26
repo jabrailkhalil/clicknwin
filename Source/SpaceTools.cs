@@ -20,14 +20,6 @@ namespace Clicknwin {
             "NTFS allocation. Hard links count once at the first path found. Volume metadata is excluded.",
             "NTFS 分配空间。硬链接仅在首次遇到的路径计入一次。不包括卷元数据。");}}
         string DiskText {get{return disk?OnDisk:Logical;}}
-        static System.Windows.Controls.ContextMenu Menu(Button target){
-            return new System.Windows.Controls.ContextMenu{PlacementTarget=target,Placement=PlacementMode.Bottom,Style=(Style)Application.Current.FindResource("TrayPopup"),
-                Language=target.Language,FlowDirection=target.FlowDirection,FontFamily=target.FontFamily,UseLayoutRounding=true,SnapsToDevicePixels=true};
-        }
-        static void Command(System.Windows.Controls.ContextMenu menu,string id,string label,Action handler,bool enable=true){
-            var action=new MenuItem{Header=V.Text(label,14,"Ink"),Style=(Style)Application.Current.FindResource("TrayCommand"),IsEnabled=enable};
-            V.Name(action,id,label);action.Click+=(s,e)=>{menu.IsOpen=false;handler();};menu.Items.Add(action);
-        }
         void More(Button target){
             var menu=Menu(target);
             Command(menu,"space-refresh",L.S("Повторить анализ  ·  F5","Rescan  ·  F5","重新扫描  ·  F5"),RefreshScan);
@@ -37,7 +29,7 @@ namespace Clicknwin {
             Command(menu,"space-load",L.S("Сравнить со снимком…","Compare with snapshot…","与快照比较…"),()=>Compare(false));
             if(previous!=null)Command(menu,"space-compare",L.S("Изменения с прошлого анализа","Changes since last scan","自上次扫描以来的变化"),()=>Compare(true));
             Command(menu,"space-clear",L.S("Закрыть результаты","Close results","关闭结果"),()=>{
-                locations=true;previous=null;result=null;current=null;copies=null;disk=false;tab=0;
+                locations=true;editing=false;back.Clear();forward.Clear();previous=null;result=null;current=null;copies=null;disk=false;tab=0;
                 ResetList();ResetFilters();Draw();
             });
             menu.IsOpen=true;

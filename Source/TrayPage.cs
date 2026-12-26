@@ -26,17 +26,21 @@ namespace Clicknwin {
             if(info.Builtin)path=BlueResources.FileName;
             return FileImage(path,size,info.App.Art,info.Builtin?-54:0);
         }
+        internal static BitmapSource ReadResourceIcon(string path,int resource){
+            IntPtr h;uint index;
+            if(PrivateExtractIcons(path,resource,64,64,out h,out index,1,0)!=1||h==IntPtr.Zero)return null;
+            try{
+                var picture=System.Windows.Interop.Imaging.CreateBitmapSourceFromHIcon(h,Int32Rect.Empty,BitmapSizeOptions.FromEmptyOptions());
+                picture.Freeze();return picture;
+            }finally{DestroyIcon(h);}
+        }
         static Image FileImage(string path,int size,string fallback,int resource=0){
-            BitmapSource picture;
             if(!String.IsNullOrEmpty(path)){
-                if(!ProgramImages.TryGetValue(path,out picture)){
-                    IntPtr h;uint index;
-                    if(PrivateExtractIcons(path,resource,64,64,out h,out index,1,0)==1 && h!=IntPtr.Zero){
-                        try{
-                            picture=System.Windows.Interop.Imaging.CreateBitmapSourceFromHIcon(h,Int32Rect.Empty,BitmapSizeOptions.FromEmptyOptions());
-                            picture.Freeze();ProgramImages[path]=picture;
-                        }finally{DestroyIcon(h);}
-                    }
+                string key=resource==0?path:path+"|"+resource;
+                BitmapSource picture;
+                if(!ProgramImages.TryGetValue(key,out picture)){
+                    picture=ReadResourceIcon(path,resource);
+                    if(picture!=null)ProgramImages[key]=picture;
                 }
                 if(picture!=null){
                     var image=new Image{Source=picture,Width=size,Height=size,Stretch=Stretch.Uniform};
@@ -103,11 +107,9 @@ namespace Clicknwin {
             hint.Margin=V.M(6,12);body.Children.Add(hint);
             ReadProgramsAsync();
         }
-        internal static bool SuggestedProgram(string id){return id=="translate"||id=="beam"||id=="firefox";}
-        static bool IntegratedBar(TrayInfo p){return p.App.Id=="ttb"&&(p.Installed||TaskbarEngine.Supported);}
-        static bool Selectable(TrayInfo p){return !IntegratedBar(p)&&NeedsInstall(p);}
+        internal static bool SuggestedProgram(string id){return id=="find"||id=="translate"||id=="beam"||id=="firefox";}
+        static bool Selectable(TrayInfo p){return NeedsInstall(p);}
         static string LaunchText(TrayInfo p){
-            if(IntegratedBar(p))return L.T("Настроить");
             if(!p.Running&&new[]{"bin","quicklook","ear","monitor"}.Contains(p.App.Id))return L.T("Запустить");
             return L.T("Открыть");
         }
@@ -143,14 +145,14 @@ namespace Clicknwin {
         }
         void DrawTray(TrayInfo[] programs,HashSet<string> matches){
             var shown=programs.Where(p=>matches==null||matches.Contains(p.App.Id))
-                .OrderBy(x=>x.App.Id=="translate"?0:x.App.Id=="beam"?1:DirectInstall.Browser(x.App.Id)?2:3).ToArray();
+                .OrderBy(x=>x.App.Id=="find"?-1:x.App.Id=="translate"?0:x.App.Id=="beam"?1:x.App.Id=="rgb"?2:DirectInstall.Browser(x.App.Id)?4:3).ToArray();
             // The master checkbox is local to this view. The review dialog shows the entire selection, even after a search.
             var candidates=programs.Where(Selectable).ToArray();
             wantedPrograms.IntersectWith(candidates.Select(p=>p.App.Id));
             var checks=new Dictionary<TrayInfo,CheckBox>();
             var actions=new Dictionary<TrayInfo,Button>();
             bool choose=shown.Any(Selectable);
-            bool single=matches!=null && shown.Count(Selectable)==1;
+            bool single=shown.Count(Selectable)==1;
             Border selectionBar=null;
             var top=V.Grid(0,0,-1,0,0);
             var all=Master("programs-all",on=>{foreach(var c in checks.Values)c.IsChecked=on;});
@@ -178,7 +180,7 @@ namespace Clicknwin {
                 }else outside.Margin=new Thickness(0,0,8,0);
                 Grid.SetColumnSpan(outside,choose?5:3);
                 V.At(top,outside,0,choose?1:0);
-                V.At(top,go,3);V.At(top,menu,4);
+                V.At(top,go,3);if(!single||matches!=null)V.At(top,menu,4);
                 top.SizeChanged+=(s,e)=>{
                     bool small=e.NewSize.Width<500;
                     recommended.Content=small?(object)V.Icon("\uE734",16,"Ink"):L.T("Рекомендуемые");
@@ -232,6 +234,23 @@ namespace Clicknwin {
                 var list=new StackPanel();
                 foreach(var info in group){
                     var p=info;var app=p.App;
+                    if(app.Id=="find"){
+                        if(list.Children.Count!=0)list.Children.Add(V.Rule());
+                        var searchRow=V.Grid(-1,108,36);searchRow.Margin=new Thickness(0,0,7,0);
+                        var findLabel=V.Grid(compact?36:43,-1);V.At(findLabel,SpaceArt.Icon("search",30));
+                        V.At(findLabel,V.Stack(OneLine(app.Name,14,"Ink",true),OneLine(app.Description,12,"Muted")),1);
+                        var entryLink=V.Flat(findLabel,OpenSearch,SpaceView.FindTitle);
+                        entryLink.Padding=new Thickness(inset+(gutter?30:0),9,0,9);entryLink.ToolTip=app.Description;
+                        V.At(searchRow,entryLink);
+                        var run=V.Btn(L.T("Открыть"),OpenSearch);run.Height=32;run.Padding=new Thickness(5,4,5,4);
+                        V.Name(run,"tray-find",SpaceView.FindTitle);V.At(searchRow,run,1);
+                        var addLink=V.IconButton("\uE8A7",Clicknwin.FindWindow.DesktopLabel,()=>{
+                            try{Clicknwin.FindWindow.DesktopShortcut();SetStatus(Clicknwin.FindWindow.Created);}
+                            catch(Exception ex){Error(SpaceView.FindTitle,ex);}
+                        });
+                        V.Name(addLink,"find-program-desktop",Clicknwin.FindWindow.DesktopLabel);V.At(searchRow,addLink,2);
+                        list.Children.Add(searchRow);continue;
+                    }
                     bool available=Selectable(p);
                     var row=V.Grid(-1,108,36);row.Margin=new Thickness(0,0,7,0);
                     FrameworkElement art=AppIcon(p,30);
@@ -240,15 +259,12 @@ namespace Clicknwin {
                         art=V.IconTile(app.Id=="firefox"?"\uE7C1":app.Id=="chrome"?"\uE774":app.Id=="edge"?"\uE909":"\uE71B",accent,30);
                     }
                     if(app.Id=="ear"&&Skin.Dark&&p.Running&&ShortcutArt.Current("ear",30)==null)art=V.IconTile("\uE767","#6CCBFD",30);
-                    if(IntegratedBar(p))art=V.Fluent("tray",28);
                     art.HorizontalAlignment=HorizontalAlignment.Left;
-                    var name=OneLine(IntegratedBar(p)?L.T("Прозрачная панель задач"):app.Name,14,"Ink",true);
-                    string detail=IntegratedBar(p)?L.T("Оформление  ·  TranslucentTB"):app.Description;
-                    bool everything=app.Id=="everything",managed=everything&&EverythingDark.Managed(p.Path);
-                    if(everything)detail=managed?L.T("1.5 β  ·  Профиль Click'n'Win"):available?L.T("1.5 β  ·  Тёмная тема в комплекте"):EverythingDark.Label(p.Path);
+                    var name=OneLine(app.Name,14,"Ink",true);
+                    string detail=app.Id=="rgb"?L.S("Подсветка устройств · OpenRGB","Device lighting · OpenRGB","设备灯光 · OpenRGB"):app.Description;
                     bool guide=app.Id=="quicklook"&&p.Running&&!available;
                     if(guide)detail=compact?L.T("Выберите файл и нажмите пробел"):L.T("Выберите файл в Проводнике и нажмите пробел");
-                    else if(!compact&&!available&&!IntegratedBar(p)&&p.Running&&!DirectInstall.Browser(app.Id))detail=L.T("Запущено  ·  ")+detail;
+                    else if(!compact&&!available&&p.Running&&!DirectInstall.Browser(app.Id))detail=L.T("Запущено  ·  ")+detail;
                     var title=V.Stack(name,OneLine(detail,12,"Muted"));
                     title.VerticalAlignment=VerticalAlignment.Center;title.Margin=new Thickness(0,0,8,0);
                     var entry=V.Grid(compact?36:43,-1);V.At(entry,art);V.At(entry,title,1);
@@ -275,8 +291,8 @@ namespace Clicknwin {
                             V.At(row,RunningLabel(),1);
                         }else{
                             string verb=LaunchText(p);
-                            action=V.Btn(verb,()=>{if(IntegratedBar(p)){ShowTaskbarSettings();}else OpenProgram(p);});
-                            string hint=app.Id=="bin"&&p.Running?L.T("Открыть корзину Windows"):IntegratedBar(p)?L.T("Настроить прозрачность панели задач"):verb+" · "+app.Name;
+                            action=V.Btn(verb,()=>OpenProgram(p));
+                            string hint=app.Id=="bin"&&p.Running?L.T("Открыть корзину Windows"):verb+" · "+app.Name;
                             V.Name(action,"tray-"+app.Id,hint);action.ToolTip=hint;
                         }
                     }
@@ -288,6 +304,7 @@ namespace Clicknwin {
                     V.Name(more,"program-info-"+app.Id,L.T("Сведения и выбор файла · ")+app.Name);V.At(row,more,2);
                     if(list.Children.Count!=0)list.Children.Add(V.Rule());list.Children.Add(row);
                 }
+                if(group.Key==0&&matches==null){list.Children.Add(V.Rule());list.Children.Add(XynapseRow(inset+(gutter?30:0),compact));}
                 var card=V.Box(list);card.Margin=V.M(0,13);body.Children.Add(card);
             }
             update();
@@ -295,7 +312,7 @@ namespace Clicknwin {
                 var browse=V.Flat(V.Text(L.T("Найти портативную программу на диске…"),13,"Accent"),()=>{
                     var path=FileChoice(L.T("Выберите установленную программу"),L.T("Приложения|*.exe"));if(path==null)return;
                     try{
-                        var match=programs.FirstOrDefault(x=>x.App.Accepts(path)&&x.App.Id!="cent");
+                        var match=programs.FirstOrDefault(x=>x.App.Id!="find"&&x.App.Accepts(path)&&x.App.Id!="cent");
                         if(match!=null&&match.App.Id=="chrome"&&(FileVersionInfo.GetVersionInfo(path).ProductName??"").IndexOf("Cent",StringComparison.OrdinalIgnoreCase)>=0)
                             match=programs.First(x=>x.App.Id=="cent");
                         if(match==null)throw new IOException(L.T("Выберите EXE одной из программ в списке."));
@@ -311,12 +328,12 @@ namespace Clicknwin {
             bool running=info.Running;
             if(app.Id=="beam"){RunAction(name,async()=>new Outcome(await Sta(()=>SoftbeamAdapter.Command(info.Path,"show"))));return;}
             if(DirectInstall.Browser(app.Id)){RunAction(name,async()=>new Outcome(await Sta(()=>{app.Start(info,false);return L.T("Открыто · ")+name;})));return;}
-            if(running && (app.Id=="ttb"||app.Id=="quicklook")){ProgramOptions(info);return;}
+            if(running && (app.Id=="quicklook")){ProgramOptions(info);return;}
             if(running && app.Id=="bin"){Platform.Open("shell:RecycleBinFolder");return;}
             if(running && (app.Id=="ear"||app.Id=="monitor"||app.Id=="rgb")){
                 RunAction(name,async()=>{
                     if(await Task.Run(()=>InvokeTray(app)))return new Outcome(L.T("Открыто из области уведомлений · ")+name);
-                    return new Outcome(L.T("Откройте ")+name+L.T(" в скрытых значках панели задач. Для открытия из Click'n'Win переместите значок в видимую часть трея."),L.T("Значок скрыт в области уведомлений."),true);
+                    return new Outcome(L.T("Откройте ")+name+L.T(" в скрытых значках панели задач. Для открытия из Click’n’Win переместите значок в видимую часть трея."),L.T("Значок скрыт в области уведомлений."),true);
                 });return;
             }
             RunAction(name,async()=>new Outcome(await Sta(()=>{
@@ -325,28 +342,6 @@ namespace Clicknwin {
                 if(!running && !TrayAppIsRunning(info))return L.T("Запрос на запуск отправлен. Обновите состояние клавишей F5.");
                 return L.T("Открыто · ")+name;
             })));
-        }
-        void TaskbarSetting(){
-            var ttb=TrayStartup.Read().First(t=>t.App.Id=="ttb");
-            bool local=TaskbarEngine.Local(ttb),clear=false;string error=null;
-            bool available=local?TaskbarEngine.Supported:ttb.Installed;
-            if(available)try{
-                clear=local?(TaskbarEngine.AtLogin()||TaskbarEngine.Owned(ttb.RunningPath))&&Transparency.IsClear(TaskbarEngine.Config):
-                    Transparency.IsClear(Transparency.FileName(ttb)) && ttb.Running;
-            }catch(Exception e){error=e.Message;}
-            var row=V.Grid(38,-1,0);row.Margin=new Thickness(16,12,16,12);
-            V.At(row,V.Icon("\uE737",20,"Accent"));
-            string detail=!available?L.T("Для этой версии Windows нужна версия из Microsoft Store."):
-                local?L.T("Включается при входе в Windows. Компонент TranslucentTB уже в комплекте."):
-                L.T("Используется ваш TranslucentTB.")+(ttb.Automatic?L.T(" Запуск при входе включён."):L.T(" При включении добавится автозапуск."));
-            var name=V.Stack(V.Text(L.T("Прозрачная панель задач"),14,"Ink",true),V.Text(error??detail,12,"Muted"));
-            name.Margin=new Thickness(5,0,12,0);V.At(row,name,1);
-            if(available){
-                var toggle=Toggle("taskbar-clear",L.T("Прозрачная панель задач"),L.T("Сразу изменить фон панели задач и настроить запуск при входе. Компонент работает в фоне."),clear,
-                    value=>RunAction(L.T("Прозрачность панели задач"),async()=>new Outcome(await Sta(()=>TaskbarEngine.Change(ttb,value)))));
-                if(error!=null){toggle.IsEnabled=false;toggle.ToolTip=error;}V.At(row,toggle,2);
-            }else V.At(row,V.Btn(L.T("Установить"),()=>InstallProgram(ttb),true),2);
-            var feature=V.Box(row);feature.Margin=V.M(0,12);body.Children.Add(feature);
         }
         static bool TrayAppIsRunning(TrayInfo i){return i.Builtin?TrayBin.Active:i.App.Id=="everything"?EverythingDark.Running(i.Path)!=null:i.App.RunningFile()!=null;}
         [DllImport("user32.dll",CharSet=CharSet.Unicode)]static extern IntPtr FindWindow(string cls,string title);
@@ -370,48 +365,25 @@ namespace Clicknwin {
             }
             return false;
         }
-        void DarkSearch(TrayInfo info){
-            var w=new Sheet(this,L.T("Тёмная тема Everything"),L.T("Установить ")+EverythingDark.Version+L.T(" из комплекта и открыть поиск. Это бета-версия с отдельным индексом. Прежняя установка и её настройки сохранятся."),true);
-            var pin=Choice(L.T("Переключить закреплённый ярлык Everything на версию 1.5"),true);
-            bool canPin=EverythingDark.CanPin(info.Path);
-            if(canPin){V.Name(pin,"everything-pin",L.T("Переключить ярлык на панели задач"));w.Body.Children.Add(pin);}
-            var tip=V.Text(L.T("Первый запуск может запросить установку службы для индексации. Автозапуск прежней версии останется без изменений. Вернуться к ней можно через «…» в списке программ."),13,"Muted");
-            tip.Margin=V.M(10,0);w.Body.Children.Add(tip);
-            var cancel=w.ActionButton(L.T("Отмена"),false,false);cancel.IsCancel=true;w.ActionButton(L.T("Установить и открыть"),true,true);
-            if(w.ShowDialog()!=true)return;
-            bool update=canPin&&Marked(pin);
-            RunAction(L.T("Тёмная тема Everything"),async()=>new Outcome(await Sta(()=>{
-                string result=EverythingDark.Install(info.Path,update);
-                EverythingDark.Open(false,true);
-                return result+(update?L.T(" · Ярлык обновлён"):"");
-            })));
-        }
         void ProgramOptions(TrayInfo info){
             var app=info.App;
-            string name=info.Builtin?L.T("Корзина Click'n'Win"):app.Name;
+            string name=info.Builtin?L.T("Корзина Click’n’Win"):app.Name;
             var w=new Sheet(this,name,app.Description);
-            string description=info.Builtin?L.T("Корзина работает внутри Click'n'Win. Если у вас уже есть MiniBin, укажите путь к MiniBin.exe."):
-                info.IsStore?L.T("Установлено из Microsoft Store"):info.Path??(IntegratedBar(info)?L.T("Компонент панели задач входит в Click'n'Win."):L.T("Не установлено"));
+            string description=info.Builtin?L.T("Корзина работает внутри Click’n’Win. Если у вас уже есть MiniBin, укажите путь к MiniBin.exe."):
+                info.IsStore?L.T("Установлено из Microsoft Store"):info.Path??L.T("Не установлено");
             var detail=V.Text(description,13);detail.Margin=new Thickness(15,0,0,0);
             var row=V.Grid(48,-1);V.At(row,AppIcon(info,42));V.At(row,detail,1);w.Body.Children.Add(row);
-            if(info.Running && !info.Builtin && !TaskbarEngine.Owned(info.Path)){
+            if(info.Running && !info.Builtin){
                 var text=V.Text(app.Id=="quicklook"?L.T("Для предпросмотра выберите файл в Проводнике и нажмите пробел. Меню QuickLook — у значка в трее."):L.T("Программа работает. Её меню доступно через значок в области уведомлений."),13,"Muted");text.Margin=V.M(14,0);w.Body.Children.Add(text);
             }
             if(app.Id=="everything"){
-                if(info.Installed&&!EverythingDark.Managed(info.Path)){
-                    var dark=V.Btn(L.T("Перейти на тёмную версию 1.5"),()=>{w.Close();DarkSearch(info);});
-                    V.Name(dark,"everything-dark",L.T("Перейти на Everything 1.5 с тёмной темой"));
-                    dark.Margin=V.M(10,0);dark.HorizontalAlignment=HorizontalAlignment.Left;
-                    dark.ToolTip=L.T("Использовать тёмную версию 1.5 β из комплекта. Текущая установка сохранится.");
-                    w.Body.Children.Add(dark);
-                }
                 SearchVersions(w);
             }
-            else if(info.Installed&&!info.Builtin&&!IntegratedBar(info)){
-                var remove=V.Btn(L.T("Удаление в параметрах Windows"),()=>Platform.Open("ms-settings:appsfeatures"));
+            else if(info.Installed&&!info.Builtin){
+                var remove=V.Btn(RemovalTitle,()=>{w.Close();removalSearch=app.Id=="translate"?"Translate":app.Name;removalType=0;Go("uninstall");});
                 remove.Margin=V.M(10,0);remove.HorizontalAlignment=HorizontalAlignment.Left;
                 remove.ToolTip=L.T("Открыть список установленных приложений. Переносимые версии могут отсутствовать в этом списке.");
-                V.Name(remove,"program-remove-"+app.Id,L.T("Открыть удаление программ в Windows"));w.Body.Children.Add(remove);
+                V.Name(remove,"program-remove-"+app.Id,RemovalTitle);w.Body.Children.Add(remove);
             }
             if(app.Id=="everything"&&EverythingDark.Managed(info.Path)){
                 var dark=V.Btn(L.T("Включить тёмную тему"),()=>{w.Close();RunAction(name,async()=>new Outcome(await Sta(()=>{
@@ -423,11 +395,6 @@ namespace Clicknwin {
                     back.ToolTip=L.T("Восстановить прежний путь и переключённый ярлык. Версия 1.5 и её индекс сохранятся.");
                     back.Margin=V.M(8,0);back.HorizontalAlignment=HorizontalAlignment.Left;w.Body.Children.Add(back);
                 }
-            }
-            if(IntegratedBar(info)){
-                var style=V.Btn(L.T("Настроить прозрачность"),()=>{w.Close();ShowTaskbarSettings();});
-                V.Name(style,"program-taskbar-settings",L.T("Настроить прозрачность"));
-                style.Margin=V.M(10,0);style.HorizontalAlignment=HorizontalAlignment.Left;w.Body.Children.Add(style);
             }
             if(ShortcutArt.Supported(info)){
                     var paint=V.Btn(L.T("Цвет ярлыков…"),()=>{w.Close();ProgramColors(new[]{info});});paint.Margin=V.M(10,0);paint.HorizontalAlignment=HorizontalAlignment.Left;w.Body.Children.Add(paint);
@@ -448,10 +415,9 @@ namespace Clicknwin {
         }
         void InstallProgram(TrayInfo info){InstallPrograms(new[]{info});}
         internal static string InstallHint(TrayApp app){
-            if(app.Id=="beam")return L.T("Версия ")+SoftbeamAdapter.Version+L.T(" из комплекта Click'n'Win. Сохранится в вашем профиле.");
+            if(app.Id=="beam")return L.T("Версия ")+SoftbeamAdapter.Version+L.T(" из комплекта Click’n’Win. Сохранится в вашем профиле.");
             if(app.Id=="translate")return L.T("GitHub · версия 1.8.3, 210 МБ. Проверим SHA-256. Windows может предупредить о сертификате.");
             if(app.Id=="bin")return L.T("MajorGeeks · оригинальный мастер MiniBin 6.6 для личного использования. Проверим SHA-256.");
-            if(app.Id=="everything")return L.T("Тёмная ")+EverythingDark.Version+L.T(" от voidtools, в комплекте. Отдельный индекс. При первом запуске может понадобиться служба поиска.");
             if(app.Id=="cent")return L.T("Сайт Cent Browser · архив 5.3.1184.79 без подписи, 149 МБ. Проверим SHA-256 и распакуем в профиль без запуска EXE.");
             if(app.Id=="firefox")return L.T("Полный установщик Mozilla на русском языке для Windows x64. Проверим цифровую подпись Mozilla Corporation.");
             if(DirectInstall.Browser(app.Id))return L.T("Установщик с сайта ")+(app.Id=="chrome"?"Google":"Microsoft")+L.T(" с проверкой цифровой подписи.");

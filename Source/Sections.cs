@@ -54,13 +54,22 @@ namespace Clicknwin {
             return group.StartsWith("Панель")?"Панель задач":group=="Цвет и рабочий стол"?"Рабочий стол":"Проводник";
         }
         void AppearanceTabs(){
-            var tabs=new WrapPanel{Margin=V.M(0,10)};
-            foreach(string label in new[]{"Значки","Проводник","Панель задач","Рабочий стол"}){
+            var tabs=V.Grid(-1,-1,-1,-1,-1);tabs.Margin=V.M(0,13);
+            string[] glyphs={"\uECA5","\uE8B7","\uE7F4","\uE770","\uE962"};
+            int i=0;
+            foreach(string label in new[]{"Значки","Проводник","Панель задач","Рабочий стол","Курсор"}){
                 bool active=appearanceFilter==label;
-                var btn=V.Flat(V.Text(L.T(label),13,active?"Accent":"Ink",active),()=>{appearanceFilter=label;Render();},L.T(label));
-                if(active)btn.SetResourceReference(Control.BackgroundProperty,"Selected");
-                btn.Padding=new Thickness(12,7,12,7);btn.Margin=new Thickness(0,0,4,2);
-                V.Name(btn,"appearance-tab-"+tabs.Children.Count,L.T(label));tabs.Children.Add(btn);
+                var content=V.Grid(-1);V.Rows(content,25,0,5);
+                var art=V.Icon(glyphs[i],18,active?"Accent":"Muted");V.At(content,art);
+                var text=V.Text(L.T(label),13,active?"Accent":"Ink",true);text.TextAlignment=TextAlignment.Center;
+                text.Margin=new Thickness(1,1,1,4);V.At(content,text,0,1);
+                var bar=V.Box(null,"Accent",1,0,false);bar.Width=32;bar.Height=3;
+                if(!active)bar.Visibility=Visibility.Hidden;V.At(content,bar,0,2);
+                var btn=V.Flat(content,()=>{appearanceFilter=label;Render();},L.T(label));
+                btn.SetResourceReference(Control.BackgroundProperty,active?"Selected":"Card");
+                btn.BorderThickness=new Thickness(1);btn.SetResourceReference(Control.BorderBrushProperty,active?"Accent":"Line");
+                btn.Padding=new Thickness(1,4,1,1);btn.Margin=new Thickness(i==0?0:4,0,i==4?0:4,0);
+                btn.ToolTip=L.T(label);V.Name(btn,"appearance-tab-"+i,L.T(label));V.At(tabs,btn,i++);
             }
             shelf.Children.Add(tabs);
         }
@@ -74,7 +83,9 @@ namespace Clicknwin {
             if(page=="appearance"){
                 AppearanceTabs();
                 if(appearanceFilter=="Значки"){IconsPage();return;}
-                if(SeeAppearance("Панель")){MusicSetting();TaskbarSetting();}
+                if(appearanceFilter=="Курсор"){CursorsPage();return;}
+                if(appearanceFilter=="Рабочий стол")SelectionColorsSetting();
+                if(SeeAppearance("Панель")){TaskbarSetting();MusicSetting();ShortcutSettings();}
                 all.RemoveAll(x=>!SeeAppearance(x.Group)||new[]{"blue","blue-view","folder","hide-arrows","icons-only"}.Contains(x.Id));
             }
             if(page=="tools"){
@@ -149,7 +160,8 @@ namespace Clicknwin {
             if(!single){V.At(top,master);V.At(top,recommended,1);}
             V.At(top,total,2);V.At(top,reset,3);V.At(top,go,4);FitTotal(top,total);
             var selectionBar=Bar(top);
-            shelf.Children.Add(selectionBar);
+            if(page=="appearance"&&appearanceFilter=="Панель задач"&&!searching)body.Children.Add(selectionBar);
+            else shelf.Children.Add(selectionBar);
             update=()=>{
                 int count=0,enabling=0;
                 foreach(var pair in boxes){

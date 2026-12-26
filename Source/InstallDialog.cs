@@ -41,7 +41,7 @@ namespace Clicknwin {
                 AddTrayItem(menu,label,key==current?"\uE73E":"",()=>{
                     if(!w.IsVisible)return;
                     if(key=="local"){
-                        var file=new Microsoft.Win32.OpenFileDialog{Title=L.T("Выберите установщик Click'n'Translate 1.8.3"),Filter=L.T("Установщик Windows|*.exe"),CheckFileExists=true};
+                        var file=new Microsoft.Win32.OpenFileDialog{Title=L.T("Выберите установщик Click’n’Translate 1.8.3"),Filter=L.T("Установщик Windows|*.exe"),CheckFileExists=true};
                         if(file.ShowDialog(w)!=true)return;
                         plan.LocalFile=file.FileName;
                     }

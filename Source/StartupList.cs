@@ -51,6 +51,17 @@ namespace Clicknwin {
             else if(title.StartsWith("Mozilla-Firefox-",StringComparison.OrdinalIgnoreCase))title="Mozilla Firefox";
             return new StartupRow{Name=title,Entry=name,Reason=reason,NeedsAdmin=root!=User,Personal=root==User,Missing=path!=null&&!File.Exists(path),Source=source,Path=path,Group=group,Identity=identity,On=active,Locked=!canEdit};
         }
+        static StartupRow OneDriveEntry(){
+            var rows=new List<StartupRow>();RegistryItems(rows,User,false);
+            return rows.SingleOrDefault(r=>r.Editable&&r.Entry.Equals("OneDrive",StringComparison.OrdinalIgnoreCase)&&
+                String.Equals(Path.GetFileName(r.Path),"OneDrive.exe",StringComparison.OrdinalIgnoreCase));
+        }
+        internal static bool OneDriveOff(){var row=OneDriveEntry();return row!=null&&!row.On;}
+        internal static void SetOneDriveOff(bool on){
+            var row=OneDriveEntry();
+            if(row==null)throw new IOException(L.S("Личная запись OneDrive не найдена.","No personal OneDrive startup entry found.","未找到个人 OneDrive 启动项。"));
+            if(row.On==on)Change(row,!on);
+        }
         static void RegistryItems(List<StartupRow> list,RegistryKey root,bool wow){
             string key=wow?Run.Replace(@"Software\",@"Software\WOW6432Node\"):Run;
             using(var k=root.OpenSubKey(key)){
@@ -74,8 +85,10 @@ namespace Clicknwin {
                 var row=Entry(root,"StartupFolder",f.Name,path,root==User?L.T("Папка · мой профиль"):L.T("Папка · все пользователи"),f.FullName+"|"+f.Length+"|"+f.LastWriteTimeUtc.Ticks);
                 if(row!=null&&root==User&&path!=null&&String.Equals(Path.GetFileName(path),"clicknwin.exe",StringComparison.OrdinalIgnoreCase)){
                     var known=TrayApp.All.FirstOrDefault(x=>String.Equals(f.Name,"clicknwin-"+x.Id+".lnk",StringComparison.OrdinalIgnoreCase)&&args=="--tray-open "+x.Id);
-                    if(known!=null){row.Name=known.Name;row.Source=L.T("Ярлык Click'n'Win");row.TrayId=known.Id;}
-                    else if(args=="--music-bar"){row.Name=L.T("Click'n'Win · Музыка на панели задач");row.Source=L.T("Ярлык Click'n'Win Music");}
+                    if(known!=null){row.Name=known.Name;row.Source=L.T("Ярлык Click’n’Win");row.TrayId=known.Id;}
+                    else if(args==Shell.TrayCommand){row.Name=Brand.DisplayName;row.Source=L.S("Единый запуск в трее","Shared tray startup","统一托盘启动");}
+                    else if(args==TaskbarEngine.Command||args==TaskbarEngine.GlassCommand){row.Name=Brand.DisplayName+" · "+TaskbarEngine.Title;row.Source=L.T("Ярлык Click’n’Win");}
+                    else if(args=="--music-bar"){row.Name=L.T("Click’n’Win · Музыка на панели задач");row.Source=L.T("Ярлык Click’n’Win Music");}
                 }
                 if(row!=null){row.ShortcutArguments=args??"";list.Add(row);}
             }

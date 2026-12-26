@@ -1,0 +1,108 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Runtime.InteropServices;
+using System.ComponentModel;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Interop;
+
+namespace Clicknwin {
+    internal partial class Shell {
+        // Only mouse wheel messages are considered. No keyboard hook and no simulated key presses.
+        [StructLayout(LayoutKind.Sequential)]struct MouseDevice{public ushort Page,Usage;public uint Flags;public IntPtr Target;}
+        [StructLayout(LayoutKind.Sequential)]struct CursorPoint{public int X,Y;}
+        [StructLayout(LayoutKind.Sequential)]struct MouseInput{
+            public uint Type,Length;public IntPtr Device,Param;public ushort Flags,Padding,Buttons;public short Delta;
+            public uint Raw;public int X,Y;public uint Extra;
+        }
+        [DllImport("user32.dll",SetLastError=true)]static extern bool RegisterRawInputDevices(MouseDevice[] devices,uint count,int size);
+        [DllImport("user32.dll")]static extern uint GetRawInputData(IntPtr h,uint command,out MouseInput data,ref uint size,uint header);
+        [DllImport("user32.dll")]static extern bool GetCursorPos(out CursorPoint p);
+        [DllImport("user32.dll")]static extern IntPtr WindowFromPoint(CursorPoint point);
+        [DllImport("user32.dll")]static extern IntPtr GetAncestor(IntPtr h,int flag);
+        [DllImport("user32.dll",CharSet=CharSet.Unicode)]static extern int GetClassName(IntPtr h,StringBuilder name,int n);
+        [DllImport("user32.dll")]static extern bool PostMessage(IntPtr h,uint id,IntPtr wp,IntPtr lp);
+        [DllImport("user32.dll",SetLastError=true)]static extern bool RegisterHotKey(IntPtr h,int id,uint mod,uint key);
+        [DllImport("user32.dll")]static extern bool UnregisterHotKey(IntPtr h,int id);
+        const int QuickId=0x4917;
+        int wheelRemainder,quickKey;
+        bool wheel;
+        static readonly string[] Shortcuts={"","Ctrl + Alt + F","Ctrl + Alt + S","Ctrl + Alt + Space","Ctrl + Shift + F"};
+        static readonly uint[] VirtualKeys={0,70,83,32,70};
+        static string KeyFile{get{return Path.Combine(Platform.UserStore,"search-key.txt");}}
+        internal static int SavedShortcut(){
+            int i;if(!File.Exists(KeyFile))return 0;
+            Platform.EnsureNormal(KeyFile);
+            if(new FileInfo(KeyFile).Length>4||!Int32.TryParse(File.ReadAllText(KeyFile),out i)||i<0||i>=Shortcuts.Length)throw new InvalidDataException(KeyFile);
+            return i;
+        }
+        void BindSearch(int choice,bool save){
+            if(choice<0||choice>=Shortcuts.Length)throw new ArgumentException();
+            IntPtr h=new WindowInteropHelper(this).EnsureHandle();
+            int old=quickKey;
+            if(old!=choice){
+                if(old!=0)UnregisterHotKey(h,QuickId);
+                quickKey=0;
+                if(choice!=0&&!RegisterHotKey(h,QuickId,choice==4?0x4006u:0x4003u,VirtualKeys[choice])){
+                    int code=Marshal.GetLastWin32Error();
+                    if(old!=0)BindSearch(old,false);
+                    throw new Win32Exception(code,L.S("Сочетание уже занято.","Shortcut is already in use.","快捷键已被占用。"));
+                }
+                quickKey=choice;
+            }
+            if(save)try{Platform.AtomicWrite(KeyFile,Encoding.ASCII.GetBytes(choice.ToString()));}
+            catch{BindSearch(old,false);throw;}
+        }
+        void EnableWheel(bool on,bool save){
+            if(on==wheel&&(!save||ServiceLogin.Has("wheel")==on))return;
+            var request=new MouseDevice{Page=1,Usage=2,Flags=on?0x100u:1u,Target=on?new WindowInteropHelper(this).EnsureHandle():IntPtr.Zero};
+            if(!RegisterRawInputDevices(new[]{request},1,Marshal.SizeOf(typeof(MouseDevice))))throw new Win32Exception();
+            bool was=wheel;wheel=on;wheelRemainder=0;
+            if(save)try{ServiceLogin.Change("wheel",on);}catch{EnableWheel(was,false);throw;}
+        }
+        void ScrollVolume(IntPtr data){
+            uint size=48;MouseInput mouse;
+            if(GetRawInputData(data,0x10000003,out mouse,ref size,24)!=48||size>48||mouse.Type!=0||(mouse.Buttons&0x400)==0)return;
+            CursorPoint point;if(!GetCursorPos(out point))return;
+            IntPtr h=GetAncestor(WindowFromPoint(point),2);
+            if(h==IntPtr.Zero)return;
+            var cls=new StringBuilder(128);GetClassName(h,cls,cls.Capacity);
+            if(cls.ToString()!="Shell_TrayWnd"&&cls.ToString()!="Shell_SecondaryTrayWnd"){wheelRemainder=0;return;}
+            wheelRemainder+=mouse.Delta;
+            int steps=Math.Min(Math.Abs(wheelRemainder)/120,5);
+            for(int i=0;i<steps;i++)PostMessage(h,0x319,h,new IntPtr((wheelRemainder>0?10:9)<<16));
+            wheelRemainder%=120;
+        }
+        void DesktopBindings(){
+            try{BindSearch(SavedShortcut(),false);}catch(Exception e){HostError(Brand.DisplayName,e);SetStatus(e.Message);}
+            try{if(ServiceLogin.Has("wheel"))EnableWheel(true,false);}catch(Exception e){HostError(Brand.DisplayName,e);}
+            Closed+=(s,e)=>{if(wheel)try{EnableWheel(false,false);}catch{}};
+        }
+        static string KeyHeading{get{return L.S("Сочетание для поиска файлов","File search shortcut","文件搜索快捷键");}}
+        static string WheelLabel{get{return L.S("Громкость колёсиком над панелью задач","Scroll on taskbar to change volume","在任务栏滚动以调整音量");}}
+        string KeyLabel(int i){return i==0?L.S("Выключено","Off","关闭"):Shortcuts[i];}
+        void ShortcutSettings(){
+            var panel=new StackPanel();
+            var volume=V.Grid(-1,0);volume.Margin=V.M(0,10);
+            string hint=L.S("Работает, пока Click’n’Win открыт или в трее.","Works while Click’n’Win is open or in the tray.","需要打开 Click’n’Win 或将其保留在托盘。");
+            V.At(volume,V.Stack(V.Text(WheelLabel,14,"Ink",true),V.Text(hint,12,"Muted")));
+            V.At(volume,Toggle("wheel-volume",WheelLabel,hint,wheel,on=>{try{EnableWheel(on,true);}catch(Exception e){Error(WheelLabel,e);}Render(true);}),1);
+            panel.Children.Add(volume);panel.Children.Add(V.Rule());
+            var keys=V.Grid(-1,0);keys.Margin=V.M(10,0);V.At(keys,V.Text(KeyHeading,14,"Ink",true));
+            Button dropdown=null;
+            dropdown=V.Btn(KeyLabel(quickKey)+"   ⌄",()=>{
+                var m=SpaceView.Menu(dropdown);
+                for(int i=0;i<Shortcuts.Length;i++){
+                    int k=i;SpaceView.Command(m,"key-"+i,(i==quickKey?"✓   ":"")+KeyLabel(i),()=>{
+                        try{BindSearch(k,true);}catch(Exception e){Error(KeyHeading,e);}Render(true);
+                    });
+                }
+                m.IsOpen=true;
+            });
+            dropdown.ToolTip=hint;V.Name(dropdown,"file-hotkey",KeyHeading);V.At(keys,dropdown,1);panel.Children.Add(keys);
+            var card=V.Box(panel,"Card",10,14);card.Margin=V.M(0,9);body.Children.Add(card);
+        }
+    }
+}

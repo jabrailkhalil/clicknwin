@@ -1,136 +1,230 @@
 using System;
 using System.IO;
-using System.IO.Compression;
-using System.Diagnostics;
-using System.Linq;
-using System.Text;
 using System.Threading;
+using System.Diagnostics;
+using System.Collections.Generic;
+using System.Linq;
 using System.Runtime.InteropServices;
 using Microsoft.Win32;
 
 namespace Clicknwin {
-    // The independently signed upstream application runs as an ordinary user process.
-    // The only owned login entry is a visible shortcut to the portable binary.
+    // Two explicit login commands keep existing opacity users out of the opt-in XAML mode.
     internal static class TaskbarEngine {
-        const string Sha="7C0007CC1A1A1F6A3124FEE3551FC3653A301D3162AEBA78ED9ECF4CDD16AEA3";
-        internal static string Root {get{return Path.Combine(Platform.UserStore,@"Programs\TranslucentTB-2026.4");}}
-        internal static string Target {get{return Path.Combine(Root,"TranslucentTB.exe");}}
-        internal static string Config {get{return Path.Combine(Root,"settings.json");}}
-        static string Startup=Environment.GetFolderPath(Environment.SpecialFolder.Startup);
-        internal static string Link {get{
-            string legacy=Path.Combine(Startup,"Click and Win · Панель задач.lnk");
-            return File.Exists(legacy)?legacy:Brand.StartupLink(Startup," · Панель задач.lnk");
-        }}
-        internal static bool Supported {get{return Platform.Build>=22000&&
-            !String.Equals(Environment.GetEnvironmentVariable("PROCESSOR_ARCHITECTURE"),"ARM64",StringComparison.OrdinalIgnoreCase);}}
-        internal static bool Owned(string path){return String.Equals(path,Target,StringComparison.OrdinalIgnoreCase);}
-        internal static bool Local(TrayInfo item){return Owned(item.RunningPath)||!item.Running&&!item.IsStore&&(item.Path==null||Owned(item.Path));}
-        static string Settings(){
-            string[] modes={"desktop","visible_window","maximized_window","start_opened","search_opened","task_view_opened","battery_saver"};
-            return "{\"hide_tray\":true,\"disable_saving\":true,"+String.Join(",",modes.Select(m=>"\""+m+"_appearance\":{"+
-                (m=="desktop"?"":"\"enabled\":true,")+"\"accent\":\"clear\",\"color\":\"#00000000\",\"show_line\":false,\"show_peek\":false}"))+"}";
+        internal const string Command="--clear-taskbar",GlassCommand="--glass-taskbar";
+        static readonly string Prefix=@"Local\ClicknWin.ClearTaskbar."+System.Security.Principal.WindowsIdentity.GetCurrent().User.Value+".";
+        internal static readonly string LoginFile=Brand.StartupLink(Environment.GetFolderPath(Environment.SpecialFolder.Startup)," Taskbar.lnk");
+        static LoginComponent Startup {get{return new LoginComponent(LoginFile,Command,Brand.DisplayName+" · "+Title);}}
+        internal static string Title{get{return L.S("Прозрачность панели задач","Taskbar transparency","任务栏透明度");}}
+        static bool Signal(string name,bool set){
+            EventWaitHandle ev;
+            if(!EventWaitHandle.TryOpenExisting(Prefix+name,out ev))return false;
+            using(ev)return set?ev.Set():ev.WaitOne(0);
         }
-        internal static void Prepare(){
-            Platform.EnsureNormal(Root);
-            var zip=Platform.Resource("TranslucentTB.zip");
-            if(PortableApps.Digest(zip)!=Sha)throw new IOException(L.T("Повреждён комплект TranslucentTB 2026.4."));
-            Directory.CreateDirectory(Root);
-            using(var files=new ZipArchive(new MemoryStream(zip),ZipArchiveMode.Read)){
-                foreach(var entry in files.Entries){
-                    if(entry.Name.Length==0)continue;
-                    string path=Path.GetFullPath(Path.Combine(Root,entry.FullName));
-                    if(!path.StartsWith(Root+"\\",StringComparison.OrdinalIgnoreCase))throw new InvalidDataException(L.T("Путь за пределами каталога."));
-                    Platform.EnsureNormal(path);
-                    using(var input=entry.Open())using(var bytes=new MemoryStream()){
-                        input.CopyTo(bytes);var content=bytes.ToArray();
-                        if(!File.Exists(path)||!File.ReadAllBytes(path).SequenceEqual(content))Platform.AtomicWrite(path,content);
-                        if(!File.ReadAllBytes(path).SequenceEqual(content))throw new IOException(L.T("Не удалось проверить ")+entry.Name);
+        internal static void RefreshStyle(){Signal("Update",true);}
+        internal static bool Active {get{return Signal("Ready",false);}}
+        static LoginComponent GlassLogin {get{return new LoginComponent(LoginFile,GlassCommand,Brand.DisplayName+" · "+Title);}}
+        internal static bool GlassActive {get{return Signal("Glass",false);}}
+        internal static bool Enabled {get{return Active||Startup.Login()||GlassLogin.Login()||ServiceLogin.Enabled&&(ServiceLogin.Has("glass")||ServiceLogin.Has("soft"));}}
+        static void StopCurrent(){
+            Signal("Stop",true);
+            var own=session;
+            for(int i=0;i<80&&(Active||own!=null&&!own.Done);i++)Thread.Sleep(60);
+            if(Active)throw new IOException(L.S("Панель не ответила.","Taskbar did not respond.","任务栏未响应。"));
+        }
+        // Explorer's COM appearance service binds its proxy to the first STA.
+        // Keep this apartment alive when the user turns the effect off and on.
+        sealed class Session {
+            internal volatile bool Done;
+            internal Exception Error;
+        }
+        static readonly object hostGate=new object();
+        static Session session;
+        static System.Windows.Threading.Dispatcher apartment;
+        static System.Windows.Threading.Dispatcher GetApartment(){
+            lock(hostGate){
+                if(apartment==null){
+                    using(var prepared=new ManualResetEvent(false)){
+                        var worker=new Thread(new ThreadStart(()=>{
+                            apartment=System.Windows.Threading.Dispatcher.CurrentDispatcher;
+                            prepared.Set();
+                            System.Windows.Threading.Dispatcher.Run();
+                        })){IsBackground=true,Name="ClicknWin Taskbar"};
+                        worker.SetApartmentState(ApartmentState.STA);worker.Start();prepared.WaitOne();
                     }
                 }
-            }
-            Platform.AtomicWrite(Path.Combine(Root,"LICENSE.md"),Platform.Resource("TranslucentTB-LICENSE.md"));
-            Platform.AtomicWrite(Config,Encoding.UTF8.GetBytes(Settings()));
-            if(!Transparency.IsClear(Config))throw new IOException(L.T("Не подтверждена прозрачность панели."));
-        }
-        internal static bool HasLink(){
-            if(!File.Exists(Link))return false;
-            Platform.EnsureNormal(Link);
-            dynamic shell=Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
-            try{
-                dynamic link=shell.CreateShortcut(Link);
-                try{return Owned((string)link.TargetPath)&&String.IsNullOrEmpty((string)link.Arguments);}
-                finally{Marshal.FinalReleaseComObject(link);}
-            }finally{Marshal.FinalReleaseComObject(shell);}
-        }
-        internal static bool AtLogin(){
-            if(!HasLink()||!File.Exists(Target))return false;
-            byte[] state=Registry.GetValue(@"HKEY_CURRENT_USER\"+Platform.Explorer+@"\StartupApproved\StartupFolder",Path.GetFileName(Link),null) as byte[];
-            return state==null||state.Length==0||(state[0]&1)==0;
-        }
-        internal static void Login(bool on){
-            bool mine=HasLink();
-            if(!on){if(mine)File.Delete(Link);return;}
-            if(mine&&AtLogin())return;
-            if(File.Exists(Link)&&!mine)throw new IOException(L.T("В автозагрузке уже есть другой ярлык с этим именем."));
-            if(!mine){
-                Platform.EnsureNormal(Link);Directory.CreateDirectory(Startup);
-                dynamic shell=Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
-                try{
-                    dynamic link=shell.CreateShortcut(Link);
-                    try{
-                        link.TargetPath=Target;link.WorkingDirectory=Root;
-                        link.Description=L.T("Прозрачная панель задач · TranslucentTB для Click'n'Win");link.Save();
-                    }finally{Marshal.FinalReleaseComObject(link);}
-                }finally{Marshal.FinalReleaseComObject(shell);}
-            }
-            if(!AtLogin()){
-                if(!mine&&HasLink())File.Delete(Link);
-                throw new IOException(L.T("Windows отключила запуск панели. Откройте «Автозагрузка» и включите его."));
+                return apartment;
             }
         }
-        [DllImport("user32.dll",CharSet=CharSet.Unicode)]static extern IntPtr FindWindow(string cls,string title);
-        [DllImport("user32.dll")]static extern uint GetWindowThreadProcessId(IntPtr handle,out int process);
-        [DllImport("user32.dll")]static extern bool PostMessage(IntPtr handle,uint message,IntPtr wp,IntPtr lp);
-        static IntPtr Window(int pid){
-            int actual=0;var h=FindWindow("TrayWindow","TranslucentTB");
-            if(h!=IntPtr.Zero)GetWindowThreadProcessId(h,out actual);
-            return actual==pid?h:IntPtr.Zero;
-        }
-        static void CloseLocal(){
-            int session=Process.GetCurrentProcess().SessionId;
-            foreach(var p in Process.GetProcessesByName("TranslucentTB"))using(p){
-                if(p.SessionId!=session||!Owned(p.MainModule.FileName))continue;
-                var h=Window(p.Id);
-                if(h==IntPtr.Zero||!PostMessage(h,0x10,IntPtr.Zero,IntPtr.Zero)||!p.WaitForExit(6000))
-                    throw new IOException(L.T("TranslucentTB не подтвердил завершение. Повторите после выхода из приложения."));
-            }
-        }
-        internal static string Change(TrayInfo info,bool on){
-            if(!Local(info)){
-                bool added=false;
-                try{
-                    if(on&&!info.Automatic){TrayStartup.Change(info.App,true);added=true;}
-                    string result=Transparency.Change(info,on);
-                    if(!on&&info.ExistingLink!=null&&!TrayStartup.External(info))TrayStartup.Change(info.App,false);
-                    return result+(on?L.T(" Запуск при входе включён."):"");
-                }catch{if(added)try{TrayStartup.Change(info.App,false);}catch{}throw;}
-            }
-            if(!on){
-                CloseLocal();Login(false);
-                return L.T("Панель Windows восстановлена. Ярлык автозапуска убран.");
-            }
-            if(!Supported)throw new IOException(L.T("Переносимая панель доступна в Windows 11 x64."));
-            if(!Owned(info.RunningPath)&&info.App.RunningFile()!=null)throw new IOException(L.T("Уже работает другая копия TranslucentTB. Обновите состояние клавишей F5."));
-            bool existed=HasLink();
-            Prepare();Login(true);
-            try{
-                if(!info.Running)using(var p=Process.Start(new ProcessStartInfo(Target){UseShellExecute=true,WorkingDirectory=Root})){
-                    for(int i=0;i<60&&!p.HasExited&&Window(p.Id)==IntPtr.Zero;i++)Thread.Sleep(150);
-                    Thread.Sleep(500);
-                    if(p.HasExited||Window(p.Id)==IntPtr.Zero||!Owned(p.MainModule.FileName))throw new IOException(L.T("Не удалось запустить компонент панели. Проверьте совместимость Windows и сообщения TranslucentTB."));
+        static void StartMode(bool glass){
+            if(Shell.Resident!=null){
+                var current=new Session();
+                var worker=GetApartment();
+                session=current;
+                worker.BeginInvoke(new Action(()=>{
+                    try{Run(glass);}catch(Exception e){current.Error=e;Shell.HostError(Title,e);}
+                    finally{current.Done=true;}
+                }));
+                for(int i=0;i<(glass?550:75)&&!Active&&!current.Done;i++)Thread.Sleep(80);
+                if(!Active||GlassActive!=glass){
+                    if(!current.Done)Signal("Stop",true);
+                    if(current.Error!=null)throw new IOException(Explain(current.Error));
+                    throw new IOException(L.S("Панель недоступна. Повторите после загрузки рабочего стола.","Wait for the desktop to load, then retry.","请在桌面加载后重试。"));
                 }
-            }catch{if(!existed)Login(false);throw;}
-            return L.T("Панель прозрачная. При входе будет запускаться только компонент TranslucentTB.");
+                return;
+            }
+            using(var child=Process.Start(new ProcessStartInfo(Platform.Exe,glass?GlassCommand:Command){UseShellExecute=false,CreateNoWindow=true})){
+                for(int i=0;i<(glass?550:75)&&!Active&&!child.HasExited;i++)Thread.Sleep(80);
+                if(!Active||GlassActive!=glass){
+                    if(!child.HasExited)Signal("Stop",true);
+                    throw new IOException(L.S("Windows не подтвердила настройку панели. Проверьте журнал и версию Проводника.",
+                        "Windows did not confirm the taskbar change. Check the log and the Explorer version.","Windows 未确认任务栏更改，请查看日志及资源管理器版本。"));
+                }
+            }
         }
+        static string Explain(Exception e){
+            var issue=e.GetBaseException();
+            if(issue.HResult==unchecked((int)0x8000000E))
+                return L.S("Фоном управляет другая запущенная копия. Закройте её из трея и повторите.","Another copy controls the background. Exit it from the tray and retry.","请先从托盘退出正在控制背景的其他实例。");
+            return L.S("Не удалось изменить фон. ","Unable to change the background. ","无法更改背景。")+issue.Message;
+        }
+        static readonly object transitions=new object();
+        internal static void Resume(bool glass){lock(transitions)if(!Active)StartMode(glass);}
+        internal static void EndHosted(){
+            var current=session;
+            if(current!=null&&!current.Done){
+                Signal("Stop",true);
+                for(int i=0;i<60&&!current.Done;i++)Thread.Sleep(30);
+            }
+            if(apartment!=null)apartment.BeginInvokeShutdown(System.Windows.Threading.DispatcherPriority.Background);
+        }
+        internal static string Change(bool on){return SwitchMode(on,false);}
+        internal static string SwitchMode(bool on,bool glass){lock(transitions)return Switch(on,glass);}
+        static string Switch(bool on,bool glass){
+            if(!on){
+                StopCurrent();
+                ServiceLogin.Change("soft",false);
+                return L.S("Обычный фон панели восстановлен.","Restored the original taskbar.","已恢复原始任务栏。");
+            }
+            if(glass){
+                if(!TaskbarWindows.Modern)throw new PlatformNotSupportedException();
+                using(TaskbarGlass.VerifiedLibrary()){}
+            }
+            bool switching=Active&&GlassActive!=glass,started=false;
+            try{
+                if(switching)StopCurrent();
+                if(!Active){if(switching)Thread.Sleep(170);StartMode(glass);started=true;}
+                ServiceLogin.Change(glass?"glass":"soft",true);
+                if(!ServiceLogin.Enabled)return L.S("Прозрачность включена до выхода. Автозагрузка выключена.","Effect enabled for this session. Startup is off.","本次会话已启用效果，自动启动已关闭。");
+                return L.S("Прозрачность включена. Запуск при входе настроен.","Taskbar transparency enabled at login.","已启用任务栏透明度并设置为登录时启动。");
+            }catch{
+                if(started)StopCurrent();
+                if(switching&&!Active){Thread.Sleep(170);StartMode(!glass);}
+                throw;
+            }
+        }
+        internal static int Run(bool glass){
+            bool created;
+            using(var owner=new Mutex(true,Prefix+"Owner",out created)){
+                if(!created)return 0;
+                using(var stop=new EventWaitHandle(false,EventResetMode.ManualReset,Prefix+"Stop"))
+                using(var ready=new EventWaitHandle(false,EventResetMode.ManualReset,Prefix+"Ready"))
+                using(var mode=new EventWaitHandle(false,EventResetMode.ManualReset,Prefix+"Glass"))
+                using(var update=new EventWaitHandle(false,EventResetMode.AutoReset,Prefix+"Update"))
+                using(var desktop=new TaskbarWindows(glass)){
+                    stop.Reset();ready.Reset();if(glass)mode.Set();else mode.Reset();
+                    try{
+                        int absent=0;
+                        while(!stop.WaitOne(0)){
+                            bool applied;
+                            try{applied=desktop.Sync();}
+                            catch(COMException ex){
+                                // During an Explorer restart the existing taskbar service can disconnect first.
+                                if(ex.ErrorCode!=unchecked((int)0x80010108)&&ex.ErrorCode!=unchecked((int)0x800706BA))throw;
+                                desktop.Dispose();applied=false;
+                            }
+                            if(applied){absent=0;ready.Set();}
+                            else {ready.Reset();if(++absent>=40)return 1;}
+                            if(WaitHandle.WaitAny(new WaitHandle[]{stop,update},applied?1900:450)==0)break;
+                        }
+                        return 0;
+                    }finally{desktop.Dispose();mode.Reset();ready.Reset();}
+                }
+            }
+        }
+    }
+
+    internal sealed class TaskbarWindows : IDisposable {
+        [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern IntPtr FindWindowEx(IntPtr parent,IntPtr after,string cls,string title);
+        [DllImport("user32.dll")] static extern IntPtr GetShellWindow();
+        [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr handle,out uint pid);
+        [DllImport("user32.dll",EntryPoint="GetWindowLongW")] static extern int Style(IntPtr handle,int index);
+        [DllImport("user32.dll",EntryPoint="SetWindowLongW",SetLastError=true)] static extern int SetStyle(IntPtr handle,int index,int value);
+        [DllImport("user32.dll")] static extern bool SetLayeredWindowAttributes(IntPtr handle,uint key,byte opacity,uint flags);
+        [DllImport("user32.dll")] static extern bool GetLayeredWindowAttributes(IntPtr handle,out uint key,out byte opacity,out uint flags);
+        [DllImport("user32.dll")] static extern bool PostMessage(IntPtr handle,uint message,IntPtr w,IntPtr l);
+        [DllImport("user32.dll")] static extern bool SetWindowCompositionAttribute(IntPtr handle,ref AccentData data);
+        [StructLayout(LayoutKind.Sequential)] struct AccentData {public int Key;public IntPtr Contents;public int Size;}
+        const int Extended=-20,Layered=0x80000;
+        internal const byte Opacity=194;
+        readonly Dictionary<IntPtr,uint> windows=new Dictionary<IntPtr,uint>();
+        static uint ProcessId(IntPtr h){
+            uint id;return h!=IntPtr.Zero&&GetWindowThreadProcessId(h,out id)!=0?id:0;
+        }
+        internal static readonly bool Modern=Platform.Build>=22621;
+        static bool Ours(IntPtr handle){
+            byte opacity;uint flags,key;
+            return (Style(handle,Extended)&Layered)!=0&&GetLayeredWindowAttributes(handle,out key,out opacity,out flags)&&flags==2&&opacity==Opacity;
+        }
+        internal static bool ApplyOpacity(IntPtr handle){
+            int old=Style(handle,Extended);
+            if((old&Layered)!=0)return false; // Do not take over another tool's layered window.
+            if(SetStyle(handle,Extended,old|Layered)==0&&Marshal.GetLastWin32Error()!=0)return false;
+            if(SetLayeredWindowAttributes(handle,0,Opacity,2)&&Ours(handle))return true;
+            SetStyle(handle,Extended,Style(handle,Extended)&~Layered);
+            return false;
+        }
+        internal static void ResetOpacity(IntPtr handle){
+            if(!Ours(handle))return;
+            SetLayeredWindowAttributes(handle,0,255,2);
+            SetStyle(handle,Extended,Style(handle,Extended)&~Layered);
+        }
+        static bool ClearClassic(IntPtr handle){
+            var data=new AccentData{Key=19,Contents=Marshal.AllocHGlobal(16),Size=16};
+            try{Marshal.Copy(new[]{2,2,0,0},0,data.Contents,4);return SetWindowCompositionAttribute(handle,ref data);}
+            finally{Marshal.FreeHGlobal(data.Contents);}
+        }
+        readonly TaskbarGlass glass;
+        internal TaskbarWindows(bool useGlass=false){if(useGlass)glass=new TaskbarGlass();}
+        internal bool Sync(){
+            uint shell=ProcessId(GetShellWindow());
+            if(glass!=null&&shell!=0&&FindWindowEx(IntPtr.Zero,IntPtr.Zero,"Shell_TrayWnd",null)!=IntPtr.Zero)glass.Ensure();
+            var alive=new HashSet<IntPtr>();
+            bool primary=false;
+            if(shell!=0)foreach(string cls in new[]{"Shell_TrayWnd","Shell_SecondaryTrayWnd"}){
+                IntPtr handle=IntPtr.Zero;
+                while((handle=FindWindowEx(IntPtr.Zero,handle,cls,null))!=IntPtr.Zero){
+                    if(ProcessId(handle)!=shell||!alive.Add(handle))break;
+                    uint current;
+                    bool known=windows.TryGetValue(handle,out current)&&current==shell;
+                    // Reapply opacity only if Explorer rebuilt the window or reset its style.
+                    bool ok;
+                    if(glass!=null){glass.Paint(handle);ok=true;}
+                    else ok=Modern?((known&&Ours(handle))||ApplyOpacity(handle)):ClearClassic(handle);
+                    if(!ok)continue;
+                    windows[handle]=shell;
+                    if(cls=="Shell_TrayWnd")primary=true;
+                }
+            }
+            foreach(var handle in windows.Keys.Where(h=>!alive.Contains(h)).ToArray())Release(handle);
+            return primary;
+        }
+        void Release(IntPtr h){
+            if(glass==null&&ProcessId(h)==windows[h]){
+                if(Modern)ResetOpacity(h);
+                else PostMessage(h,0x031E,IntPtr.Zero,IntPtr.Zero);
+            }
+            windows.Remove(h);
+        }
+        public void Dispose(){foreach(var handle in windows.Keys.ToArray())Release(handle);if(glass!=null)glass.Dispose();}
     }
 }

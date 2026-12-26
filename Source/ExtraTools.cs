@@ -21,7 +21,7 @@ namespace Clicknwin {
         bool awakeDisplay;
         string AwakeStatus(){
             if(awakeTimer==null)return Item("awake").Detail;
-            return (awakeMinutes==0?L.S("До выхода из Click'n'Win","Until Click'n'Win exits","直到退出 Click'n'Win"):
+            return (awakeMinutes==0?L.S("До выхода из Click’n’Win","Until Click’n’Win exits","直到退出 Click’n’Win"):
                 L.S("Осталось минут: ","Minutes left: ","剩余分钟数：")+Math.Max(1,awakeMinutes-(int)awakeWatch.Elapsed.TotalMinutes))+
                 (awakeDisplay?L.S(" · Экран включён"," · Display stays on"," · 屏幕常亮"):"");
         }
@@ -50,7 +50,7 @@ namespace Clicknwin {
             Dispatcher.VerifyAccess();
             if(awakeTimer==null)return true;
             if(SetThreadExecutionState(Continuous)==0){
-                SetStatus(L.S("Не удалось снять запрет сна. Закройте Click'n'Win.","Could not release the sleep request. Close Click'n'Win.","无法解除睡眠限制，请退出 Click'n'Win。"),"Alert");
+                SetStatus(L.S("Не удалось снять запрет сна. Закройте Click’n’Win.","Could not release the sleep request. Close Click’n’Win.","无法解除睡眠限制，请退出 Click’n’Win。"),"Alert");
                 return false;
             }
             awakeTimer.Stop();awakeTimer=null;awakeWatch=null;
@@ -62,13 +62,13 @@ namespace Clicknwin {
                 if(Sheet.Confirm(this,f.Title,AwakeStatus(),L.S("Остановить","Stop","停止")) && StopAwake())Render(true);
                 return;
             }
-            var w=new Sheet(this,f.Title,L.S("Запрет действует только пока открыт Click'n'Win. Компьютер по-прежнему можно перевести в сон вручную.",
-                "Keep Click'n'Win open. You can still put the computer to sleep manually.","请保持 Click'n'Win 运行。你仍可手动让电脑进入睡眠状态。"));
+            var w=new Sheet(this,f.Title,L.S("Запрет действует только пока открыт Click’n’Win. Компьютер по-прежнему можно перевести в сон вручную.",
+                "Keep Click’n’Win open. You can still put the computer to sleep manually.","请保持 Click’n’Win 运行。你仍可手动让电脑进入睡眠状态。"));
             var group=new StackPanel();
             var minutes=new[]{15,30,60,120,0};
             int selected=30;
             foreach(int n in minutes){
-                string title=n==0?L.S("До выхода из Click'n'Win","Until Click'n'Win exits","直到退出 Click'n'Win"):n+L.S(" мин"," min"," 分钟");
+                string title=n==0?L.S("До выхода из Click’n’Win","Until Click’n’Win exits","直到退出 Click’n’Win"):n+L.S(" мин"," min"," 分钟");
                 var choice=new RadioButton{Content=V.Text(title),IsChecked=n==selected,Margin=V.M(3,6)};
                 V.Name(choice,"awake-"+n,title);
                 choice.Checked+=(s,e)=>selected=n;group.Children.Add(choice);
@@ -97,9 +97,9 @@ namespace Clicknwin {
         }
         void RenameDialog(){
             var w=new Sheet(this,Item("batch-rename").Title,L.S(
-                "Замените текст в именах выбранных файлов. Регистр важен. Расширения не изменятся. Последнюю операцию можно отменить до выхода из Click'n'Win.",
-                "Replace text in file names. Matching is case-sensitive. Extensions stay unchanged. You can undo the last batch until you exit Click'n'Win.",
-                "替换文件名中的文字，区分大小写，保留扩展名。退出 Click'n'Win 前可撤销上次重命名。"),true);
+                "Замените текст в именах выбранных файлов. Регистр важен. Расширения не изменятся. Последнюю операцию можно отменить до выхода из Click’n’Win.",
+                "Replace text in file names. Matching is case-sensitive. Extensions stay unchanged. You can undo the last batch until you exit Click’n’Win.",
+                "替换文件名中的文字，区分大小写，保留扩展名。退出 Click’n’Win 前可撤销上次重命名。"),true);
             string[] paths=new string[0];
             RenamePlan plan=null;
             var select=V.Btn(L.S("Выбрать файлы","Choose files","选择文件"),()=>{});

@@ -13,6 +13,13 @@ using System.Windows.Media;
 namespace Clicknwin {
     internal partial class Shell {
         SpaceView spaceView;
+        FindView fileSearch;
+        Border fileHost;
+        bool SearchingFiles {get{return page=="find"&&String.IsNullOrWhiteSpace(search.Text);}}
+        void OpenSearch(){
+            Go("find");
+            if(fileSearch!=null)fileSearch.FocusSearch();
+        }
         void EnableSpaceDrop(Button button){
             button.AllowDrop=true;
             button.ToolTip=L.S("Перетащите папку для анализа","Drop a folder to scan it","拖入文件夹以扫描");
@@ -53,6 +60,15 @@ namespace Clicknwin {
         bool locations=true;
         TextBlock counts,location;
         SpaceProgress recent;
+        FindWindow finder;
+        internal void OpenFinder(){ShowFinder(result);}
+        internal void ShowFinder(SpaceScan scan){
+            if(finder==null){
+                finder=new FindWindow(scan){Owner=owner,WindowStartupLocation=WindowStartupLocation.CenterOwner};
+                finder.Closed+=(s,e)=>finder=null;
+                finder.Show();
+            }else finder.BringForward();
+        }
         internal SpaceView(Window parent){owner=parent;}
         internal void Attach(Border target){
             if(host!=target){
@@ -87,14 +103,19 @@ namespace Clicknwin {
             filter.Focus();filter.SelectAll();return true;
         }
         void OnKey(object sender,KeyEventArgs e){
-            if(e.Handled)return;
+            if(e.Handled||e.OriginalSource==address)return;
+            if(Keyboard.Modifiers==ModifierKeys.Alt&&!locations&&job==null&&current!=null){
+                var key=e.Key==Key.System?e.SystemKey:e.Key;
+                if(key==Key.Left)History(false);else if(key==Key.Right)History(true);else if(key==Key.Up)Up();else return;
+                e.Handled=true;return;
+            }
             if(Keyboard.Modifiers!=ModifierKeys.None)return;
             if(e.OriginalSource is TextBox&&e.Key!=Key.Escape)return;
             if(e.Key==Key.Escape){
                 if(job!=null)Cancel();
                 else if(tab==2&&filter!=null&&(searchTerm.Length>0||minimum>0||older>0||extension!=null||emptyOnly)){
                     ResetFilters();Draw();filter.Focus();
-                }else if(!locations){locations=true;Draw();}else return;
+                }else if(!locations){editing=false;locations=true;Draw();}else return;
                 e.Handled=true;
             }else if(e.Key==Key.Back&&!locations&&job==null&&current!=null&&current.Parent!=null){
                 Navigate(current.Parent);e.Handled=true;
@@ -137,7 +158,7 @@ namespace Clicknwin {
             if(job!=null)return;
             var ticket=new CancellationTokenSource();job=ticket;
             CancelFilter();gate=new ManualResetEventSlim(true);
-            request=path;operation=null;problem=null;recent=null;locations=false;Draw();
+            editing=false;request=path;operation=null;problem=null;recent=null;locations=false;Draw();
             var progress=new Progress<SpaceProgress>(p=>{if(job==ticket&&!ticket.IsCancellationRequested)Progress(p);});
             try{
                 var old=result;
@@ -159,7 +180,7 @@ namespace Clicknwin {
                     return next;
                 });
                 ticket.Token.ThrowIfCancellationRequested();
-                result=data;previous=baseline;current=selected??result.Root;
+                back.Clear();forward.Clear();result=data;previous=baseline;current=selected??result.Root;
                 if(!refresh||tab==4){tab=0;sort=0;ascending=false;ResetFilters();}
                 disk=refresh&&disk&&result.AllocationKnown;copies=null;
                 ResetList();
@@ -181,19 +202,23 @@ namespace Clicknwin {
         }
         void Draw(){
             if(host==null)return;
-            CancelFilter();filter=null;list=null;
+            CancelFilter();filter=null;list=null;address=null;
             var area=V.Grid(-1);V.Rows(area,0,-1);
-            var header=V.Grid(-1,0,0,0);header.Margin=V.M(0,12);
+            var header=V.Grid(-1,0,0,0,0);header.Margin=V.M(0,12);
             var heading=Short(locations?L.S("Что занимает место?","What’s taking up space?","哪些内容占用了磁盘空间？"):L.T("Анализ диска"),19,"Ink",true);
             heading.ToolTip=heading.Text;V.At(header,heading);
             if(job==null){
+                var find=Button("space-find",FindTitle,OpenFinder);
+                find.Margin=new Thickness(0,0,8,0);
+                var caption=V.Grid(26,0);V.At(caption,SpaceArt.Icon("search",21));V.At(caption,Short(FindTitle,13,"Ink",true),1);
+                find.Content=caption;V.At(header,find,1);
                 if(!locations){
                     var options=Glyph("space-more","\uE712",L.S("Отчёты и действия","Reports and actions","报告与操作"),()=>{});
-                    options.Click+=(s,e)=>More(options);options.Margin=new Thickness(0,0,6,0);V.At(header,options,1);
-                    var drives=Button("space-drives",L.S("Диски","Drives","驱动器"),()=>{locations=true;Draw();});drives.Margin=new Thickness(0,0,8,0);
-                    V.At(header,drives,2);
+                    options.Click+=(s,e)=>More(options);options.Margin=new Thickness(0,0,6,0);V.At(header,options,2);
+                    var drives=Button("space-drives",L.S("Диски","Drives","驱动器"),()=>{editing=false;locations=true;Draw();});drives.Margin=new Thickness(0,0,8,0);
+                    V.At(header,drives,3);
                 }
-                V.At(header,Button("space-pick",L.T("Выбрать папку"),SelectFolder,locations),3);
+                V.At(header,Button("space-pick",L.T("Выбрать папку"),SelectFolder,locations),4);
             }else{
                 if(gate!=null){
                     var pause=Button("space-pause",Paused?L.S("Продолжить","Resume","继续"):L.S("Пауза","Pause","暂停"),()=>{
@@ -225,6 +250,7 @@ namespace Clicknwin {
                 var previous=Button("space-last",L.S("Вернуться к результатам","Return to results","返回结果")+"  ·  "+Format(result.Bytes),()=>{locations=false;Draw();});
                 previous.ToolTip=result.Root.Name;previous.HorizontalAlignment=HorizontalAlignment.Left;previous.Margin=V.M(0,14);panel.Children.Add(previous);
             }
+            panel.Children.Add(PathEdit(""));
             var note=V.Text(L.S("Нажмите на диск или перетащите папку сюда. Анализ ничего не удаляет.",
                 "Choose a drive or drop a folder here. Scanning does not delete anything.",
                 "点击驱动器或将文件夹拖至此处。扫描不会删除任何内容。"),13,"Muted");note.Margin=V.M(6,18);panel.Children.Add(note);
@@ -273,7 +299,7 @@ namespace Clicknwin {
                     long total=d.Total,free=d.Free;
                     string label=(String.IsNullOrWhiteSpace(name)?L.S("Локальный диск","Local disk","本地磁盘"):name)+"  ("+path.TrimEnd('\\')+")";
                     var row=V.Grid(58,-1,40);row.Margin=new Thickness(14,16,6,16);
-                    V.At(row,V.IconTile("\uEDA2","#54BBFF",42));
+                    V.At(row,SpaceArt.Icon("disk",43));
                     var body=new StackPanel();
                     var line=V.Grid(-1,0);V.At(line,Short(label,16,"Ink",true));
                     V.At(line,V.Text(Format(free)+L.S(" свободно"," free"," 可用"),13,"Muted"),1);body.Children.Add(line);

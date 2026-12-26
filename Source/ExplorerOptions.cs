@@ -19,7 +19,8 @@ namespace Clicknwin {
             Platform.Notify("ShellState");
             Shell.StaRefresh();
         }
-        static string FileName {get{return Path.Combine(Platform.MachineStore,"ShortcutOverlay","clear-v3.ico");}}
+        static string FileName {get{return Path.Combine(Platform.MachineStore,"ShortcutOverlay","clear-v4.ico");}}
+        static string V3File {get{return Path.Combine(Platform.MachineStore,"ShortcutOverlay","clear-v3.ico");}}
         static string V2File {get{return Path.Combine(Platform.MachineStore,"ShortcutOverlay","clear-v2.ico");}}
         static string PreviousFile {get{return Path.Combine(Platform.MachineStore,"ShortcutOverlay","transparent.ico");}}
         static readonly Lazy<byte[]> Required=new Lazy<byte[]>(Transparent);
@@ -30,7 +31,7 @@ namespace Clicknwin {
             return String.Equals(value as string,icon+",0",StringComparison.OrdinalIgnoreCase);
         }
         static bool Earlier(object value){
-            return PointsTo(value,V2File)||PointsTo(value,PreviousFile);
+            return PointsTo(value,V3File)||PointsTo(value,V2File)||PointsTo(value,PreviousFile);
         }
         static object Setting(RegistryKey hive){
             using(var key=hive.OpenSubKey(FolderIcons.ShellKey))return Raw(key,"29");
@@ -76,12 +77,11 @@ namespace Clicknwin {
                     long entry=stream.Position;stream.Position=offset;
                     w.Write(40);w.Write(size);w.Write(size*2);w.Write((ushort)1);w.Write((ushort)32);
                     w.Write(0);w.Write(bytes);w.Write(new byte[16]);
-                    // An entirely zero alpha plane can be treated as legacy XRGB after
-                    // scaling or caching. A tiny alpha marker survives resampling. The
-                    // 1-bit mask remains fully transparent for older AND/XOR readers.
+                    // A tiny marker can disappear when Explorer resamples a cached
+                    // overlay to a non-native size. Keep alpha nonzero across the
+                    // entire image, even after cropping, with a transparent AND mask.
                     var pixels=new byte[bytes];
-                    for(int y=size/2-2;y<size/2+2;y++)
-                        for(int x=size/2-2;x<size/2+2;x++)pixels[(y*size+x)*4+3]=2;
+                    for(int i=3;i<bytes;i+=4)pixels[i]=1;
                     w.Write(pixels);
                     w.Write(Enumerable.Repeat((byte)255,maskLength).ToArray());
                     offset+=length;stream.Position=entry;
@@ -105,7 +105,7 @@ namespace Clicknwin {
                 key.SetValue("29",icon+",0",RegistryValueKind.String);
                 if(!PointsTo(Raw(key,"29"),icon))throw new IOException(L.T("Windows не подтвердила настройку стрелок."));
             }else{
-                if(!mine||!Object.Equals(Raw(store,"Owned"),icon))throw new IOException(L.T("Настройка изменилась вне Click'n'Win. Обновите список."));
+                if(!mine||!Object.Equals(Raw(store,"Owned"),icon))throw new IOException(L.T("Настройка изменилась вне Click’n’Win. Обновите список."));
                 var before=Raw(store,"Old");
                 if(before==null)key.DeleteValue("29",false);else key.SetValue("29",before,store.GetValueKind("Old"));
                 if(!Object.Equals(Raw(key,"29"),before))throw new IOException(L.T("Windows не подтвердила восстановление стрелок."));

@@ -36,6 +36,95 @@ try{
     $data=ScanTree $dir
     $top=FieldValue $data Root
     if((FieldValue $top Files) -ne 4 -or (FieldValue $top Folders) -ne 1 -or (FieldValue $top Bytes) -ne 210009){throw 'bad totals'}
+    $view=$a.GetType('Clicknwin.SpaceView')
+    $resolve=$view.GetMethod('ResolveFolder',$st)
+    $nested=$resolve.Invoke($null,@($top,[string]($folder.ToUpperInvariant()+'\')))
+    if(!$nested -or (FieldValue $nested Name) -ne 'Папка, 文件' -or
+       $resolve.Invoke($null,@($top,($dir+'extra'))) -or $resolve.Invoke($null,@($top,[string]$copy))){throw 'address navigation'}
+    $ids=$scan.GetNestedType('FileIds',[Reflection.BindingFlags]'NonPublic')
+    $set=$ids.GetConstructors($ins)[0].Invoke(@([long]1024))
+    foreach($number in 42L,281474976710698L,562949953421354L,281474976720698L,-1L,281474993487873L){
+        if(!$ids.GetMethod('Add',$ins).Invoke($set,@($number)) -or $ids.GetMethod('Add',$ins).Invoke($set,@($number))){throw 'file ID collision'}
+    }
+    'PASS FreeSpace address lookup and distinct NTFS sequence numbers'
+    $index=$a.GetType('Clicknwin.FindIndex')
+    $indices=[Array]::CreateInstance($index,1)
+    $indices[0]=$index.GetConstructors($ins)[0].Invoke(@($data,$ct))
+    function CheckFind([string]$term,[int]$mode,[int]$count){
+        $m=$index.GetMethod('Search',$st).Invoke($null,@($indices,$term,$mode,$ct))
+        if((FieldValue $m Total) -ne $count -or (FieldValue $m Results).Count -ne $count){throw ('Search: '+$term)}
+        foreach($hit in (FieldValue $m Results)){if(!(Test-Path -LiteralPath (FieldValue $hit Path))){throw 'missing path'}}
+    }
+    CheckFind 'ALPHA' 1 1
+    CheckFind 'паПКа' 2 1
+    CheckFind '文件' 1 0
+    CheckFind '*.bin' 1 2
+    CheckFind '*.b?n' 1 2
+    CheckFind 'ext:bin;zip' 1 3
+    CheckFind 'ext:bin;zip !*.zip' 1 2
+    CheckFind '"other" *.zip' 1 1
+    CheckFind 'other *.ZIP' 0 1
+    CheckFind '文件\cop' 1 1
+    CheckFind '文件/*.bin' 1 1
+    CheckFind 'empty' 1 1
+    CheckFind '' 0 0
+    $abort=[Threading.CancellationTokenSource]::new()
+    $abort.Cancel()
+    MustReject {$index.GetMethod('Search',$st).Invoke($null,@($indices,'*.bin',1,$abort.Token))}
+    $abort.Dispose()
+    'PASS shared filename search, Unicode, path, wildcard, type and cancellation'
+    $parser=$scan.GetNestedType('MftReader',[Reflection.BindingFlags]'NonPublic')
+    $restore=$parser.GetMethod('Restore',$st)
+    $block=[byte[]]::new(1024)
+    $block[4]=48;$block[6]=3;$block[20]=56
+    $block[48]=85;$block[510]=85;$block[1022]=85;$block[50]=7;$block[52]=9
+    $torn=$block.Clone();$torn[1022]=0
+    if(!$restore.Invoke($null,@($block,0,1024)) -or $block[510] -ne 7 -or $block[1022] -ne 9 -or
+       $restore.Invoke($null,@($torn,0,1024))){throw 'bad MFT multi-sector validation'}
+    $checkpoint=$a.GetType('Clicknwin.NtfsVolume+Cursor')
+    $cursor=[Activator]::CreateInstance($checkpoint)
+    $checkpoint.GetField('Serial',$ins).SetValue($cursor,123L)
+    $checkpoint.GetField('Journal',$ins).SetValue($cursor,54L)
+    $checkpoint.GetField('Next',$ins).SetValue($cursor,99L)
+    $accept=$checkpoint.GetMethod('Accept',$ins)
+    if(!$accept.Invoke($cursor,@(123L,54L,99L,103L)) -or $accept.Invoke($cursor,@(124L,54L,99L,103L)) -or
+        $accept.Invoke($cursor,@(123L,88L,99L,103L)) -or $accept.Invoke($cursor,@(123L,54L,100L,103L)) -or
+        $accept.Invoke($cursor,@(123L,54L,1L,92L))){throw 'stale USN checkpoint accepted'}
+    'PASS MFT fixups, torn page, volume replacement and USN wrap'
+    function WaitLive([string]$name,[string]$path,[int]$bytes){
+        for($attempt=0;$attempt -lt 100;$attempt++){
+            [void]$index.GetMethod('Poll',$ins).Invoke($indices[0],@($ct))
+            $hits=FieldValue ($index.GetMethod('Search',$st).Invoke($null,@($indices,$name,0,$ct))) Results
+            if($bytes -lt 0 -and $hits.Count -eq 0){return}
+            if($bytes -ge 0 -and $hits.Count -eq 1 -and (FieldValue $hits[0] Path) -ceq $path -and (FieldValue $hits[0] Size) -eq $bytes){return}
+            Start-Sleep -Milliseconds 40
+        }
+        throw "stale search results for $name"
+    }
+    $indices[0]=$index.GetMethod('Open',$st).Invoke($null,@([string]$dir,$null,$ct,$false,$false))
+    try{
+        $testDir=Join-Path $dir 'Live-测试'
+        $renamed=Join-Path $dir 'Moved-тест'
+        [void][IO.Directory]::CreateDirectory($testDir)
+        $testFile=Join-Path $testDir 'live-index.txt'
+        [IO.File]::WriteAllBytes($testFile,[byte[]]::new(123))
+        WaitLive 'live-index' $testFile 123
+        [IO.File]::WriteAllBytes($testFile,[byte[]]::new(27))
+        WaitLive 'Live-测试' $testDir 27
+        [IO.Directory]::Move($testDir,$renamed)
+        WaitLive 'live-index' (Join-Path $renamed 'live-index.txt') 27
+        WaitLive 'Live-测试' '' -1
+        $testDest=Join-Path $dir 'relocated.dat'
+        [IO.File]::Move((Join-Path $renamed 'live-index.txt'),$testDest)
+        WaitLive 'relocated' $testDest 27
+        WaitLive 'Moved-тест' $renamed 0
+        [IO.File]::Delete($testDest)
+        [IO.Directory]::Delete($renamed)
+        WaitLive 'relocated' '' -1
+        WaitLive 'Moved-тест' '' -1
+        if($index.GetProperty('Count',$ins).GetValue($indices[0]) -ne 5){throw 'stale live count'}
+        'PASS live folder notifications, subtree rename, move, resize and delete'
+    }finally{$indices[0].Dispose()}
     $types=$report.GetMethod('Types',$st).Invoke($null,@($data,$top,$false,$ct))
     $rows=FieldValue $types Items
     if($rows.Count -ne 3 -or (FieldValue $rows[0] Group) -ne '.bin' -or (FieldValue $rows[0] Count) -ne 2){throw 'extension grouping'}

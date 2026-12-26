@@ -1,0 +1,104 @@
+<div align="center">
+  <img src="Source/Assets/brand.png" alt="" width="84">
+  <h1>Click’n’Win</h1>
+  <strong>让 Windows 11 更合你心意</strong>
+  <p>安装应用、查找文件、查看磁盘空间占用。把你的选择保存为配置文件，在新电脑上继续使用。</p>
+  <p>Windows 11 x64 · .NET Framework 4.8 · 免费 · 支持 6 种语言</p>
+
+[English](README.md) &nbsp; · &nbsp; [Русский](README.ru.md) &nbsp; · &nbsp; [Deutsch](README.de.md) &nbsp; · &nbsp; [Français](README.fr.md) &nbsp; · &nbsp; [Español](README.es.md) &nbsp; · &nbsp; **简体中文**
+
+[**下载 MSI 安装包 ↓**](https://github.com/jabrailkhalil/clicknwin/releases/latest/download/clicknwin-setup.msi) &nbsp; · &nbsp; [**Portable ZIP ↓**](https://github.com/jabrailkhalil/clicknwin/releases/latest/download/clicknwin-portable.zip) &nbsp; · &nbsp; [版本说明](https://github.com/jabrailkhalil/clicknwin/releases/latest) &nbsp; · &nbsp; [clickn.dev](https://clickn.dev/zh-CN/clicknwin/)
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/home-dark-zh.png">
+  <img alt="Click’n’Win · 让 Windows 11 更合你心意" src="docs/home-light-zh.png" width="100%">
+</picture>
+</div>
+
+## 快速上手
+
+| Windows 11 x64 | 选择版本 |
+| --- | --- |
+| [**MSI**](https://github.com/jabrailkhalil/clicknwin/releases/latest/download/clicknwin-setup.msi) | 在开始菜单添加 Click’n’Win 和搜索，并在 Windows 中注册卸载项。请以普通用户身份运行。 |
+| [**Portable ZIP**](https://github.com/jabrailkhalil/clicknwin/releases/latest/download/clicknwin-portable.zip) | 完整解压 ZIP 到可写文件夹，运行 clicknwin.exe。设置保存在 Data 目录，不自动注册安装信息或开机启动。请保留同目录的 portable.txt。 |
+| [**Offline ZIP**](https://github.com/jabrailkhalil/clicknwin/releases/latest/download/clicknwin-offline.zip) | 扩展压缩包内含 Click’n’Translate、Visual C++ 和 DirectX 安装程序，以及 .NET Framework 工具。部分操作仍需联网。 |
+| [**Search EXE**](https://github.com/jabrailkhalil/clicknwin/releases/latest/download/ClickNWin.Search.exe) | Click’n’Win Search · *.pdf · *.png · *.docx |
+
+🌐 点击地球图标，跟随 Windows 语言或手动选择。新增翻译仍在测试中。
+
+### 应用 → 应用更新
+
+启动时每天检查一次 GitHub。可确认更新、跳过版本、手动下载或关闭检查。重启前会验证清单签名、版本及 SHA-256。
+
+> [!IMPORTANT]
+> 测试版使用自签名证书，Windows 可能提示未知发布者。请核对下载文件。如果杀毒软件报告威胁，请停止运行并反馈。
+>
+> [SHA-256 校验值](https://github.com/jabrailkhalil/clicknwin/releases/latest/download/SHA256SUMS.txt) · [SHA256SUMS.txt.p7s](https://github.com/jabrailkhalil/clicknwin/releases/latest/download/SHA256SUMS.txt.p7s) · [VerifyDownload.ps1](Source/VerifyDownload.ps1)
+
+```powershell
+.\Source\VerifyDownload.ps1 -File .\clicknwin-setup.msi
+```
+
+## 从 249 款应用中选择
+
+按类别筛选，检查来源，通过 WinGet 批量安装。安装前请查看包类型，可能是普通安装程序、商店应用或便携压缩包。
+
+![WinGet 目录](docs/programs-zh.png)
+
+### 卸载程序
+
+从目录安装时比较安装前后的指定注册表项，无需常驻监控服务。卸载后可查看匹配的残留项，清理前会备份所选注册表项。
+
+**PuTTY 0.85 实测** · Windows Installer 删除了 MSI 列出的全部 10 个文件及 10 个注册表项。Click’n’Win 确认该清单无残留。扩展扫描有一个注册表项无法读取。
+
+| MSI | 文件 | 注册表项 | 残留 |
+| :--- | ---: | ---: | ---: |
+| PuTTY 0.85 x64 | 10 | 10 | 0 |
+
+> 在卸载程序中选择 Click’n’Win 即可卸载 MSI 版。默认保留数据。勾选清除选项会将共享配置、日志和备份文件移至回收站，并永久删除注册表中的启动项备份。当前 Windows 主题及其他应用会保留。便携版请退出后仅删除专用文件夹。
+
+## FreeSpace & Click’n’Win Search
+
+比较文件夹大小，从图表打开资源管理器，移至回收站前核对路径。搜索支持 `*.pdf` 等通配符。
+
+### 文件搜索有多快？
+
+| Windows 11 x64 | *.txt |
+| :--- | ---: |
+| Click’n’Win Search | **0.034 毫秒** |
+| Windows Search (OLE DB) | 13.86 毫秒 |
+
+在一台 Windows 11 电脑上测试 10,000 个文件，匹配 100 项，取 21 次查询的中位数。使用已预热的索引，不计界面渲染。Click’n’Win 在内存中搜索，Windows Search 包含 SQL 和 OLE DB 调用。单独构建本应用索引用时 22.95 毫秒。
+
+[复现测试](Source/Checks/SearchBenchmark.ps1) · [JSON](docs/search-benchmark-0.21.0.json) · [FreeSpace / NTFS](docs/freespace-test.md)
+
+## 按颜色区分文件夹
+
+为指定文件夹或所有文件夹设置颜色。自定义光标、快捷方式箭头和任务栏。更换系统图标前请创建还原点。
+
+![Click’n’Win · 按颜色区分文件夹](docs/appearance-zh.png)
+
+- **启动项** · 将快捷方式拖入启动项。托盘应用统一管理播放控件、任务栏效果和实时索引。关闭登录自启后需要手动启动这些功能。
+- **清理** · 先检查缓存大小。下载文件夹和回收站需手动选择，清空回收站不可撤销。即使在便携模式下，主动应用的 Windows 更改与第三方安装程序也可能写入注册表。
+
+## 迁移配置
+
+导出 JSON 配置文件并在另一台电脑打开。应用前请先查看更改。也可以从 GitHub 加载预设。
+
+[Explorer + QuickLook](Source/Presets/work.json) · [Dark](Source/Presets/night.json) · [Click’n’Translate + Softbeam](Source/Presets/author.json)
+
+## 构建与测试
+
+C# · WPF · .NET Framework 4.8 · Windows PowerShell 5.1 · [WiX 5](Source/Packaging)
+
+```powershell
+.\Source\build.ps1 -Destination .\bin
+.\Source\Standalone\BuildSearch.ps1 -Destination .\bin
+powershell.exe -STA -NoProfile -File .\Source\Checks\Verify.ps1 -Exe .\bin\clicknwin.exe
+```
+
+[Checks](Source/Checks) · [Libraries & licenses](Source/Libraries) · [W11 Cursors © Jepri Creations](https://www.deviantart.com/jepricreations) · [Softbeam](Source/Softbeam/README.md) · [GitHub Issues](https://github.com/jabrailkhalil/clicknwin/issues)
+
+---
+
+[clickn.dev](https://clickn.dev/zh-CN/clicknwin/) · [@jabrailkhalil](https://github.com/jabrailkhalil)

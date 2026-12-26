@@ -166,19 +166,22 @@ namespace Clicknwin {
         }
         [DllImport("shell32.dll",CharSet=CharSet.Unicode,PreserveSig=false)]
         static extern void SHCreateItemFromParsingName(string path,IntPtr context,ref Guid iid,out IntPtr item);
-        internal static bool Move(IntPtr owner,string path){
+        internal static bool Move(IntPtr owner,string path){return Recycle(owner,path,false);}
+        internal static bool Folder(IntPtr owner,string path){return Recycle(owner,path,true);}
+        static bool Recycle(IntPtr owner,string path,bool folder){
+            if(folder!=Directory.Exists(path))return false;
             var id=new Guid("43826D1E-E718-42EE-BC55-A1E261C37BFE");
             var op=(IFileOperation)Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid("3AD05575-8857-4850-9277-11B85BDB8E09")));
             IntPtr item=IntPtr.Zero;
             try{
                 SHCreateItemFromParsingName(path,IntPtr.Zero,ref id,out item);
                 const uint recycleOnDelete=0x80000, nukeWarning=0x4000, noRecursion=0x1000, silent=4, noConfirm=16;
-                op.SetOperationFlags(recycleOnDelete|nukeWarning|noRecursion|silent|noConfirm);
+                op.SetOperationFlags(recycleOnDelete|nukeWarning|(folder?0:noRecursion)|silent|noConfirm);
                 op.SetOwnerWindow(owner);
                 var guard=new Guard();
                 op.DeleteItem(item,guard);op.PerformOperations();
                 bool aborted;op.GetAnyOperationsAborted(out aborted);
-                return !aborted&&guard.Recycled&&!File.Exists(path);
+                return !aborted&&guard.Recycled&&!File.Exists(path)&&!Directory.Exists(path);
             }finally{
                 if(item!=IntPtr.Zero)Marshal.Release(item);
                 Marshal.FinalReleaseComObject(op);

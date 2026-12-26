@@ -153,8 +153,6 @@ namespace Clicknwin {
             if(oldId==0)throw new IOException(L.T("Панель задач или рабочий стол не отвечают. Перезапуск отменён."));
             if(HasFileDialog())throw new IOException(L.T("В Проводнике открыт диалог или выполняется операция с файлами. Завершите её и повторите обновление."));
             var paths=Locations();
-            var translucent=TrayApp.ById("ttb");
-            string activeTTB=translucent.RunningFile();
             string dir=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),@"Microsoft\Windows\Explorer");
             Platform.EnsureNormal(dir);
             var files=Directory.GetFiles(dir,"iconcache*.db").Concat(iconsOnly?new string[0]:Directory.GetFiles(dir,"thumbcache*.db"))
@@ -183,8 +181,6 @@ namespace Clicknwin {
             foreach(string path in moved){try{File.Delete(path);}catch(IOException){}catch(UnauthorizedAccessException){}}
             if(error!=0)throw new IOException(L.T("Сброс кэша пропущен. ")+new Win32Exception(error).Message);
             Thread.Sleep(1100);Reopen(paths);
-            if(activeTTB!=null && translucent.RunningFile()==null)
-                translucent.Start(new TrayInfo{App=translucent,Path=activeTTB,IsStore=translucent.Store},true);
             if(locked.Count!=0)throw new IOException(L.T("Проводник отвечает. Не удалось обновить весь кэш. ")+String.Join(", ",locked)+".");
             return L.T("Рабочий стол и панель задач отвечают. Обновлено файлов кэша: ")+moved.Count+L.T(". Папок до обновления: ")+paths.Count+".";
         }

@@ -20,7 +20,9 @@ namespace Clicknwin {
         internal const string Personalize = @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
         internal static readonly string Win = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
         internal static readonly string SystemDir = Environment.SystemDirectory;
-        internal static readonly string UserStore = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"clicknwin");
+        internal static readonly string AppDir=Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location);
+        internal static readonly bool Portable=File.Exists(Path.Combine(AppDir,"portable.txt"));
+        internal static readonly string UserStore=Portable?Path.Combine(AppDir,"Data"):Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"clicknwin");
         internal static readonly string MachineStore = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),"clicknwin");
         internal static readonly string Exe = Assembly.GetExecutingAssembly().Location;
         internal static readonly Encoding Oem = Encoding.GetEncoding((int)GetOEMCP());

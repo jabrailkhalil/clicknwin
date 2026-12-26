@@ -6,16 +6,16 @@ namespace Clicknwin {
     internal sealed class SearchResults {
         internal readonly List<Feature> Features=new List<Feature>();
         internal readonly HashSet<string> Apps=new HashSet<string>();
-        internal bool Music;
+        internal bool Music,Removal,ClearBar,Cursor,Selection,Background;
         internal string Correction;
-        internal int Count {get{return Features.Count+Apps.Count+(Music?1:0);}}
+        internal int Count {get{return Features.Count+Apps.Count+(Music?1:0)+(Removal?1:0)+(ClearBar?1:0)+(Cursor?1:0)+(Selection?1:0)+(Background?1:0);}}
     }
 
     // One multilingual index per window. Program discovery is independent of filtering.
     internal sealed class CommandSearch {
         readonly Dictionary<Feature,string> features=Catalog.All.Where(f=>!DirectInstall.Browser(f.Id))
             .ToDictionary(f=>f,f=>Normalize(f.SearchText+" "+Catalog.Sections.First(s=>s.Id==f.Section).SearchText));
-        readonly Dictionary<string,string> apps=TrayApp.All.Concat(DirectInstall.Browsers)
+        readonly Dictionary<string,string> apps=ProgramProfiles.CatalogApps()
             .ToDictionary(a=>a.Id,a=>Normalize(a.SearchText));
         static readonly string music=Normalize(Shell.MusicKeywords);
         static readonly string[] trayQueries={"托盘","启动","startup","tray","автозапуск","трей"};
@@ -46,6 +46,11 @@ namespace Clicknwin {
             }
             foreach(var pair in features)
                 if(ContainsAll(pair.Value,terms,prefixes))results.Features.Add(pair.Key);
+            results.Removal=ContainsAll("удаление программ удалить приложение деинсталлятор uninstaller remove programs uninstall apps registry leftovers остатки реестра 卸载软件 清除注册表",terms,prefixes);
+            results.Selection=ContainsAll("цвет выделение выделения рамка рабочий стол черный selection rectangle highlight black 选择框颜色",terms,prefixes);
+            results.Cursor=ContainsAll("bibata курсор курсоры указатель мышь черный белый темный jepri cursors pointer black white 指针 鼠标",terms,prefixes);
+            results.Background=ContainsAll("громкость колесо колёсиком панель задач сочетание клавиш горячие клавиши hotkey shortcut taskbar volume wheel 音量 快捷键 индекс файлов в фоне background index search работать в фоне фоновый режим автозапуск clicknwin background tray startup 背景 后台运行",terms,prefixes);
+            results.ClearBar=ContainsAll("прозрачная панель задач прозрачность панели taskbar transparency transparent translucent 透明任务栏",terms,prefixes);
             results.Music=ContainsAll(music,terms,prefixes);
             if(results.Count==0&&prefixes)return Match(input,false);
             return results;

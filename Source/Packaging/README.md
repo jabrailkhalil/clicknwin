@@ -1,0 +1,39 @@
+# Windows distribution
+
+Use a fresh staging directory outside the source tree. Build the Windows x64 binaries with Windows PowerShell, .NET Framework 4.8 and WiX Toolset 5. The public development build is unsigned. The maintainer builds the two EXEs with `SignCommunity.ps1 -Mode Build` and `-Mode Search` using the project key instead.
+
+```powershell
+$src = (Resolve-Path .\Source).Path
+$out = [IO.Directory]::CreateDirectory((Join-Path $PWD 'dist\0.21.0')).FullName
+.\Source\build.ps1 -Destination $out
+.\Source\Standalone\BuildSearch.ps1 -Destination $out
+$version = [Reflection.AssemblyName]::GetAssemblyName("$out\clicknwin.exe").Version.ToString(3)
+wix build "$src\Packaging\ClickNWin.wxs" -arch x64 -d Source=$src -d Output=$out -d Version=$version -o "$out\clicknwin-setup.msi" -intermediateFolder "$out\obj" -pdbtype none
+if ($LASTEXITCODE) { throw 'WiX failed' }
+[IO.File]::WriteAllText("$out\version.txt", $version + [char]10, [Text.Encoding]::ASCII)
+$payload = 'clicknwin.exe','ClickNWin.Search.exe','ExplorerTAP.dll','ExplorerTAP-LICENSE.md','ExplorerTAP-2026.4-source.zip','Jepri-Cursors-LICENSE.txt' | ForEach-Object {Join-Path $out $_}
+$payload += "$src\Packaging\portable.txt"
+Compress-Archive -LiteralPath $payload -DestinationPath "$out\clicknwin-portable.zip"
+```
+
+The MSI uses a stable upgrade code, a local Programs directory and Start menu shortcuts. The installed marker selects MSI updates. Keep the two package markers separate. Portable reads its own Data directory and never registers an installation on first run. Explicit changes to Windows or third-party installations can affect the machine.
+
+For the full bundle, add a Packages directory with verified Microsoft Visual C++ x86 and x64 redistributables, DirectX June 2010, .NET Framework 4.8.1 web installer, .NET repair tool and the pinned Click’n’Translate installer. Verify distributor signatures, sizes, hashes and redistribution terms before packaging. Use the same portable payload in both ZIP files. Network installers and WinGet can still require a connection.
+
+## Publishing
+
+Sign the MSI with the same project certificate as the executables. Use the Windows SDK SignTool with SHA-256. Keep the private key local. Generate SHA256SUMS.txt and SHA256SUMS.txt.p7s with `SignCommunity.ps1 -Mode Manifest -Directory $out`. The update verifier pins the DER certificate fingerprint, checks the detached signature, then checks the exact file and version hashes. No root store changes are needed. A key change requires a migration release.
+
+```powershell
+.\Source\Checks\Release.ps1 -Directory $out
+.\Source\Checks\Verify.ps1 -Exe "$out\clicknwin.exe"
+```
+
+Attach the six entries listed in the manifest plus both manifest files to a draft release. Compare every uploaded digest with the local files, then publish the stable tag in the form `v0.21.0`. Verify the latest redirect, manual links and update from an earlier version before distributing further.
+
+## Local validation of 0.21.0
+
+- Windows 11 x64. Both the MSI and portable helper upgraded a test build numbered 0.20.99 and relaunched the matching executable. The portable data sentinel survived. Tampered packages, modified signatures and a mismatched release version were rejected.
+- The MSI was uninstalled from the app. A disposable profile verified cancellation, default retention and opt-in data removal with an unrelated neighbor file preserved. Profile cleanup precedes the Windows Installer handoff, so cancelling MSI afterwards does not restore removed data.
+- Real catalog install and removal of PuTTY 0.85 x64. Windows Installer removed ten registered files and ten tracked registry keys. A separate comparison of 5,885 checked entries including PATH and shortcuts returned to baseline. One key could not be read in the additional scan. This was not a comparison of all system state.
+- Run [SearchBenchmark.ps1](../Checks/SearchBenchmark.ps1) with `-Exe` pointing at the main executable from an indexed, writable directory. The script creates disposable files, waits for Windows Search and alternates the order of timed queries. [Raw results](../../docs/search-benchmark-0.21.0.json) exclude rendering and index preparation.

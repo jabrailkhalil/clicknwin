@@ -72,7 +72,7 @@ namespace Clicknwin {
                 if(App.Id=="everything"&&Selected=="direct")return L.T("Классическая светлая 1.4.1.1032 из архива Chocolatey. Проверим подпись и SHA-256.");
                 if(Selected=="winget")return L.T("Пакет ")+Package+L.T(" из каталога WinGet. Загрузку и проверку выполняет Windows.");
                 if(Selected=="store-page")return L.T("Откроется выбор ссылок Microsoft Store для ручной установки.");
-                if(Selected=="local")return L.T("Click'n'Translate 1.8.3 с диска. Проверим размер и SHA-256. Windows может предупредить о сертификате.");
+                if(Selected=="local")return L.T("Click’n’Translate 1.8.3 с диска. Проверим размер и SHA-256. Windows может предупредить о сертификате.");
                 return Shell.InstallHint(App)+(Pick=="auto"&&Alternative?L.T(" Если сервер недоступен, попробуем WinGet."):"");
             }
         }
@@ -100,11 +100,14 @@ namespace Clicknwin {
         internal string Install(){
             return Execute(route=>{
                 if(route=="winget")return Packages.NamedPackage(Package);
+                var watch=route=="local"||route=="github"||route=="majorgeeks"?InstallationLedger.Begin(App.Name):null;
+                string outcome;
                 if(route=="local"){
                     if(App.Id!="translate" || String.IsNullOrEmpty(LocalFile))throw new IOException(L.T("Выберите проверяемый установщик."));
-                    return App.TranslateInstall(LocalFile);
-                }
-                return App.InstallFrom(route);
+                    outcome=App.TranslateInstall(LocalFile);
+                }else outcome=App.InstallFrom(route);
+                if(watch!=null)watch.Finish();
+                return outcome;
             });
         }
         static string Remote(string url,CancellationToken cancel){

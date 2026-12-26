@@ -59,6 +59,15 @@ try{
     $original=$profile.GetValue($null)
     $profile.SetValue($null,[string]$path)
     try{
+        $launcher=$asm.GetType('Clicknwin.MusicLaunch')
+        $choice=$launcher.GetMethod('Preferred',$flags)
+        foreach($on in $true,$false){
+            $launcher.GetMethod('Save',$flags).Invoke($null,@($on))
+            if($choice.Invoke($null,$null) -ne $on){throw 'Player preference'}
+        }
+        [IO.File]::WriteAllText((Join-Path $path 'music-launch.txt'),'unknown.exe')
+        if($choice.Invoke($null,$null)){throw 'Invalid preference'}
+        'PASS music launcher preference and unknown value fallback'
         $look=$asm.GetType('Clicknwin.MusicLook')
         $look.GetMethod('Move',$flags).Invoke($null,@(120))
         $look.GetMethod('Fade',$flags).Invoke($null,@(-10))

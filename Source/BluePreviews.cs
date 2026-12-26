@@ -43,7 +43,7 @@ namespace Clicknwin {
                 }
             }
             if(errors.Count!=0)throw new IOException(String.Join("\r\n",errors));
-            return L.T("Снято старых обложек Click'n'Win: ")+count+".";
+            return L.T("Снято старых обложек Click’n’Win: ")+count+".";
         }
     }
 }

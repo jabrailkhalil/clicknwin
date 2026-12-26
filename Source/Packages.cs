@@ -134,7 +134,7 @@ namespace Clicknwin {
             string path=Path.Combine(Platform.UserStore,"winget-install.lock");Platform.EnsureNormal(path);
             FileStream guard;
             try{guard=new FileStream(path,FileMode.OpenOrCreate,FileAccess.Write,FileShare.None);}
-            catch(IOException e){if((e.HResult&65535)==32)throw new IOException(L.T("В другом окне Click'n'Win уже выполняется установка."));throw;}
+            catch(IOException e){if((e.HResult&65535)==32)throw new IOException(L.T("В другом окне Click’n’Win уже выполняется установка."));throw;}
             using(guard)return install();
         }
         static string InstallSelection(string id){
@@ -160,17 +160,22 @@ namespace Clicknwin {
             if(!File.Exists(exe))throw new FileNotFoundException(L.T("В этой учётной записи недоступен WinGet. Установите «Установщик приложений» из Microsoft Store."));
             return exe;
         }
-        static string InstallWithWinget(string package){
+        internal static string InstallWithWinget(string package){
+            string source=package.StartsWith("msstore:",StringComparison.Ordinal)?"msstore":"winget";
+            if(source=="msstore")package=package.Substring(8);
+            if(!System.Text.RegularExpressions.Regex.IsMatch(package,@"\A[A-Za-z0-9][A-Za-z0-9_.+\-]{0,180}\z"))throw new InvalidDataException(package);
             string exe=WinGetPath();
-            string query="list --exact --id "+package+" --source winget --disable-interactivity --accept-source-agreements";
+            string query="list --exact --id "+package+" --source "+source+" --disable-interactivity --accept-source-agreements";
             var before=RunWinget(exe,query);
             if(before.Code==0)return L.T("Уже установлено: ")+package+".\r\n"+before.Text.Trim();
             if(before.Code!=unchecked((int)0x8A150014))throw new IOException(L.T("WinGet не смог проверить пакет ")+package+".\r\n"+before.Text);
-            string args="install --exact --id "+package+" --source winget --silent --disable-interactivity --accept-package-agreements --accept-source-agreements";
+            string args="install --exact --id "+package+" --source "+source+" --no-upgrade --silent --disable-interactivity --accept-package-agreements --accept-source-agreements";
+            var watch=source=="winget"?InstallationLedger.Begin(package):null;
             var result=RunWinget(exe,args);
             if(result.Code!=0 && result.Code!=3010 && result.Code!=unchecked((int)0x8A15002B))throw new IOException("WinGet ("+result.Code.ToString("X8")+").\r\n"+result.Text);
             var installed=RunWinget(exe,query);
             if(installed.Code!=0)throw new IOException(L.T("WinGet не подтвердил наличие пакета.\r\n")+installed.Text);
+            if(watch!=null)watch.Finish();
             return installed.Text.Trim()+(result.Code==3010?L.T("\r\nТребуется перезагрузка."):"");
         }
         internal static List<string> ManagedApps(){

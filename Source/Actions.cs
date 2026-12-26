@@ -24,7 +24,7 @@ namespace Clicknwin {
             thread.SetApartmentState(ApartmentState.STA);thread.Start();return t.Task;
         }
         void EnableControls(bool enable){
-            shelf.IsEnabled=body.IsEnabled=navigation.IsEnabled=themeButton.IsEnabled=search.IsEnabled=enable;refreshButton.IsEnabled=languageButton.IsEnabled=enable;
+            purchaseBar.IsEnabled=guideButton.IsEnabled=shelf.IsEnabled=body.IsEnabled=navigation.IsEnabled=themeButton.IsEnabled=search.IsEnabled=enable;refreshButton.IsEnabled=languageButton.IsEnabled=enable;
             progress.Visibility=enable?Visibility.Collapsed:Visibility.Visible;
         }
         async void RunAction(string name,Func<Task<Outcome>> work){
@@ -41,6 +41,7 @@ namespace Clicknwin {
         }
         void Operate(Feature f,bool? toggle){
             if(busy)return;
+            if(f.Id=="clip-history"){ClipboardHistory();return;}
             if(f.Id=="clipboard-text"){TextDialog();return;}
             if(f.Id=="mouse"){PointerDialog();return;}
             if(f.Id=="awake"){AwakeDialog();return;}
@@ -286,7 +287,21 @@ namespace Clicknwin {
                 list.SelectionChanged+=(s,e)=>next.IsEnabled=list.SelectedItem!=null;
                 if(win.ShowDialog()!=true||list.SelectedItem==null)return null;string id=(string)list.SelectedItem;
                 if(!Sheet.Confirm(this,L.T("Удалить приложение?"),id+L.T(" будет удалено через WinGet. Настройки приложения могут быть потеряны."),L.T("Удалить")))return null;
-                return new Outcome(await Task.Run(()=>Packages.Uninstall(id)));
+                var before=await Task.Run(()=>UninstallCatalog.Desktop(CancellationToken.None));
+                var text=await Task.Run(()=>Packages.Uninstall(id));
+                installed=null;
+                var after=await Task.Run(()=>UninstallCatalog.Desktop(CancellationToken.None));
+                var removed=before.Apps.Where(a=>!after.Apps.Any(p=>p.Key==a.Key)).ToList();
+                if(!before.Partial&&!after.Partial&&removed.Count==1&&!UninstallCatalog.Present(removed[0])&&
+                   String.Equals(removed[0].Id,id,StringComparison.OrdinalIgnoreCase)){
+                    var outcome=await AfterRemoval(removed[0]);
+                    Record(RemovalTitle+" · "+removed[0].Name,L.T("Готово"),outcome.Detail);
+                    return outcome;
+                }
+                var details=String.Join("\r\n\r\n",await Task.Run(()=>removed.Take(5).Select(a=>a.Name+"\r\n"+
+                    RemovalReview.Inspect(a.Name,a.Vendor,new List<RemovalTrace>())).ToArray()));
+                return new Outcome(text+"\r\n"+L.S("Нет однозначной связи с записью WinGet. Ключи оставлены.",
+                    "No unique match for the WinGet ID. Registry keys retained.","无法唯一匹配 WinGet ID。已保留注册表项。")+"\r\n"+details,text,true);
             });
         }
     }

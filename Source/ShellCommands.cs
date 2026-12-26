@@ -49,19 +49,19 @@ namespace Clicknwin {
         }
         static readonly string[] Pictures={".png",".jpg",".jpeg",".bmp",".gif",".tiff",".webp"};
         internal static readonly Dictionary<string,string> Titles=new Dictionary<string,string>{
-            {"jpg","Конвертировать в JPG"},{"ico","Конвертировать в ICO"},
+            {"sizes","Размеры папок · FreeSpace"},{"jpg","Конвертировать в JPG"},{"ico","Конвертировать в ICO"},
             {"clear","Очистить буфер обмена"},{"restart","Перезапустить Проводник"},
             {"cmd","Командная строка"},{"regedit","Редактор реестра"},{"extract","Извлечь содержимое"},
             {"media","Обработать видео или звук"},{"picture","Изменить размер и формат"},{"youtube","Скачать с YouTube в эту папку"},
             {"lens","Поиск по изображению в Google"},{"dupes","Найти дубликаты"},{"locked","Проверить занятый файл"},{"pack","Сжать или распаковать"}
         };
-        internal static bool Rich(string verb){return new[]{"media","picture","youtube","lens","dupes","locked","pack"}.Contains(verb);}
+        internal static bool Rich(string verb){return new[]{"sizes","media","picture","youtube","lens","dupes","locked","pack"}.Contains(verb);}
         static IEnumerable<string> Keys(string verb){
             if(!Titles.ContainsKey(verb))throw new ArgumentException("Команда не поддерживается.");
             string[] groups;
             if(verb=="jpg" || verb=="ico")groups=Pictures.Where(x=>verb=="ico" || (x!=".jpg" && x!=".jpeg"))
                 .Select(x=>@"SystemFileAssociations\"+x).ToArray();
-            else if(verb=="extract"||verb=="dupes")groups=new[]{"Directory"};
+            else if(verb=="extract"||verb=="dupes"||verb=="sizes")groups=new[]{"Directory"};
             else if(verb=="media")groups=Media.Movies.Concat(Media.Sounds).Select(x=>@"SystemFileAssociations\"+x).ToArray();
             else if(verb=="lens"||verb=="picture")groups=Media.Pictures.Select(x=>@"SystemFileAssociations\"+x).ToArray();
             else if(verb=="locked")groups=new[]{"*"};

@@ -43,6 +43,9 @@ namespace Clicknwin {
                 try{Clipboard.SetDataObject(report,true);copy.Content=L.T("Скопировано");}catch(COMException){Sheet.Report(this,L.T("Об устройстве"),report);}
             };V.Name(copy,"pc-copy",L.T("Скопировать сведения о компьютере"));V.At(head,copy,1);body.Children.Add(head);
             var metrics=V.Grid(-1,-1,-1);Metric(metrics,0,L.T("Установлено ОЗУ"),pc.MemoryTotal);Metric(metrics,1,L.T("Доступно ОЗУ"),pc.Memory);Metric(metrics,2,L.T("Время работы"),pc.Up);body.Children.Add(metrics);
+            Subhead(L.T("Характеристики"));
+            var details=new StackPanel{Margin=new Thickness(14,0,10,0)};foreach(var row in pc.Rows)InformationRow(details,row.Key,row.Value);
+            body.Children.Add(V.Box(details));
             Subhead(L.T("Питание и хранилище"));
             var list=new StackPanel();
             Action<string,string,string,Button> line=(label,status,hint,button)=>{
@@ -62,9 +65,8 @@ namespace Clicknwin {
                     return new Outcome(L.T("Резерв для обновлений — ")+reserved);
                 })));
             var block=V.Box(list);block.Margin=V.M(0,14);body.Children.Add(block);
-            Subhead(L.T("Характеристики"));
-            var details=new StackPanel{Margin=new Thickness(14,0,10,0)};foreach(var row in pc.Rows)InformationRow(details,row.Key,row.Value);
-            body.Children.Add(V.Box(details));
+            var licenses=V.Btn(LicenseTitle,Licenses);licenses.HorizontalAlignment=HorizontalAlignment.Left;
+            V.Name(licenses,"device-licenses",LicenseTitle);body.Children.Add(licenses);
         }
         void DrawPackages(){
             Heading(L.T("Пакеты Windows"),null);
@@ -79,7 +81,12 @@ namespace Clicknwin {
                 V.At(row,V.Icon("\uE8FD",19));V.At(row,V.Stack(V.Text(title,14,"Ink",true),V.Text(id,12,"Muted")),1);
                 var remove=V.IconButton("\uE711",L.T("Удалить ")+title,()=>{
                     if(!Sheet.Confirm(this,L.T("Удалить «")+title+"»?",id+L.T("\r\nМогут быть удалены локальные данные приложения. Другие пользователи сохранят свою копию."),L.T("Удалить")))return;
-                    RunAction(title,async()=>{try{return new Outcome(await Task.Run(()=>WindowsTools.Remove(id)));}finally{packageNames=null;}});
+                    RunAction(RemovalTitle+" · "+title,async()=>{
+                        try{
+                            await Task.Run(()=>WindowsTools.Remove(id));
+                            return await AfterRemoval(new InstalledApp{Name=title,Id=id,Package=id});
+                        }finally{packageNames=null;installed=null;}
+                    });
                 });
                 V.Name(remove,"remove-"+id,L.T("Удалить ")+title);V.At(row,remove,2);
                 if(list.Children.Count!=0)list.Children.Add(V.Rule());list.Children.Add(row);

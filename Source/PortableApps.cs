@@ -39,7 +39,7 @@ namespace Clicknwin {
             }finally{Marshal.FinalReleaseComObject(shell);}
         }
         internal static string Find(TrayApp app){
-            if(app.Id=="ttb"||app.Id=="beam"||app.Id=="cent"||app.Id=="chrome")return null;
+            if(app.Id=="beam"||app.Id=="cent"||app.Id=="chrome")return null;
             foreach(string process in app.Processes){
                 string name=process+".exe";
                 foreach(string root in new[]{Path.GetDirectoryName(Platform.Exe),Path.Combine(Path.GetDirectoryName(Platform.Exe),"Portable"),

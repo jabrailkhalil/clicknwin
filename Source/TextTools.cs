@@ -18,7 +18,7 @@ namespace Clicknwin {
                     if(!String.IsNullOrEmpty(value))return value;
                 }
             }
-            throw new IOException(L.T("В буфере нет текста. Текст со снимка можно распознать в Click'n'Translate."));
+            throw new IOException(L.T("В буфере нет текста. Текст со снимка можно распознать в Click’n’Translate."));
         }
         internal static void SaveText(string path,string value){
             Platform.AtomicWrite(path,new UTF8Encoding(false).GetBytes(value));

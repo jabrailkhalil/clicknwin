@@ -1,0 +1,1 @@
+Portable mode. Local settings and logs live in Data. Explicit Windows tweaks and third-party installers affect the PC.

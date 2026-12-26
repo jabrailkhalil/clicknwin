@@ -18,66 +18,77 @@ namespace Clicknwin {
         }
         internal static bool Active{get{return Signal("Ready",false);}}
         internal static bool InTray{get{return Signal("Fallback",false);}}
-        internal static bool Linked(string file,bool current){
-            if(!File.Exists(file))return false;
-            Platform.EnsureNormal(file);
-            dynamic shell=Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
-            try{
-                dynamic link=shell.CreateShortcut(file);
-                try{
-                    string target=link.TargetPath;
-                    return (string)link.Arguments==Arguments&&(String.Equals(target,Platform.Exe,StringComparison.OrdinalIgnoreCase)
-                        ||!current&&String.Equals(Path.GetFileName(target),"clicknwin.exe",StringComparison.OrdinalIgnoreCase));
-                }finally{Marshal.FinalReleaseComObject(link);}
-            }finally{Marshal.FinalReleaseComObject(shell);}
+        static readonly LoginComponent Startup=new LoginComponent(Link,Arguments,L.T("Музыка на панели задач · Click’n’Win"));
+        internal static bool Linked(string file,bool current){return Startup.Linked(file,current);}
+        internal static bool Login(){return Startup.Login()||ServiceLogin.Has("music")&&ServiceLogin.Enabled;}
+        internal static bool OlderCopy {get{return Active&&Linked(Link,false)&&!Linked(Link,true);}}
+        internal static string Upgrade(){
+            if(!OlderCopy)return Change(true);
+            Signal("Stop",true);
+            for(int i=0;i<60&&Active;i++)Thread.Sleep(60);
+            if(Active)throw new IOException(L.S("Плеер не ответил. Ярлык оставлен.","The widget did not respond. Startup shortcut retained.","播放器无响应。已保留启动快捷方式。"));
+            Thread.Sleep(180);
+            return Change(true);
         }
-        internal static bool Login(){
-            if(!Linked(Link,true))return false;
-            var state=Registry.GetValue(@"HKEY_CURRENT_USER\"+Platform.Explorer+@"\StartupApproved\StartupFolder",Path.GetFileName(Link),null) as byte[];
-            return state==null||state.Length==0||(state[0]&1)==0;
+        internal static void SetLink(string file,bool on){Startup.SetLink(file,on);}
+        static MusicWindow widget;
+        static Mutex ownerLock;
+        static EventWaitHandle exit,readyFlag,altFlag;
+        internal static bool Hosted{get{return widget!=null;}}
+        internal static void OpenMenu(){if(widget!=null)widget.ControlsMenu();}
+        internal static void EndHosted(){
+            if(ownerLock==null)return;
+            var old=widget;widget=null;
+            if(old!=null)old.Dispose();
+            if(readyFlag!=null){readyFlag.Reset();readyFlag.Dispose();readyFlag=null;}
+            if(altFlag!=null){altFlag.Reset();altFlag.Dispose();altFlag=null;}
+            if(exit!=null){exit.Dispose();exit=null;}
+            ownerLock.ReleaseMutex();ownerLock.Dispose();ownerLock=null;
         }
-        internal static void SetLink(string file,bool on){
-            bool mine=Linked(file,false);
-            if(!on){if(mine)File.Delete(file);return;}
-            if(mine&&Linked(file,true))return;
-            if(!mine&&File.Exists(file))throw new IOException(L.T("Ярлык с таким именем уже занят. Измените его имя в автозагрузке."));
-            Platform.EnsureNormal(file);Directory.CreateDirectory(Path.GetDirectoryName(file));
-            dynamic shell=Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
+        static void Attach(){
+            if(widget!=null||Active)return;
+            bool first;
+            ownerLock=new Mutex(true,Prefix+"Instance",out first);
+            if(!first){ownerLock.Dispose();ownerLock=null;return;}
             try{
-                dynamic link=shell.CreateShortcut(file);
-                try{
-                    link.TargetPath=Platform.Exe;link.Arguments=Arguments;link.WorkingDirectory=Path.GetDirectoryName(Platform.Exe);
-                    link.Description=L.T("Музыка на панели задач · Click'n'Win");link.Save();
-                }finally{Marshal.FinalReleaseComObject(link);}
-            }finally{Marshal.FinalReleaseComObject(shell);}
-            if(!Linked(file,true))throw new IOException(L.T("Не удалось проверить ярлык музыкальной панели."));
+                exit=new EventWaitHandle(false,EventResetMode.ManualReset,Prefix+"Stop");
+                readyFlag=new EventWaitHandle(false,EventResetMode.ManualReset,Prefix+"Ready");
+                altFlag=new EventWaitHandle(false,EventResetMode.ManualReset,Prefix+"Fallback");
+                exit.Reset();readyFlag.Reset();altFlag.Reset();
+                widget=new MusicWindow();
+                widget.HostStop=EndHosted;
+                widget.Start(exit,readyFlag,altFlag);
+            }catch{EndHosted();throw;}
+        }
+        internal static void Resume(){
+            if(Active)return;
+            var shell=Shell.Resident;
+            if(shell!=null){
+                shell.Dispatcher.Invoke(new Action(Attach));
+                for(int i=0;i<120&&!Active;i++)Thread.Sleep(75);
+            }else{
+                using(var child=Process.Start(new ProcessStartInfo(Platform.Exe,Arguments){UseShellExecute=false}))
+                    for(int i=0;i<120&&!Active&&!child.HasExited;i++)Thread.Sleep(75);
+            }
+            if(!Active){Signal("Stop",true);throw new IOException(L.T("Музыкальная панель не запустилась. Проверьте журнал действий."));}
         }
         internal static string Change(bool on){
             if(!on){
-                SetLink(Link,false);Signal("Stop",true);
+                Disable();
                 for(int i=0;i<60&&Active;i++)Thread.Sleep(60);
                 if(Active)throw new IOException(L.T("Музыкальная панель не ответила. Автозапуск выключен."));
                 return L.T("Музыкальная панель и её автозапуск выключены.");
             }
-            bool existed=Linked(Link,false),started=false;
+            bool started=!Active;
             try{
-                if(!Active){
-                    using(var child=Process.Start(new ProcessStartInfo(Platform.Exe,Arguments){UseShellExecute=false})){
-                        for(int i=0;i<120&&!Active&&!child.HasExited;i++)Thread.Sleep(75);
-                        if(!Active)throw new IOException(L.T("Музыкальная панель не запустилась. Проверьте журнал действий."));
-                        started=true;
-                    }
-                }
-                SetLink(Link,true);
-                if(!Login())throw new IOException(L.T("Windows отключила этот ярлык. Включите Click'n'Win Music в разделе «Автозагрузка»."));
-                return InTray?L.T("Нет места на панели задач. Управление доступно в трее через значок Click'n'Win."):L.T("Плеер включён. Нажмите на обложку для выбора источника.");
+                Resume();ServiceLogin.Change("music",true);
+                return L.S("Плеер включён. Обложка открывает выбранное приложение.","Player enabled. Click the cover to open your player.","播放器已启用。点击封面可打开所选播放器。");
             }catch{
-                if(!existed)SetLink(Link,false);
                 if(started)Signal("Stop",true);
                 throw;
             }
         }
-        internal static void Disable(){SetLink(Link,false);Signal("Stop",true);}
+        internal static void Disable(){ServiceLogin.Change("music",false);Signal("Stop",true);}
         internal static int Run(Application app){
             bool owner;
             using(var mutex=new Mutex(true,Prefix+"Instance",out owner)){

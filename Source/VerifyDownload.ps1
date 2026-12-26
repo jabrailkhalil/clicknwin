@@ -17,7 +17,7 @@ try{$pin=[BitConverter]::ToString($sha.ComputeHash($cms.SignerInfos[0].Certifica
 if($pin -cne 'AB623BCAB117CF0AC9A0701FE9DF2CA7BFB1DCFFB81A74C7610E20D647AF784E'){throw 'Wrong project certificate.'}
 $expected=@{}
 foreach($line in ([Text.Encoding]::ASCII.GetString($data).TrimEnd() -split '\r?\n')){
-    if($line -cnotmatch '^([a-f0-9]{64})  (clicknwin(?:-offline\.zip|-portable\.zip|\.exe))$'){throw 'Invalid manifest entry.'}
+    if($line -cnotmatch '^([a-f0-9]{64})  (clicknwin(?:-offline\.zip|-portable\.zip|-setup\.msi|\.exe)|ClickNWin\.Search\.exe|version\.txt)$'){throw 'Invalid manifest entry.'}
     if($expected.ContainsKey($Matches[2])){throw 'Duplicate manifest entry.'}
     $expected[$Matches[2]]=$Matches[1]
 }

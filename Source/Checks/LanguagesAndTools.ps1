@@ -21,7 +21,7 @@ function New-RenamePlan([string[]]$paths,[string]$find,[string]$replacement){
 function Invoke-RenamePlan($plan){$planType.GetMethod('Execute',$ins).Invoke($plan,$null)}
 try{
     $profile.SetValue($null,$root)
-    foreach($pair in 'ru ru','en en','zh zh','fr en','de en'){
+    foreach($pair in 'ru ru','en en','zh zh','fr fr','de de','es es','pt en'){
         $argsPair=$pair.Split(' ')
         if($lang.GetMethod('Resolve',$st).Invoke($null,@('system',$argsPair[0])) -ne $argsPair[1]){throw 'Wrong system language'}
     }
@@ -39,7 +39,17 @@ try{
             if($key.Contains('|') -and $key.Substring($key.IndexOf('|')) -ne $text.Substring($text.IndexOf('|'))){throw "Changed file type filter $key"}
         }
     }
-    foreach($code in 'en','zh','ru','system'){
+    $raw=[IO.StreamReader]::new($a.GetManifestResourceStream('europe.json'))
+    try{$europe=[Web.Script.Serialization.JavaScriptSerializer]::new().DeserializeObject($raw.ReadToEnd())}finally{$raw.Dispose()}
+    foreach($entry in $labels.Values){
+        $key=$entry[0].Trim()
+        if(!$key){continue}
+        $other=$europe[$key]
+        if($other.Length -ne 3){throw "Missing translation for $key"}
+        foreach($x in $other){if(!$x.Trim() -or $x -match '[А-Яа-яЁё�]' -or ($key.Contains('|') -and !$x.EndsWith($key.Substring($key.IndexOf('|'))))){throw $key}}
+    }
+    'PASS de, fr and es UI resources'
+    foreach($code in 'en','zh','ru','fr','de','es','system'){
         $lang.GetMethod('Select',$st).Invoke($null,@($code))
         $lang.GetMethod('Initialize',$st).Invoke($null,$null)
         if($lang.GetProperty('Mode',$st).GetValue($null,$null) -ne $code){throw 'Language not persisted'}

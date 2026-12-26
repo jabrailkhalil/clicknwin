@@ -86,7 +86,7 @@ namespace Clicknwin {
         internal readonly StackPanel Body=new StackPanel();
         internal readonly WrapPanel Actions=new WrapPanel{HorizontalAlignment=HorizontalAlignment.Right};
         internal Sheet(Window parent,string title,string hint,bool big=false){
-            Owner=parent;Language=L.Tag;Title=title+" · Click'n'Win";UseLayoutRounding=true;SnapsToDevicePixels=true;Icon=parent.Icon;WindowStartupLocation=WindowStartupLocation.CenterOwner;
+            Owner=parent;Language=L.Tag;Title=title+" · "+Brand.DisplayName;UseLayoutRounding=true;SnapsToDevicePixels=true;Icon=parent.Icon;WindowStartupLocation=WindowStartupLocation.CenterOwner;
             Brand.Attach(this);
             ShowInTaskbar=false;FontFamily=new FontFamily("Segoe UI Variable Text, Segoe UI");FontSize=14;
             Width=Math.Min(big?720:530,SystemParameters.WorkArea.Width-36);MaxHeight=SystemParameters.WorkArea.Height-40;
@@ -111,9 +111,10 @@ namespace Clicknwin {
             w.ActionButton(action,true,true);return w.ShowDialog()==true;
         }
         internal static void Report(Window parent,string title,string message,bool searchable=false){
-            var w=new Sheet(parent,title,null,true);
-            var box=new TextBox{Text=message,IsReadOnly=true,TextWrapping=TextWrapping.Wrap,AcceptsReturn=true,MinHeight=80,
-                Height=Math.Max(130, Math.Min(355,SystemParameters.WorkArea.Height-295)),FontFamily=new FontFamily("Segoe UI Variable Text, Segoe UI"),
+            bool compact=!searchable&&message.Length<220&&message.Count(ch=>ch=='\n')<4;
+            var w=new Sheet(parent,title,null,!compact);
+            var box=new TextBox{Text=message,IsReadOnly=true,TextWrapping=TextWrapping.Wrap,AcceptsReturn=true,MinHeight=compact?54:80,
+                Height=compact?Double.NaN:Math.Max(120, Math.Min(322,SystemParameters.WorkArea.Height-295)),FontFamily=new FontFamily("Segoe UI Variable Text, Segoe UI"),
                 FontSize=13,Padding=new Thickness(12),VerticalScrollBarVisibility=ScrollBarVisibility.Auto,
                 HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,VerticalContentAlignment=VerticalAlignment.Top,BorderThickness=new Thickness(1)};
             if(searchable){

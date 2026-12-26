@@ -15,9 +15,10 @@ namespace Clicknwin {
         readonly Dictionary<SpaceFolder,SpaceEntry[]> levels=new Dictionary<SpaceFolder,SpaceEntry[]>();
         ListBox list;
         void ResetList(){expanded.Clear();levels.Clear();list=null;}
-        void Navigate(SpaceFolder folder){
+        void Navigate(SpaceFolder folder,bool remember=true){
             if(folder==null)return;
-            current=folder;if(tab==4)tab=0;
+            if(remember&&folder!=current){back.Push(current);forward.Clear();}
+            editing=false;current=folder;if(tab==4)tab=0;
             copies=null;ResetList();Draw();
         }
         void Locate(SpaceEntry item){
@@ -61,27 +62,17 @@ namespace Clicknwin {
         Grid Results(){
             var root=V.Grid(-1);V.Rows(root,0,0,-1);
             var view=current;
-            var summary=V.Grid(42,-1,0,38);summary.Margin=new Thickness(10,11,10,11);
-            var up=Glyph("space-up","\uE74A",L.S("На уровень выше","Up one level","上一级"),()=>Navigate(current.Parent));
-            up.IsEnabled=view.Parent!=null;V.At(summary,up);
-            string path=view.Location;
-            string caption=path;
-            if(path.Length>36){
-                string tail=System.IO.Path.GetFileName(path);
-                caption=path.Substring(0,3)+"…\\"+tail;
-            }
-            var label=Short(caption,15,"Ink",true);label.ToolTip=path;
-            var totals=Short(Totals(view.Files,view.Folders),12,"Muted");totals.Margin=V.M(4,0);totals.ToolTip=totals.Text;
-            var wrap=V.Stack(label,totals);wrap.Margin=new Thickness(4,0,8,0);
-            V.At(summary,wrap,1);
+            var summary=V.Grid(-1,0);summary.Margin=new Thickness(7,7,9,7);
+            var totals=Short(Totals(view.Files,view.Folders)+(result.FromMft?"   ·   MFT":""),12,"Muted");totals.Margin=new Thickness(7,1,0,2);totals.ToolTip=totals.Text;
+            var wrap=V.Stack(Navigation(view),totals);wrap.Margin=new Thickness(0,0,8,0);
+            V.At(summary,wrap);
             bool canChange=result.AllocationKnown&&tab!=4;
             var size=V.Text(Format(view.Measure(disk)),18,"Accent",true);size.HorizontalAlignment=HorizontalAlignment.Right;
             var kind=Short(DiskText+(canChange?"  ⌄":""),12,"Muted");kind.HorizontalAlignment=HorizontalAlignment.Right;
             var metric=V.Flat(V.Stack(size,kind),()=>{if(canChange){disk=!disk;levels.Clear();Draw();}},DiskText);
             metric.Margin=new Thickness(0,0,9,0);metric.Padding=new Thickness(5,0,5,0);
             metric.ToolTip=(disk?DiskHint:SizeHint)+(canChange?"\n"+(disk?Logical:OnDisk)+"   "+Format(view.Measure(!disk)):"");
-            V.Name(metric,"space-metric",DiskText);V.At(summary,metric,2);
-            V.At(summary,Glyph("space-copy","\uE8C8",Copy,()=>CopyPath(path)),3);
+            V.Name(metric,"space-metric",DiskText);V.At(summary,metric,1);
             V.At(root,V.Box(summary));
             var nav=V.Grid(-1,0);nav.Margin=V.M(11,10);
             var tabs=new WrapPanel();
@@ -94,16 +85,18 @@ namespace Clicknwin {
                 L.S("Группировка по расширению","Group files by extension","按扩展名分组"),DupLabel};
             for(int i=0;i<(copies==null?4:5);i++){
                 int k=i;
-                var b=Button("space-tab-"+k,labels[k],()=>SelectTab(k),tab==k);
+                var b=Button("space-tab-"+k,labels[k],()=>{if(k==1)rings=false;SelectTab(k);},tab==k&&(k!=1||!rings));
                 b.Margin=new Thickness(0,0,5,2);b.ToolTip=tips[i];
                 tabs.Children.Add(b);
-            }
-            if(tab==1&&view.Measure(disk)>0){
-                string title=rings?L.S("Плитки","Tiles","矩形"):L.S("Кольца","Rings","圆环");
-                var toggle=Button("space-map-style",title,()=>{rings=!rings;Draw();});
-                toggle.ToolTip=rings?L.S("Показать прямоугольную карту","Show treemap","显示矩形树图"):
-                    L.S("Внешние кольца показывают вложенные папки и файлы","Outer rings show nested folders and files","外环显示子文件夹及文件");
-                toggle.Margin=new Thickness(5,0,0,2);tabs.Children.Add(toggle);
+                if(k!=1)continue;
+                string chartTitle=L.S("Диаграмма","Chart","环形图");
+                var chart=Button("space-map-style",chartTitle,()=>{rings=true;SelectTab(1);},tab==1&&rings);
+                var chartCaption=V.Grid(23,0);
+                V.At(chartCaption,SpaceArt.Icon("chart",18));
+                V.At(chartCaption,new TextBlock{Text=chartTitle,VerticalAlignment=VerticalAlignment.Center},1);
+                chart.Content=chartCaption;chart.Margin=new Thickness(0,0,5,2);
+                chart.ToolTip=L.S("Круговая диаграмма. Нажмите сектор, чтобы открыть папку.","Sunburst chart. Select a sector to explore its folder.","环形图。点击扇区可进入文件夹。");
+                tabs.Children.Add(chart);
             }
             V.At(nav,tabs);
             if(result.Skipped>0){
@@ -225,24 +218,7 @@ namespace Clicknwin {
             ScrollViewer.SetVerticalScrollBarVisibility(list,ScrollBarVisibility.Visible);
             ScrollViewer.SetCanContentScroll(list,true);
             VirtualizingPanel.SetIsVirtualizing(list,true);VirtualizingPanel.SetVirtualizationMode(list,VirtualizationMode.Recycling);
-            var style=new Style(typeof(ListBoxItem));
-            // Constrain recycled containers to the actual viewport when a wide window is resized.
-            var width=new System.Windows.Data.Binding("ActualWidth"){
-                RelativeSource=new System.Windows.Data.RelativeSource(System.Windows.Data.RelativeSourceMode.FindAncestor,typeof(ScrollContentPresenter),1)};
-            style.Setters.Add(new Setter(FrameworkElement.MaxWidthProperty,width));
-            style.Setters.Add(new Setter(Control.PaddingProperty,new Thickness(0)));
-            style.Setters.Add(new Setter(Control.HorizontalContentAlignmentProperty,HorizontalAlignment.Stretch));
-            style.Setters.Add(new Setter(Control.FocusVisualStyleProperty,(Style)Application.Current.FindResource("ControlFocus")));
-            var template=new ControlTemplate(typeof(ListBoxItem));
-            var border=new FrameworkElementFactory(typeof(Border));
-            border.SetValue(Border.BackgroundProperty,new TemplateBindingExtension(Control.BackgroundProperty));
-            border.SetValue(Border.CornerRadiusProperty,new CornerRadius(6));
-            border.AppendChild(new FrameworkElementFactory(typeof(ContentPresenter)));
-            template.VisualTree=border;
-            var selected=new Trigger{Property=ListBoxItem.IsSelectedProperty,Value=true};
-            selected.Setters.Add(new Setter(Control.BackgroundProperty,V.B("Selected")));
-            template.Triggers.Add(selected);
-            style.Setters.Add(new Setter(Control.TemplateProperty,template));list.ItemContainerStyle=style;
+            list.ItemContainerStyle=RowStyle();
             list.ItemTemplate=new DataTemplate(typeof(Row)){VisualTree=new FrameworkElementFactory(typeof(Line))};
             list.PreviewKeyDown+=ListKey;
             list.ItemsSource=Rows();
@@ -273,7 +249,7 @@ namespace Clicknwin {
                 V.At(name,expand,1);
             }
             var body=V.Grid(30,-1);
-            var icon=V.Icon(folder==null?"\uE8A5":"\uE8B7",17,folder==null?"Muted":"Accent");V.At(body,icon);
+            V.At(body,SpaceArt.Item(e,21));
             if(e.Group!=null){
                 string title=TypeName(e.Group);
                 var group=Button("space-type",title,()=>Choose(e));
@@ -317,7 +293,24 @@ namespace Clicknwin {
                 return grid;
             }
             var reveal=Glyph("space-locate","\uE838",Explore,()=>Locate(e));reveal.Focusable=false;V.At(grid,reveal,4);
+            grid.ContextMenu=EntryMenu(e);
+            return grid;
+        }
+        void OpenDirectory(string path){
+            try{
+                if(!Directory.Exists(path))throw new DirectoryNotFoundException(path);
+                Platform.Open(Path.Combine(Platform.Win,"explorer.exe"),Platform.Quote(path));
+            }catch(Exception ex){Sheet.Report(owner,Explore,ex.GetBaseException().Message);}
+        }
+        System.Windows.Controls.ContextMenu EntryMenu(SpaceEntry e){
+            var folder=e.Folder;
             var menu=new System.Windows.Controls.ContextMenu{Style=(Style)Application.Current.FindResource("TrayPopup")};
+            if(e.Group!=null){
+                Command(menu,"space-tree",L.S("Показать в дереве","Show in tree","在树中显示"),()=>ExplorePart(e));
+                Command(menu,"space-group-folder",L.S("Открыть папку в Проводнике","Open folder in Explorer","在资源管理器中打开文件夹"),()=>OpenDirectory(e.Parent.Location));
+                return menu;
+            }
+            if(folder!=null)Command(menu,"space-open",L.S("Открыть папку в Проводнике","Open folder in Explorer","在资源管理器中打开文件夹"),()=>OpenDirectory(e.Location));
             Command(menu,"space-show",Explore,()=>Locate(e));
             Command(menu,"space-path",Copy,()=>CopyPath(e.Location));
             if(folder==null){
@@ -325,8 +318,7 @@ namespace Clicknwin {
                 Command(menu,"space-parent",L.S("К папке в FreeSpace","Show folder in FreeSpace","在 FreeSpace 中显示文件夹"),()=>{tab=0;Navigate(e.Parent);});
                 Command(menu,"space-recycle",L.T("В корзину")+"…",()=>Recycle(e));
             }
-            grid.ContextMenu=menu;
-            return grid;
+            return menu;
         }
     }
 }

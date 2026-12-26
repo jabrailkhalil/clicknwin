@@ -8,15 +8,20 @@ using Icon=System.Drawing.Icon;
 
 namespace Clicknwin {
     internal static class Brand {
-        internal const string DisplayName="Click'n'Win";
-        internal const string Translator="Click'n'Translate";
+        internal const string DisplayName="Click’n’Win";
+        internal const string LegacyName="Click'n'Win";
+        internal const string SearchName=DisplayName+" Search";
+        internal const string Translator="Click’n’Translate";
         // Reuse an existing installation's shortcuts and restore records without creating duplicates.
         internal static string StartupLink(string folder,string suffix){
-            string existing=System.IO.Path.Combine(folder,"ClickNWin"+suffix);
-            return System.IO.File.Exists(existing)?existing:System.IO.Path.Combine(folder,DisplayName+suffix);
+            foreach(string prefix in new[]{DisplayName,LegacyName,"ClickNWin"}){
+                string existing=System.IO.Path.Combine(folder,prefix+suffix);
+                if(System.IO.File.Exists(existing))return existing;
+            }
+            return System.IO.Path.Combine(folder,DisplayName+suffix);
         }
         internal static string StartGroup(string programs){
-            foreach(string previous in new[]{"Click and Win","ClickNWin"})
+            foreach(string previous in new[]{DisplayName,LegacyName,"Click and Win","ClickNWin"})
                 if(System.IO.Directory.Exists(System.IO.Path.Combine(programs,previous)))return previous;
             return DisplayName;
         }
@@ -43,7 +48,7 @@ namespace Clicknwin {
             Icon small=null,large=null;
             Action refresh=()=>{
                 var hwnd=new WindowInteropHelper(window).Handle;
-                if(hwnd==IntPtr.Zero)return;
+                if(hwnd==IntPtr.Zero||Object.ReferenceEquals(window.Icon,SpaceArt.UninstallerIcon))return;
                 double dpi=VisualTreeHelper.GetDpi(window).DpiScaleX;
                 var s=Frame((int)Math.Round(16*dpi));var l=Frame((int)Math.Round(32*dpi));
                 SendMessage(hwnd,0x80,IntPtr.Zero,s.Handle);SendMessage(hwnd,0x80,new IntPtr(1),l.Handle);

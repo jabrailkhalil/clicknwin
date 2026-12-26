@@ -28,7 +28,7 @@ namespace Clicknwin {
         }
         UIElement BuildMap(){
             var parts=Parts(current,15);
-            bool more=parts.Last().Group!=null;
+            bool more=parts.Count!=0&&parts.Last().Group!=null;
             var canvas=new Canvas{ClipToBounds=true};
             V.Name(canvas,"space-map",L.S("Карта занятого места","Storage map","空间分布图"));
             canvas.SizeChanged+=(s,e)=>{
@@ -68,6 +68,7 @@ namespace Clicknwin {
             button.ClipToBounds=true;
             var hint=rest?L.S("Открыть дерево","Show tree","查看树状图"):item.Folder==null?Explore:FolderHint;
             button.ToolTip=item.Name+"\n"+size+"  ·  "+fraction+"\n"+hint;
+            button.ContextMenu=EntryMenu(item);
             V.Name(button,"space-tile-"+start,item.Name+" · "+size);
             Canvas.SetLeft(button,rect.Left+2);Canvas.SetTop(button,rect.Top+2);canvas.Children.Add(button);
         }

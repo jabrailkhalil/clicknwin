@@ -53,7 +53,8 @@ namespace Clicknwin {
                 return info;
         }
         internal static TrayInfo[] ReadPrograms(){
-            return TrayStartup.Read().Concat(Browsers.Select(BrowserInfo)).ToArray();
+            return new[]{new TrayInfo{App=TrayApp.Find,Path=Platform.Exe}}.Concat(
+                TrayStartup.Read().Where(i=>i.App.Id!="everything")).Concat(Browsers.Select(BrowserInfo)).ToArray();
         }
         internal static string Url(string id){
             switch(id){
@@ -148,6 +149,7 @@ namespace Clicknwin {
             if(browser && Locate(id)!=null)return app.Name+L.T(" уже установлен.");
             string file=Fetch(id,Path.Combine(Platform.UserStore,"Downloads"));
             try{
+                var watch=id=="cent"?null:InstallationLedger.Begin(app.Name);
                 if(id=="cent")UnpackCent(file,CentFolder);
                 else using(var locked=File.OpenRead(file)){
                     Verify(id,file);
@@ -162,7 +164,10 @@ namespace Clicknwin {
                     }
                 }
                 for(int i=0;i<15;i++){
-                    if((browser?Locate(id):app.Locate(app.RunningFile()))!=null)return app.Name+L.T(" · установка подтверждена.");
+                    if((browser?Locate(id):app.Locate(app.RunningFile()))!=null){
+                        if(watch!=null)watch.Finish();
+                        return app.Name+L.T(" · установка подтверждена.");
+                    }
                     Thread.Sleep(400);
                 }
                 throw new IOException(L.T("Файлы ")+app.Name+L.T(" не найдены после установки. Проверьте путь или обновите список клавишей F5."));

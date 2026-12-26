@@ -32,11 +32,14 @@ namespace Clicknwin {
         IntPtr hwnd,tray;
         Rect band,space;
         bool probing,disposed;
+        int misses;
         EventWaitHandle stop,ready,fallback;
         int ticks;
         DateTime probeTime;
+        internal Action HostStop;
+        internal void ControlsMenu(){bar.OpenMenu(true);}
         internal MusicWindow(){
-            Title=L.T("Click'n'Win · Музыка");WindowStyle=WindowStyle.None;ResizeMode=ResizeMode.NoResize;
+            Title=L.T("Click’n’Win · Музыка");WindowStyle=WindowStyle.None;ResizeMode=ResizeMode.NoResize;
             AllowsTransparency=true;ShowActivated=false;ShowInTaskbar=false;Background=Brushes.Transparent;
             Topmost=true;UseLayoutRounding=true;Content=bar;Width=MusicSpace.Width;Height=MusicSpace.Height;Left=Top=0;
             SourceInitialized+=(s,e)=>{
@@ -120,9 +123,9 @@ namespace Clicknwin {
             if(MusicSpace.Visible(band))Place(space);
         }
         void TrayMode(bool value){
-            if(value&&icon==null){
+            if(value&&icon==null&&HostStop==null){
                 graphic=Brand.Tray();
-                icon=new Forms.NotifyIcon{Icon=graphic,Text=L.T("Музыка · Click'n'Win")};
+                icon=new Forms.NotifyIcon{Icon=graphic,Text=L.T("Музыка · Click’n’Win")};
                 icon.MouseClick+=(s,e)=>Dispatcher.BeginInvoke(new Action(()=>{if(!disposed)bar.OpenMenu(true);}));
             }
             if(icon!=null&&icon.Visible!=value)icon.Visible=value;
@@ -147,12 +150,18 @@ namespace Clicknwin {
             var result=await Task.Run(()=>MusicSpace.Probe(h,b));
             probing=false;
             if(disposed||h!=tray||b!=band)return;
-            slots=result;space=slots.At(MusicLook.Position);TrayMode(space.IsEmpty);
-            if(MusicSpace.Visible(band))Place(space);
+            var next=result.At(MusicLook.Position);
+            // UI Automation can return a transient empty result while the
+            // shell is animating. Avoid a hide/show cycle on a single miss.
+            if(next.IsEmpty&&!space.IsEmpty&&++misses<2)return;
+            misses=0;slots=result;
+            bool moved=next!=space;space=next;
+            TrayMode(space.IsEmpty);
+            if((moved||!IsVisible)&&MusicSpace.Visible(band))Place(space);
         }
         void Tick(){
             if(disposed)return;
-            if(stop.WaitOne(0)){Dispose();Application.Current.Shutdown();return;}
+            if(stop.WaitOne(0)){if(HostStop!=null)HostStop();else{Dispose();Application.Current.Shutdown();}return;}
             MusicLook.Read();
             bool poll=++ticks%6==0;
             if(poll){

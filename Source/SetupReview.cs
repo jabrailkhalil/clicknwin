@@ -73,8 +73,8 @@ namespace Clicknwin {
                 var app=info.App;bool needed=Selectable(info);
                 var provider=new InstallPlan(app,winget);providers[info]=provider;
                 string detail=needed?provider.Caption+"  ·  "+provider.Hint:
-                    IntegratedBar(info)?L.T("Настраивается в разделе «Оформление»"):L.T("Уже установлено  ·  ")+app.Description;
-                var c=add(app.Id,app.Name,detail,preset.Programs.Contains(app.Id)&&(edit||needed),edit||needed,!needed&&!IntegratedBar(info));
+                    L.T("Уже установлено  ·  ")+app.Description;
+                var c=add(app.Id,app.Name,detail,preset.Programs.Contains(app.Id)&&(edit||needed),edit||needed,!needed);
                 apps.Add(app.Id,c);if(needed)installs.Add(info,c);
             }
             if(installs.Count>0){

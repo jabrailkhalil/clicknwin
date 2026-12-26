@@ -14,10 +14,10 @@ namespace Clicknwin {
             return new Image{Source=ShortcutArt.Tint(icon,tone,size*2),Width=size,Height=size};
         }
         void ProgramColors(TrayInfo[] programs){
-            var installed=programs.Where(ShortcutArt.Supported).OrderBy(x=>x.App.Id=="everything"?0:x.App.Id=="firefox"?1:2).ToArray();
+            var installed=programs.Where(ShortcutArt.Supported).OrderBy(x=>x.App.Id=="firefox"?1:2).ToArray();
             if(installed.Length==0){Sheet.Report(this,L.T("Цвет ярлыков"),L.T("Сначала установите программу или укажите путь к EXE через кнопку «…» в её строке."));return;}
             var w=new Sheet(this,L.T("Цвет ярлыков"),L.T("Изменятся личные ярлыки на рабочем столе, в «Пуске» и на панели задач. Если ярлыка нет, он появится в «Пуск → ")+Brand.StartName+"».",true);
-            var windows=V.Text(L.T("Для Everything потребуется перезапуск. Значок лампы меняется в настройках Softbeam. Другие программы могут показывать свой значок, пока открыты."),13,"Muted");w.Body.Children.Add(windows);
+            var windows=V.Text(L.S("Значок лампы меняется в Softbeam. Перезапустите открытые приложения, чтобы увидеть новый значок.","Change the light icon in Softbeam. Restart open apps to see the new icon.","在 Softbeam 中更改灯光图标。重启已打开的应用以显示新图标。"),13,"Muted");w.Body.Children.Add(windows);
             var checks=new Dictionary<TrayInfo,CheckBox>();var samples=new Dictionary<Image,BitmapSource>();
             var labels=new StackPanel();
             var all=Master("art-all",on=>{foreach(var c in checks.Values)c.IsChecked=on;});

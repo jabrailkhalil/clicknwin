@@ -1,4 +1,4 @@
-param([Parameter(Mandatory=$true)][string]$Exe)
+﻿param([Parameter(Mandatory=$true)][string]$Exe)
 $ErrorActionPreference='Stop'
 Add-Type -AssemblyName WindowsBase,PresentationFramework,PresentationCore,System.Management
 $a=[Reflection.Assembly]::LoadFrom($Exe)
@@ -6,12 +6,14 @@ $st=[Reflection.BindingFlags]'Static,NonPublic'
 $ins=[Reflection.BindingFlags]'Instance,NonPublic'
 $profile=$a.GetType('Clicknwin.ProgramProfiles')
 $readProfile=$profile.GetMethod('Read',$st)
-$ids=[string[]]@('chrome','beam','firefox','translate','everything')
+$ids=[string[]]@('chrome','beam','firefox','translate','find')
 $f=[IO.Path]::Combine([IO.Path]::GetTempPath(),('clicknwin-'+[Guid]::NewGuid().ToString('N')+'.json'))
 try{
     $profile.GetMethod('Save',$st).Invoke($null,@($f,$ids))
     $values=$readProfile.Invoke($null,@($f,0))
     if(($values|Sort-Object) -join ',' -ne (($ids|Sort-Object) -join ',')){throw 'Profile round trip'}
+    [IO.File]::WriteAllText($f,'{"clicknwin":1,"programs":["everything"]}')
+    if(($readProfile.Invoke($null,@($f,0)) -join ',') -ne 'find'){throw 'Legacy search profile'}
     foreach($text in '["WPFInstallfirefox","WPFInstallfirefox","WPFInstallopenrgb","WPFTweaksExample"]','{"WPFInstall":["WPFInstallfirefox","WPFInstallopenrgb"],"Install":{"origin":"example"}}'){
         [IO.File]::WriteAllText($f,$text,[Text.Encoding]::Unicode)
         $values=$readProfile.Invoke($null,@($f,0))

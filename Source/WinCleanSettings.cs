@@ -38,6 +38,16 @@ namespace Clicknwin {
         }
         const string Errors=@"Software\Microsoft\Windows\Windows Error Reporting";
         static readonly Dictionary<string,Value[]> Tweaks=new Dictionary<string,Value[]>{
+            {"taskbar-left",new[]{new Value(Platform.Advanced,"TaskbarAl",0,1)}},
+            {"hide-onedrive",new[]{new Value(@"Software\Classes\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}",Pin,0,1)}},
+            {"web-search",new[]{new Value(@"Software\Policies\Microsoft\Windows\Explorer","DisableSearchBoxSuggestions",1)}},
+            {"copilot-legacy",new[]{new Value(@"Software\Policies\Microsoft\Windows\WindowsCopilot","TurnOffWindowsCopilot",1)}},
+            {"recall-off",new[]{new Value(@"Software\Policies\Microsoft\Windows\WindowsAI","DisableAIDataAnalysis",1)}},
+            {"ad-id",new[]{new Value(@"Software\Microsoft\Windows\CurrentVersion\AdvertisingInfo","Enabled",0,1)}},
+            {"diagnostics-basic",new[]{new Value(@"Software\Policies\Microsoft\Windows\DataCollection","AllowTelemetry",1)}},
+            {"finish-setup",new[]{new Value(@"Software\Microsoft\Windows\CurrentVersion\UserProfileEngagement","ScoobeSystemSettingEnabled",0,1)}},
+            {"audio-ducking",new[]{new Value(@"Software\Microsoft\Multimedia\Audio","UserDuckingPreference",3,1)}},
+            {"quality",new[]{new Value(@"Control Panel\Desktop","JPEGImportQuality",100,85)}},
             {"reports-limit",new[]{new Value(Errors,"MaxArchiveCount",25),new Value(Errors,"MaxQueueCount",25)}},
             {"cache-size",new[]{new Value(Platform.Explorer,"Max Cached Icons","4096")}},
             {"service-split",new[]{new Value(@"SYSTEM\CurrentControlSet\Control","SvcHostSplitThresholdInKB",SplitThreshold())}},
@@ -77,7 +87,7 @@ namespace Clicknwin {
                 new Value(@"Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager","ContentDeliveryAllowed",0,1),
                 new Value(@"Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager","SystemPaneSuggestionsEnabled",0,1)}}
         };
-        internal static bool Admin(string id){return id=="cache-size" || id=="reports-limit" || id=="service-split" || id=="hide-lock" || id=="hide-widgets" || id=="drivers-manual";}
+        internal static bool Admin(string id){return id=="diagnostics-basic"||id=="cache-size" || id=="reports-limit" || id=="service-split" || id=="hide-lock" || id=="hide-widgets" || id=="drivers-manual";}
         static object Get(RegistryKey root,string path,string name){
             using(var key=root.OpenSubKey(path))return key==null?null:key.GetValue(name,null,RegistryValueOptions.DoNotExpandEnvironmentNames);
         }
@@ -102,6 +112,8 @@ namespace Clicknwin {
             return ids;
         }
         internal static bool Read(string id){
+            if(id=="diagnostics-basic"&&Object.Equals(Get(Machine,@"Software\Policies\Microsoft\Windows\DataCollection","AllowTelemetry"),0))
+                throw new IOException(L.S("Уже задан более строгий уровень диагностики.","A stricter diagnostic level is already configured.","已设置更严格的诊断策略。"));
             if(id=="settings-icon")return Places().Contains(SettingsId);
             if(id=="sticky-hotkey")return (HotkeyFlags()&4)==0;
             return Tweaks[id].All(v=>Active(Admin(id)?Machine:User,v));
@@ -173,7 +185,7 @@ namespace Clicknwin {
                     throw;
                 }
             }
-            if(User==Registry.CurrentUser)Platform.Notify(id=="day"?"intl":id=="sticky-hotkey"?"Accessibility":"TraySettings");
+            if(User==Registry.CurrentUser)Platform.Notify(id=="quality"?@"Control Panel\Desktop":id=="audio-ducking"?@"Software\Microsoft\Multimedia\Audio":id=="day"?"intl":id=="sticky-hotkey"?"Accessibility":"TraySettings");
             if(Read(id)!=on)throw new IOException(L.T("Windows не подтвердила настройку."));
         }
     }

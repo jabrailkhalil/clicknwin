@@ -1,0 +1,104 @@
+<div align="center">
+  <img src="Source/Assets/brand.png" alt="" width="84">
+  <h1>Click’n’Win</h1>
+  <strong>Windows 11 à votre façon</strong>
+  <p>Installez vos applications, retrouvez vos fichiers et repérez ce qui prend de la place. Gardez votre sélection dans un profil pour votre prochain PC.</p>
+  <p>Windows 11 x64 · .NET Framework 4.8 · Gratuit · 6 langues</p>
+
+[English](README.md) &nbsp; · &nbsp; [Русский](README.ru.md) &nbsp; · &nbsp; [Deutsch](README.de.md) &nbsp; · &nbsp; **Français** &nbsp; · &nbsp; [Español](README.es.md) &nbsp; · &nbsp; [简体中文](README.zh-CN.md)
+
+[**Télécharger le MSI ↓**](https://github.com/jabrailkhalil/clicknwin/releases/latest/download/clicknwin-setup.msi) &nbsp; · &nbsp; [**Portable ZIP ↓**](https://github.com/jabrailkhalil/clicknwin/releases/latest/download/clicknwin-portable.zip) &nbsp; · &nbsp; [Notes de version](https://github.com/jabrailkhalil/clicknwin/releases/latest) &nbsp; · &nbsp; [clickn.dev](https://clickn.dev/fr/clicknwin/)
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/home-dark-fr.png">
+  <img alt="Click’n’Win · Windows 11 à votre façon" src="docs/home-light-fr.png" width="100%">
+</picture>
+</div>
+
+## Prise en main
+
+| Windows 11 x64 | Choisir un format |
+| --- | --- |
+| [**MSI**](https://github.com/jabrailkhalil/clicknwin/releases/latest/download/clicknwin-setup.msi) | Ajoute Click’n’Win et la recherche au menu Démarrer et enregistre la désinstallation dans Windows. Utilisez un compte standard. |
+| [**Portable ZIP**](https://github.com/jabrailkhalil/clicknwin/releases/latest/download/clicknwin-portable.zip) | Extrayez le ZIP dans un dossier accessible en écriture et lancez clicknwin.exe. Les réglages restent dans Data. Aucun démarrage ni enregistrement automatique. Gardez portable.txt à côté de l’application. |
+| [**Offline ZIP**](https://github.com/jabrailkhalil/clicknwin/releases/latest/download/clicknwin-offline.zip) | L’archive étendue inclut les programmes d’installation de Click’n’Translate, de Visual C++ et de DirectX, ainsi que des outils pour .NET Framework. Certaines opérations nécessitent une connexion internet. |
+| [**Search EXE**](https://github.com/jabrailkhalil/clicknwin/releases/latest/download/ClickNWin.Search.exe) | Click’n’Win Search · *.pdf · *.png · *.docx |
+
+🌐 Le menu du globe permet de suivre Windows ou de choisir une langue. Les nouvelles traductions sont en bêta.
+
+### Applications → Mises à jour
+
+Au démarrage, Click’n’Win interroge GitHub une fois par jour. Confirmez, ignorez une version ou téléchargez-la vous-même. La recherche est facultative. La signature du manifeste, la version et le SHA-256 sont vérifiés avant le redémarrage.
+
+> [!IMPORTANT]
+> Bêta avec certificat autosigné. Windows peut indiquer un éditeur inconnu. Vérifiez le fichier. Si l’antivirus signale une menace, arrêtez et signalez-la.
+>
+> [Sommes SHA-256](https://github.com/jabrailkhalil/clicknwin/releases/latest/download/SHA256SUMS.txt) · [SHA256SUMS.txt.p7s](https://github.com/jabrailkhalil/clicknwin/releases/latest/download/SHA256SUMS.txt.p7s) · [VerifyDownload.ps1](Source/VerifyDownload.ps1)
+
+```powershell
+.\Source\VerifyDownload.ps1 -File .\clicknwin-setup.msi
+```
+
+## Choisissez parmi 249 applications
+
+Filtrez par catégorie, vérifiez la source et installez plusieurs logiciels avec WinGet. Vérifiez le type de paquet avant de choisir entre installateur, application du Store ou archive portable.
+
+![Catalogue WinGet](docs/programs-fr.png)
+
+### Désinstallation
+
+Le catalogue compare certaines clés du registre avant et après installation, sans service de surveillance permanent. Examinez les résidus après désinstallation. Les clés choisies sont sauvegardées avant suppression.
+
+**Essai avec PuTTY 0.85** · Windows Installer a supprimé les 10 fichiers et 10 clés du MSI. Click’n’Win a vérifié qu’il ne restait aucun élément de cette liste. Une clé était inaccessible lors du contrôle élargi.
+
+| MSI | fichiers | clés | restants |
+| :--- | ---: | ---: | ---: |
+| PuTTY 0.85 x64 | 10 | 10 | 0 |
+
+> Sélectionnez Click’n’Win dans Désinstallation pour retirer la version MSI. Les données sont conservées par défaut. L’option envoie réglages, journaux et sauvegardes de fichiers à la corbeille et efface définitivement les sauvegardes de démarrage du registre. Le profil est partagé. Les thèmes actifs et les autres applications restent. Pour le ZIP, quittez et supprimez uniquement le dossier dédié.
+
+## FreeSpace & Click’n’Win Search
+
+Comparez les tailles et ouvrez un secteur dans l’Explorateur. Vérifiez le chemin avant la mise à la corbeille. Recherchez avec un motif comme `*.pdf`.
+
+### Quelle vitesse de recherche ?
+
+| Windows 11 x64 | *.txt |
+| :--- | ---: |
+| Click’n’Win Search | **0.034 ms** |
+| Windows Search (OLE DB) | 13.86 ms |
+
+10 000 fichiers, 100 résultats, médiane de 21 requêtes sur un PC Windows 11. Index prêts, sans affichage. Click’n’Win cherche en mémoire. Windows Search inclut SQL et OLE DB. Construction de notre index mesurée séparément en 22,95 ms.
+
+[Reproduire le test](Source/Checks/SearchBenchmark.ps1) · [JSON](docs/search-benchmark-0.21.0.json) · [FreeSpace / NTFS](docs/freespace-test.md)
+
+## Distinguez vos dossiers par couleur
+
+Choisissez quelques dossiers ou tous. Personnalisez le curseur, les flèches des raccourcis et la barre des tâches. Créez un point de restauration avant de remplacer les icônes système.
+
+![Click’n’Win · Distinguez vos dossiers par couleur](docs/appearance-fr.png)
+
+- **Démarrage** · Glissez un raccourci dans Démarrage. Une seule application en zone de notification gère le lecteur, la barre des tâches et l’index. Sans lancement automatique, démarrez ces fonctions manuellement.
+- **Nettoyage** · Vérifiez le cache. Téléchargements et corbeille nécessitent une sélection explicite. Vider la corbeille est définitif. Même en mode portable, les réglages Windows et les installateurs tiers peuvent modifier le registre.
+
+## Transférer un profil
+
+Exportez un profil JSON et ouvrez-le sur un autre PC. Vérifiez les changements avant de les appliquer. Vous pouvez aussi charger un profil depuis GitHub.
+
+[Explorer + QuickLook](Source/Presets/work.json) · [Dark](Source/Presets/night.json) · [Click’n’Translate + Softbeam](Source/Presets/author.json)
+
+## Compiler et tester
+
+C# · WPF · .NET Framework 4.8 · Windows PowerShell 5.1 · [WiX 5](Source/Packaging)
+
+```powershell
+.\Source\build.ps1 -Destination .\bin
+.\Source\Standalone\BuildSearch.ps1 -Destination .\bin
+powershell.exe -STA -NoProfile -File .\Source\Checks\Verify.ps1 -Exe .\bin\clicknwin.exe
+```
+
+[Checks](Source/Checks) · [Libraries & licenses](Source/Libraries) · [W11 Cursors © Jepri Creations](https://www.deviantart.com/jepricreations) · [Softbeam](Source/Softbeam/README.md) · [GitHub Issues](https://github.com/jabrailkhalil/clicknwin/issues)
+
+---
+
+[clickn.dev](https://clickn.dev/fr/clicknwin/) · [@jabrailkhalil](https://github.com/jabrailkhalil)

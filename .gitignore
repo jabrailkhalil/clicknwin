@@ -3,7 +3,7 @@
 !/.gitignore
 !/.gitattributes
 !/README.md
-!/README.ru.md
+!/README.*.md
 !/Source/
 !/docs/
 **/bin/

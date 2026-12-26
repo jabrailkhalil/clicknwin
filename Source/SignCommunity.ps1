@@ -1,6 +1,6 @@
 ﻿# Windows PowerShell 5.1. Release maintainer only. The private key stays in CurrentUser\My.
 [CmdletBinding()]
-param([Parameter(Mandatory=$true)][ValidateSet('Build','Manifest')][string]$Mode,
+param([Parameter(Mandatory=$true)][ValidateSet('Build','Search','Manifest')][string]$Mode,
       [Parameter(Mandatory=$true)][string]$Directory,[string]$SignToolPath)
 $ErrorActionPreference='Stop'
 $thumb='96E78A481C6E02045FA558F8ABE280D9F09DDF75'
@@ -8,30 +8,33 @@ $cert=Get-Item -LiteralPath "Cert:\CurrentUser\My\$thumb"
 if(!$cert.HasPrivateKey -or $cert.NotBefore -gt (Get-Date) -or $cert.NotAfter -le (Get-Date) -or
    $cert.Subject -ne $cert.Issuer -or $cert.EnhancedKeyUsageList.ObjectId -notcontains '1.3.6.1.5.5.7.3.3'){throw 'Missing or expired project code-signing key.'}
 $folder=[IO.Path]::GetFullPath($Directory)
-$exe=Join-Path $folder 'clicknwin.exe'
+$productName=if($Mode -eq 'Search'){"Click’n’Win Search"}else{"Click’n’Win"}
+$binaryName=if($Mode -eq 'Search'){'ClickNWin.Search.exe'}else{'clicknwin.exe'}
+$exe=Join-Path $folder $binaryName
 function Assert-CommunityBuild{
     $item=Get-Item -LiteralPath $exe
     $sig=Get-AuthenticodeSignature -LiteralPath $exe
-    if($item.VersionInfo.ProductName -cne "Click'n'Win" -or $sig.SignerCertificate.Thumbprint -cne $thumb -or
+    if($item.VersionInfo.ProductName -cne $productName -or $sig.SignerCertificate.Thumbprint -cne $thumb -or
        $sig.Status -notin 'NotTrusted','UnknownError','Valid'){throw 'Unexpected Authenticode signer or file.'}
     "Project Authenticode present. Windows status $($sig.Status)"
 }
-if($Mode -eq 'Build'){
+if($Mode -in 'Build','Search'){
     if(Test-Path -LiteralPath $exe){throw 'Use a fresh build directory.'}
     $tool=Get-Item -LiteralPath $SignToolPath
     $signature=Get-AuthenticodeSignature -LiteralPath $tool.FullName
     if($tool.Name -ine 'signtool.exe' -or $signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation(,|$)'){throw 'Microsoft SDK SignTool required.'}
-    & (Join-Path $PSScriptRoot 'build.ps1') -Destination $folder
-    if((Get-Item -LiteralPath $exe).VersionInfo.ProductName -cne "Click'n'Win" -or
+    $builder=if($Mode -eq 'Search'){'Standalone\BuildSearch.ps1'}else{'build.ps1'}
+    & (Join-Path $PSScriptRoot $builder) -Destination $folder
+    if((Get-Item -LiteralPath $exe).VersionInfo.ProductName -cne $productName -or
         (Get-AuthenticodeSignature -LiteralPath $exe).Status -ne 'NotSigned'){throw 'Unexpected input build.'}
-    & $tool.FullName sign /s My /sha1 $thumb /fd SHA256 /d "Click'n'Win" /du 'https://github.com/jabrailkhalil/clicknwin' $exe
+    & $tool.FullName sign /s My /sha1 $thumb /fd SHA256 /d $productName /du 'https://github.com/jabrailkhalil/clicknwin' $exe
     if($LASTEXITCODE){throw 'Project signing failed.'}
     Assert-CommunityBuild
     return
 }
 Assert-CommunityBuild
 Add-Type -AssemblyName System.Security,System.IO.Compression.FileSystem
-$files='clicknwin.exe','clicknwin-portable.zip','clicknwin-offline.zip'
+$files='clicknwin.exe','ClickNWin.Search.exe','clicknwin-portable.zip','clicknwin-offline.zip','clicknwin-setup.msi','version.txt'
 $hashes=foreach($name in $files){
     $path=Join-Path $folder $name
     if($name -like '*.zip'){

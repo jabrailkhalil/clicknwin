@@ -41,8 +41,8 @@ namespace Clicknwin {
             }
         }
         static bool SuggestedLogin(StartupRow item){
-            return new[]{"beam","translate","everything","ear","quicklook","monitor","bin"}.Contains(item.TrayId)||
-                TrayApp.All.Any(t=>t.Id!="ttb"&&t.Family!=null&&t.Family==item.Family);
+            return new[]{"beam","translate","ear","quicklook","monitor","bin"}.Contains(item.TrayId)||
+                TrayApp.All.Any(t=>t.Family!=null&&t.Family==item.Family);
         }
         void LoginSuggestions(){
             var candidates=startups.Where(SuggestedLogin).OrderByDescending(x=>x.TrayId=="beam"||x.TrayId=="translate").ToArray();
@@ -53,7 +53,7 @@ namespace Clicknwin {
             foreach(var row in candidates){
                 string id=row.TrayId??row.Family;
                 bool can=row.Editable&&!row.On&&!row.Missing&&!row.NeedsAdmin&&!candidates.Any(x=>x.On&&id==(x.TrayId??x.Family))&&selected.Add(id);
-                bool suggest=row.TrayId=="beam"||row.TrayId=="translate"||row.TrayId=="everything";
+                bool suggest=row.TrayId=="beam"||row.TrayId=="translate";
                 var check=Choice(row.Name+(row.On?L.T("  ·  Уже включено"):!can?L.T("  ·  Настраивается отдельно"):""),row.On||can&&suggest);
                 check.IsEnabled=can;check.ToolTip=row.DisplayPath??row.Path??row.Source??row.Name;
                 check.Margin=V.M(10,10);w.Body.Children.Add(V.Rule());w.Body.Children.Add(check);
@@ -107,6 +107,7 @@ namespace Clicknwin {
             var usage=V.Text(L.T("Перетащите ярлык или EXE сюда либо на «Автозагрузку» слева. Подтвердите запуск при входе в Windows."),13,"Muted");usage.Margin=new Thickness(0,0,14,0);
             V.At(guidance,usage);
             V.At(guidance,Preset("startup",L.T("Выбрать программы для входа в Windows. Изменения потребуют подтверждения."),LoginSuggestions),1);shelf.Children.Add(guidance);
+            BackgroundSettings();
             var list=new StackPanel{Background=System.Windows.Media.Brushes.Transparent,MinHeight=240};
             var drop=new Border{Child=list,Background=System.Windows.Media.Brushes.Transparent};
             V.Name(drop,"startup-drop",L.T("Перетащите сюда ярлыки или EXE"));body.Children.Add(drop);
@@ -114,7 +115,7 @@ namespace Clicknwin {
             Action draw=()=>{
                 list.Children.Clear();placeholder.Visibility=field.Text==""?Visibility.Visible:Visibility.Collapsed;
                 startupSearch=field.Text;
-                var visible=startups.Where(x=>(!onlyOn||x.On)&&(x.Name+" "+x.Source+" "+x.Path+" "+x.Entry).IndexOf(startupSearch.Trim(),StringComparison.CurrentCultureIgnoreCase)>=0).ToArray();
+                var visible=startups.Where(x=>!(x.Group=="StartupFolder"&&x.ShortcutArguments==TrayCommand&&String.Equals(x.Path,Platform.Exe,StringComparison.OrdinalIgnoreCase))&&(!onlyOn||x.On)&&(x.Name+" "+x.Source+" "+x.Path+" "+x.Entry).IndexOf(startupSearch.Trim(),StringComparison.CurrentCultureIgnoreCase)>=0).ToArray();
                 if(onlyOn){
                     var reset=V.Flat(V.Text(L.T("Только включённые   ×"),13,"Accent"),()=>{onlyOn=false;Render();},L.T("Сбросить фильтр"));
                     reset.HorizontalAlignment=HorizontalAlignment.Left;reset.Padding=new Thickness(6,4,6,4);list.Children.Add(reset);
@@ -181,7 +182,7 @@ namespace Clicknwin {
             return row;
         }
         void RemoveStartup(StartupRow[] items){
-            var w=new Sheet(this,L.T("Убрать из автозагрузки?"),L.T("Сами приложения останутся на диске. Запись можно вернуть в меню «…» до закрытия Click'n'Win."),true);
+            var w=new Sheet(this,L.T("Убрать из автозагрузки?"),L.T("Сами приложения останутся на диске. Запись можно вернуть в меню «…» до закрытия Click’n’Win."),true);
             var checks=items.Select(x=>Choice(x.Name+"  ·  "+x.Source,items.Length==1)).ToArray();
             var all=Master("startup-all",on=>{foreach(var b in checks)b.IsChecked=on;});
             if(checks.Length>1){w.Body.Children.Add(all);w.Body.Children.Add(V.Rule());}

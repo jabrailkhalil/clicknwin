@@ -16,7 +16,7 @@ namespace Clicknwin {
         readonly Dictionary<string,SweepResult> cleaned=new Dictionary<string,SweepResult>();
         void CancelInspection(){if(inspection!=null){inspection.Cancel();inspection=null;}}
         void ResetPage(){
-            CancelInspection();inspectionError=null;caches=null;startups=null;driverEntries=null;pc=null;packageNames=null;
+            CancelInspection();inspectionError=null;availableUpdates=null;caches=null;installed=null;startups=null;driverEntries=null;pc=null;packageNames=null;
             cleaned.Clear();checkedCaches.Clear();cleanResult=null;
         }
         async void InspectPage<T>(Func<CancellationToken,T> request,Action<T> done){

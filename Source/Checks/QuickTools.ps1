@@ -22,8 +22,8 @@ try{
     $bad=$false
     $noText=[Windows.DataObject]::new()
     $noText.SetData([Windows.DataFormats]::Html,'<i>not plain text</i>')
-    try{[void]$text.GetMethod('PlainText',$st).Invoke($null,@($noText))}catch{$bad=$_.Exception.GetBaseException().Message.Contains("Click'n'Translate")}
-    if(!$bad){throw "Missing Click'n'Translate guidance"}
+    try{[void]$text.GetMethod('PlainText',$st).Invoke($null,@($noText))}catch{$bad=$_.Exception.GetBaseException().Message.Contains("Click’n’Translate")}
+    if(!$bad){throw "Missing Click’n’Translate guidance"}
     $joined=$text.GetMethod('OneLine',$st).Invoke($null,@("a  b  "+[Environment]::NewLine+"  "+[Environment]::NewLine+"c"))
     if($joined -cne 'a  b c'){throw 'Line normalization lost spaces'}
 }finally{if([IO.File]::Exists($path)){[IO.File]::Delete($path)}}

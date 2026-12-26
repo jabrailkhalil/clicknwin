@@ -1,0 +1,162 @@
+using System;
+using System.IO;
+using System.IO.Compression;
+using System.Collections.Generic;
+using System.Linq;
+using System.Net;
+using System.Diagnostics;
+using System.Security.Cryptography;
+using System.Security.Cryptography.Pkcs;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading;
+
+namespace Clicknwin {
+    internal static class AppRelease {
+        internal const string Releases="https://github.com/jabrailkhalil/clicknwin/releases/";
+        const string Pin="AB623BCAB117CF0AC9A0701FE9DF2CA7BFB1DCFFB81A74C7610E20D647AF784E";
+        const string Index="SHA256SUMS.txt",Zip="clicknwin-portable.zip",Installer="clicknwin-setup.msi";
+        static readonly string[] Files={"ClickNWin.Search.exe","ExplorerTAP.dll","ExplorerTAP-LICENSE.md","ExplorerTAP-2026.4-source.zip","Jepri-Cursors-LICENSE.txt","clicknwin.exe"};
+        internal static readonly Version Current=typeof(AppRelease).Assembly.GetName().Version;
+        internal static bool Installed{get{return File.Exists(Path.Combine(Platform.AppDir,"installed.txt"))&&!Platform.Portable;}}
+        internal static string Package{get{return Installed?Installer:Zip;}}
+        internal static bool OwnInstall(InstalledApp app){
+            return Installed&&app.Msi&&app.Name==Brand.DisplayName&&app.Vendor=="clickn.dev"&&
+                String.Equals(app.Folder,Platform.AppDir,StringComparison.OrdinalIgnoreCase);
+        }
+        static InvalidDataException Invalid(){return new InvalidDataException(L.S("Подпись, версия или содержимое обновления не прошли проверку.","Update signature, version or contents failed verification.","更新签名、版本或内容验证失败。"));}
+        static string Hash(byte[] bytes){using(var sha=SHA256.Create())return BitConverter.ToString(sha.ComputeHash(bytes)).Replace("-","");}
+        static byte[] Fetch(string uri,int limit){
+            var request=(HttpWebRequest)WebRequest.Create(uri);
+            request.UserAgent="ClickNWin/"+Current.ToString(3);request.Timeout=20000;request.ReadWriteTimeout=20000;
+            request.MaximumAutomaticRedirections=5;
+            using(var response=(HttpWebResponse)request.GetResponse()){
+                if(response.StatusCode!=HttpStatusCode.OK||response.ResponseUri.Scheme!="https"||response.ContentLength>limit)throw Invalid();
+                using(var input=response.GetResponseStream())using(var data=new MemoryStream()){
+                    var buffer=new byte[65536];int n;
+                    while((n=input.Read(buffer,0,buffer.Length))>0){if(data.Length+n>limit)throw Invalid();data.Write(buffer,0,n);}
+                    return data.ToArray();
+                }
+            }
+        }
+        internal static Version Latest(){
+            // The public latest URL also works when the anonymous API quota is exhausted.
+            var request=(HttpWebRequest)WebRequest.Create(Releases+"latest");
+            request.Method="HEAD";request.UserAgent="ClickNWin/"+Current.ToString(3);
+            request.Timeout=15000;request.MaximumAutomaticRedirections=4;
+            using(var response=(HttpWebResponse)request.GetResponse()){
+                string prefix=Releases+"tag/v",uri=response.ResponseUri.AbsoluteUri;
+                if(!uri.StartsWith(prefix,StringComparison.Ordinal)||!Regex.IsMatch(uri.Substring(prefix.Length),@"\A\d{1,4}\.\d{1,4}\.\d{1,4}\z"))throw Invalid();
+                return new Version(uri.Substring(prefix.Length)+".0");
+            }
+        }
+        internal static string DownloadUrl(Version v,string file){return Releases+"download/v"+v.ToString(3)+"/"+file;}
+        static byte[] Read(string path,int max){
+            Platform.EnsureNormal(path);
+            if(!File.Exists(path)||new FileInfo(path).Length>max)throw Invalid();
+            return File.ReadAllBytes(path);
+        }
+        internal static void Verify(byte[] manifest,byte[] signature,byte[] file,string name,Version version){
+            var cms=new SignedCms(new ContentInfo(manifest),true);
+            cms.Decode(signature);
+            if(!cms.Detached||cms.SignerInfos.Count!=1||cms.SignerInfos[0].DigestAlgorithm.Value!="2.16.840.1.101.3.4.2.1"||
+                Hash(cms.SignerInfos[0].Certificate.RawData)!=Pin)throw Invalid();
+            cms.CheckSignature(true);
+            var expected=new Dictionary<string,string>();
+            foreach(string raw in Encoding.ASCII.GetString(manifest).TrimEnd().Split('\n')){
+                var match=Regex.Match(raw.TrimEnd('\r'),@"\A([a-f0-9]{64})  ([a-z0-9A-Z._-]+)\z");
+                if(!match.Success)throw Invalid();
+                expected.Add(match.Groups[2].Value,match.Groups[1].Value.ToUpperInvariant());
+            }
+            if(expected[name]!=Hash(file)||expected["version.txt"]!=Hash(Encoding.ASCII.GetBytes(version.ToString(3)+"\n")))throw Invalid();
+        }
+        internal static string Stage(Version version){
+            if(version<=Current)throw Invalid();
+            string stage=Path.Combine(Platform.AppDir,".clicknwin-update");
+            Platform.EnsureNormal(stage);Directory.CreateDirectory(stage);
+            string name=Package;
+            var manifest=Fetch(DownloadUrl(version,Index),4096);
+            var sig=Fetch(DownloadUrl(version,Index+".p7s"),32768);
+            var bytes=Fetch(DownloadUrl(version,name),48000000);
+            Verify(manifest,sig,bytes,name,version);
+            Platform.AtomicWrite(Path.Combine(stage,Index),manifest);
+            Platform.AtomicWrite(Path.Combine(stage,Index+".p7s"),sig);
+            Platform.AtomicWrite(Path.Combine(stage,name),bytes);
+            Platform.AtomicWrite(Path.Combine(stage,"version.txt"),Encoding.ASCII.GetBytes(version.ToString(3)));
+            string helper=Path.Combine(stage,"apply.exe");
+            Platform.AtomicWrite(helper,File.ReadAllBytes(Platform.Exe));
+            return helper;
+        }
+        internal static void ReplacePortable(string root,byte[] bundle,Version version){
+            var payload=new Dictionary<string,byte[]>();
+            using(var zip=new ZipArchive(new MemoryStream(bundle),ZipArchiveMode.Read)){
+                foreach(string file in Files){
+                    var e=zip.Entries.Single(x=>x.FullName==file);
+                    if(e.Length<=0||e.Length>36000000)throw Invalid();
+                    using(var s=e.Open())using(var b=new MemoryStream()){s.CopyTo(b);payload.Add(file,b.ToArray());}
+                }
+            }
+            var restored=new Dictionary<string,byte[]>();
+            try{
+                foreach(var pair in payload){
+                    string path=Path.Combine(root,pair.Key);Platform.EnsureNormal(path);
+                    var old=File.Exists(path)?Read(path,48000000):null;
+                    if(old!=null&&Hash(old)==Hash(pair.Value))continue;
+                    Platform.AtomicWrite(path,pair.Value);restored.Add(path,old);
+                    if(Hash(File.ReadAllBytes(path))!=Hash(pair.Value))throw Invalid();
+                }
+                if(new Version(FileVersionInfo.GetVersionInfo(Path.Combine(root,"clicknwin.exe")).FileVersion)!=version)throw Invalid();
+            }catch{
+                foreach(var pair in restored){
+                    if(pair.Value==null)File.Delete(pair.Key);else Platform.AtomicWrite(pair.Key,pair.Value);
+                }
+                throw;
+            }
+        }
+        internal static int Apply(){
+            try{
+                var stage=new DirectoryInfo(Platform.AppDir);
+                if(stage.Name!=".clicknwin-update"||stage.Parent==null)throw Invalid();
+                string root=stage.Parent.FullName;
+                string exe=Path.Combine(root,"clicknwin.exe");
+                if(Hash(Read(exe,48000000))!=Hash(Read(Platform.Exe,48000000)))throw Invalid();
+                bool installed=File.Exists(Path.Combine(root,"installed.txt"))&&!File.Exists(Path.Combine(root,"portable.txt"));
+                string name=installed?Installer:Zip;
+                string file=Path.Combine(stage.FullName,name);
+                string v=Encoding.ASCII.GetString(Read(Path.Combine(stage.FullName,"version.txt"),30));
+                Version version=new Version(v+".0");if(version<=Current)throw Invalid();
+                using(var guard=File.OpenRead(file)){
+                    byte[] data=Read(file,48000000);
+                    Verify(Read(Path.Combine(stage.FullName,Index),4096),Read(Path.Combine(stage.FullName,Index+".p7s"),32768),data,name,version);
+                    for(int i=0;;i++){
+                        try{using(File.Open(exe,FileMode.Open,FileAccess.ReadWrite,FileShare.None)){}break;}
+                        catch(IOException){if(i>120)throw;Thread.Sleep(150);}
+                    }
+                    if(installed){
+                        using(var p=Process.Start(new ProcessStartInfo(Platform.SystemExe("msiexec.exe"),"/i "+Platform.Quote(file)+" /passive /norestart"){UseShellExecute=true})){
+                            p.WaitForExit();if(p.ExitCode==3010)return 0;if(p.ExitCode!=0)throw new IOException("Windows Installer · "+p.ExitCode);
+                        }
+                    }else ReplacePortable(root,data,version);
+                }
+                if(new Version(FileVersionInfo.GetVersionInfo(exe).FileVersion)!=version)throw Invalid();
+                Process.Start(new ProcessStartInfo(exe){UseShellExecute=true,WorkingDirectory=root});return 0;
+            }catch(Exception e){
+                System.Windows.MessageBox.Show("Update failed. "+e.GetBaseException().Message+"\n"+Releases+"latest",Brand.DisplayName);
+                return 1;
+            }
+        }
+        internal static void ClearStage(){
+            string stage=Path.Combine(Platform.AppDir,".clicknwin-update");
+            try{
+                if(!Directory.Exists(stage))return;
+                Platform.EnsureNormal(stage);
+                // Only retire a completed stage belonging to this release.
+                if(Encoding.ASCII.GetString(Read(Path.Combine(stage,"version.txt"),30))!=Current.ToString(3))return;
+                foreach(string file in new[]{"apply.exe",Index,Index+".p7s",Installer,Zip,"version.txt"}){
+                    var path=Path.Combine(stage,file);Platform.EnsureNormal(path);File.Delete(path);
+                }
+                Directory.Delete(stage,false);
+            }catch(Exception){}
+        }
+    }
+}

@@ -206,8 +206,8 @@ try{
     $candidate=$type.GetMethod('Candidate',$st).Invoke($null,@($app))
     $programType=$a.GetType('Clicknwin.TrayApp')
     $direct=$a.GetType('Clicknwin.DirectInstall')
-    $programs=@($programType.GetField('All',$st).GetValue($null))+@($direct.GetField('Browsers',$st).GetValue($null))
-    $sources=@{beam='embedded';translate='github';bin='majorgeeks';ttb='msstore';ear='msstore';monitor='msstore';quicklook='msstore';rgb='direct';firefox='direct';everything='embedded';chrome='direct';edge='direct';cent='direct'}
+    $programs=@($a.GetType('Clicknwin.ProgramProfiles').GetMethod('CatalogApps',$st).Invoke($null,$null) | Where-Object {(TestField $_ 'Id') -ne 'find'})
+    $sources=@{beam='embedded';translate='github';bin='majorgeeks';ear='msstore';monitor='msstore';quicklook='msstore';rgb='direct';firefox='direct';chrome='direct';edge='direct';cent='direct'}
     foreach($program in $programs){
         $id=TestField $program 'Id'
         $route=$sources[$id]
@@ -219,7 +219,7 @@ try{
         $sources.Remove($id)
     }
     if($sources.Count){throw 'Missing installer'}
-    'PASS 13 program routes, with and without WinGet'
+    'PASS 11 program routes, with and without WinGet'
     $store=$key.CreateSubKey('DemoPackage')
     $toggle=$type.GetMethod('SetPackageState',$st)
     $store.SetValue('State',0)

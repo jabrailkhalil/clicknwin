@@ -19,6 +19,9 @@ namespace Clicknwin {
         readonly string initialFolder;
         bool busy,updating,renderPending;
         Grid layout,main,searchArea;ColumnDefinition sideCol;
+        Border searchBox;
+        Button guideButton;
+        void SettingsFocus(){search.Focus();search.SelectAll();}
         StackPanel navigation,body,shelf;ScrollViewer scroll;
         TextBox search;TextBlock searchHint,crumb,status;Button themeButton,refreshButton,languageButton;
         Ellipse statusDot;ProgressBar progress;
@@ -28,25 +31,29 @@ namespace Clicknwin {
         internal Shell(string file){
             initialFolder=file;Title=Brand.DisplayName;FontFamily=new FontFamily("Segoe UI Variable Text, Segoe UI");FontSize=14;
             WindowStartupLocation=WindowStartupLocation.CenterScreen;UseLayoutRounding=true;SnapsToDevicePixels=true;
-            var wa=SystemParameters.WorkArea;Width=Math.Min(1170,wa.Width);Height=Math.Min(827,wa.Height);
+            var wa=SystemParameters.WorkArea;Width=Math.Min(962,Math.Max(735,wa.Width-48));Height=Math.Min(664,Math.Max(480,wa.Height-56));
             MinWidth=Math.Min(735,wa.Width);MinHeight=Math.Min(480,wa.Height);
             SetResourceReference(BackgroundProperty,"Canvas");SetResourceReference(ForegroundProperty,"Ink");
             Icon=Platform.AssetIcon("brand",256);
             Brand.Attach(this);
             SourceInitialized+=(s,e)=>{Skin.Chrome(this);HwndSource.FromHwnd(new WindowInteropHelper(this).Handle).AddHook(WindowsMessage);};
-            Closing+=(s,e)=>{if(busy){e.Cancel=true;SetStatus(L.T("Дождитесь завершения текущего действия."));}};
-            Closed+=(s,e)=>{if(spaceView!=null)spaceView.Stop();noticeTimer.Stop();SystemEvents.UserPreferenceChanged-=Preferences;StopTimer();StopAwake();DesktopWatch.Change(false);ReleaseTray();CancelInspection();};
+            Closing+=(s,e)=>{if(busy){e.Cancel=true;SetStatus(L.T("Дождитесь завершения текущего действия."));}
+                else if(!exitTray&&!standaloneTool&&IsVisible&&initialFolder==null&&StayInTray()&&!Dispatcher.HasShutdownStarted){
+                    e.Cancel=true;MinimizeToTray();ExplainTrayOnce();
+                }
+            };
+            Closed+=(s,e)=>{if(spaceView!=null)spaceView.Stop();if(fileSearch!=null)fileSearch.Stop();noticeTimer.Stop();SystemEvents.UserPreferenceChanged-=Preferences;StopTimer();StopAwake();DesktopWatch.Change(false);ReleaseTray();CancelInspection();};
             SystemEvents.UserPreferenceChanged+=Preferences;
             Build();Render();SizeChanged+=(s,e)=>{
-                sideCol.Width=new GridLength(ActualWidth<940?201:224);
+                sideCol.Width=new GridLength(ActualWidth<850?181:211);
                 FitSidebar();
-                if(e.WidthChanged && (page=="home"||page=="icons"||page=="tray") && !busy && IsLoaded)ScheduleRender();
+                if(e.WidthChanged && (page=="home"||page=="icons"||page=="tray"&&programSection==0&&(e.PreviousSize.Width<950)!=(e.NewSize.Width<950)||page=="appearance"&&(e.PreviousSize.Width<858)!=(e.NewSize.Width<858)) && !busy && IsLoaded)ScheduleRender();
             };
             Loaded+=(s,e)=>ReadProgramsAsync();
             Activated+=(s,e)=>{
                 if(!IsLoaded||busy||updating)return;
                 InvalidatePrograms();
-                if(search.Text.Length>0||page!="startup"&&page!="clean"&&page!="space"&&page!="device"&&page!="packages")ScheduleRender();
+                if(search.Text.Length>0||!(page=="tray"&&programSection!=0)&&page!="uninstall"&&page!="startup"&&page!="clean"&&page!="space"&&page!="device"&&page!="packages")ScheduleRender();
             };
             PreviewKeyDown+=KeyDownHandler;
             if(initialFolder!=null){
@@ -63,6 +70,8 @@ namespace Clicknwin {
             }}));
         }
         IntPtr WindowsMessage(IntPtr hwnd,int msg,IntPtr wp,IntPtr lp,ref bool handled){
+            if(msg==0xFF&&wheel)ScrollVolume(lp);
+            if(msg==0x312&&wp.ToInt32()==QuickId&&!busy){RestoreTray();OpenSearch();handled=true;}
             if(msg==0x312 && wp.ToInt32()==0x4914){
                 try{string result=PinWindows.Toggle();Record(L.T("Поверх окон"),L.T("Готово"),result);SetStatus(result);}
                 catch(Exception e){SetStatus(e.Message);Record(L.T("Поверх окон"),L.T("Ошибка"),e.Message);}
@@ -90,102 +99,149 @@ namespace Clicknwin {
         }
         void KeyDownHandler(object sender,KeyEventArgs e){
             if(busy)return;
-            if(e.Key==Key.K && Keyboard.Modifiers==ModifierKeys.Control){search.Focus();search.SelectAll();e.Handled=true;}
+            if(e.Key==Key.F&&Keyboard.Modifiers==(ModifierKeys.Control|ModifierKeys.Shift)){OpenSearch();e.Handled=true;}
+            else if(e.Key==Key.K && Keyboard.Modifiers==ModifierKeys.Control){SettingsFocus();e.Handled=true;}
+            else if(e.Key==Key.L&&Keyboard.Modifiers==ModifierKeys.Control&&SpaceVisible&&spaceView!=null){
+                spaceView.EditPath();e.Handled=true;
+            }
             else if(e.Key==Key.F&&Keyboard.Modifiers==ModifierKeys.Control&&SpaceVisible&&spaceView!=null&&spaceView.FindFiles())e.Handled=true;
             else if(e.Key==Key.F5&&!busy){Reload();e.Handled=true;}
             else if(e.Key==Key.Escape&&search.Text.Length!=0){search.Clear();e.Handled=true;}
         }
-        Grid sidebar;
+        Grid sidebar,navViewport;
+        ScrollViewer navScroll;
+        Border navDivider;
+        void FitNavRows(){
+            if(navViewport==null||navViewport.ActualHeight<=0)return;
+            bool paged=navViewport.ActualHeight<12*29+19;
+            navDivider.Visibility=paged?Visibility.Collapsed:Visibility.Visible;
+            navScroll.CanContentScroll=paged;
+            if(!paged){navScroll.Height=Double.NaN;return;}
+            // Keep the footer fixed and scroll the short sidebar by complete items.
+            double available=Math.Max(0,navViewport.ActualHeight-4);
+            var matrix=PresentationSource.FromVisual(this);
+            double dpi=matrix==null?1:matrix.CompositionTarget.TransformToDevice.M22;
+            int rows=Math.Max(1,Math.Min(12,(int)Math.Floor(available/29)));
+            double row=Math.Floor(available*dpi/rows)/dpi;
+            foreach(var button in navigation.Children.OfType<Button>())button.MinHeight=row;
+            navScroll.Height=Math.Min(navViewport.ActualHeight,rows*row+4);
+        }
         void FitSidebar(){
             double h=layout.ActualHeight>0?layout.ActualHeight:ActualHeight-40;
-            bool small=h<637;
-            sidebar.RowDefinitions[0].Height=new GridLength(small?61:84);
-            double available=Math.Max(27,Math.Min(40,Math.Floor((h-(small?116:139))/Math.Max(1,navButtons.Count))));
+            bool small=h<690||ActualWidth<890;
+            sidebar.RowDefinitions[0].Height=new GridLength(small?56:64);
+            double available=Math.Max(29,Math.Min(41,Math.Floor((h-(small?149:164))/Math.Max(1,navButtons.Count))));
             foreach(var n in navButtons.Values){
-                n.MinHeight=available;n.Margin=V.M(0,small?0:2);n.Padding=new Thickness(0,2,0,2);
+                n.MinHeight=available;n.Margin=V.M(0,0);n.Padding=new Thickness(0,1,0,1);
                 var content=(Grid)n.Content;
-                content.ColumnDefinitions[1].Width=new GridLength(small?34:38);
-                ((TextBlock)content.Children[2]).FontSize=small?13:14;
+                content.ColumnDefinitions[1].Width=new GridLength(small?33:35);
+                var label=(TextBlock)content.Children[2];
+                label.FontSize=small?12.5:13.5;
+                if(n==navButtons["uninstall"])label.Text=ActualWidth<850?L.S("Удаление","Uninstaller","卸载应用"):RemovalTitle;
             }
+            FitNavRows();
         }
         void Build(){
             Language=L.Tag;
-            layout=V.Grid(237,-1);layout.SetResourceReference(Panel.BackgroundProperty,"Surface");sideCol=layout.ColumnDefinitions[0];Content=layout;
-            var side=sidebar=new Grid();V.Rows(side,84,-1,0);V.At(layout,side);
-            var brand=V.Grid(44,-1,36);brand.Margin=new Thickness(12,4,6,0);
+            layout=V.Grid(211,-1);layout.SetResourceReference(Panel.BackgroundProperty,"Surface");sideCol=layout.ColumnDefinitions[0];Content=layout;
+            var side=sidebar=new Grid();side.SetResourceReference(Panel.BackgroundProperty,"Side");V.Rows(side,64,43,-1,0);V.At(layout,side);
+            var brand=V.Grid(36,-1,36);brand.Margin=new Thickness(12,4,6,0);
             languageButton=LanguageButton();V.At(brand,languageButton,2);
-            V.At(brand,Brand.Mark(43));
-            var user=V.Text(Brand.DisplayName,17,"Ink",true);
-            var device=V.Text(L.T("Версия ")+typeof(Shell).Assembly.GetName().Version.ToString(3),12,"Muted");device.Margin=V.M(2,0);
-            var name=V.Stack(user,device);name.VerticalAlignment=VerticalAlignment.Center;name.Margin=new Thickness(6,0,0,0);V.At(brand,name,1);V.At(side,brand);
-            navigation=new StackPanel{Margin=new Thickness(12,2,8,2)};
+            V.At(brand,Brand.Mark(34));
+            var user=V.Text(Brand.DisplayName,16,"Ink",true);
+            var device=V.Text(L.T("Версия ")+typeof(Shell).Assembly.GetName().Version.ToString(3),11,"Muted");device.Margin=V.M(2,0);
+            var name=V.Stack(user,device);user.TextWrapping=TextWrapping.NoWrap;device.TextWrapping=TextWrapping.NoWrap;
+            var brandText=new Viewbox{Child=name,StretchDirection=StretchDirection.DownOnly,HorizontalAlignment=HorizontalAlignment.Left,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(6,0,0,0)};
+            V.At(brand,brandText,1);V.At(side,brand);
+            navigation=new StackPanel{Margin=new Thickness(7,2,6,2)};
             AddNav("home",L.T("Главная"),"\uE80F");AddNav("tray",L.T("Программы"),"\uE7F4");
+            AddNav("uninstall",RemovalTitle,"\uE74D");
             AddNav("clean",L.T("Очистка"),"\uE74D");AddNav("space","FreeSpace","\uE9D2");
             EnableSpaceDrop(navButtons["space"]);
-            var separator=V.Rule();separator.Margin=new Thickness(10,8,10,10);navigation.Children.Add(separator);
+            AddNav("find",SpaceView.FindTitle,"\uE721");
+            navButtons["find"].ToolTip=SpaceView.FindTitle+"   ·   Ctrl+Shift+F";
+            navDivider=V.Rule();navDivider.Margin=new Thickness(12,6,12,6);navigation.Children.Add(navDivider);
             foreach(string id in new[]{"appearance","menu","system","drivers","apps","tools"}){
                 var section=Catalog.Sections.Single(x=>x.Id==id);AddNav(id,section.Name,section.Glyph);
             }
-            V.At(side,V.Scroll(navigation),0,1);
-            var foot=new StackPanel{Margin=new Thickness(12,0,8,10)};
+            navViewport=V.Grid(-1);navScroll=V.Scroll(navigation);navScroll.VerticalAlignment=VerticalAlignment.Top;
+            V.At(navViewport,navScroll);V.At(side,navViewport,0,2);
+            navViewport.SizeChanged+=(s,e)=>FitNavRows();
+            var foot=new StackPanel{Margin=new Thickness(7,0,6,6)};
             var line=V.Rule();line.Margin=new Thickness(10,6,10,8);foot.Children.Add(line);
             var startupTab=MakeNav("startup",L.T("Автозагрузка"),"\uE7AD");
             startupTab.ToolTip=L.T("Перетащите сюда ярлыки или EXE");
             EnableStartupDrop(startupTab,true);foot.Children.Add(startupTab);
             foot.Children.Add(MakeNav("journal",L.T("Журнал действий"),"\uE81C"));
             foot.Children.Add(MakeNav("device",L.T("Об устройстве"),"\uE950"));
-            V.At(side,foot,0,2);side.SizeChanged+=(s,e)=>FitSidebar();
-            main=new Grid();main.MaxWidth=1240;V.Rows(main,84,-1,0);V.At(layout,main,1);
+            V.At(side,foot,0,3);side.SizeChanged+=(s,e)=>FitSidebar();
+            main=new Grid();main.MaxWidth=1050;V.Rows(main,59,-1,0);V.At(layout,main,1);
             main.Background=Brushes.Transparent;EnableStartupDrop(main,false);
-            var header=V.Grid(-1,-.82,37,37);header.Margin=new Thickness(28,4,26,0);
-            crumb=V.Text(L.T("Главная"),28,"Ink",true);crumb.FontFamily=new FontFamily("Segoe UI Variable Display, Segoe UI");crumb.Margin=new Thickness(0,0,8,0);
+            var header=V.Grid(-1,37,37,37,37);header.Margin=new Thickness(19,1,15,0);
+            crumb=V.Text(L.T("Главная"),22,"Ink",true);crumb.FontFamily=new FontFamily("Segoe UI Variable Display, Segoe UI");crumb.Margin=new Thickness(0,0,8,0);
             var titleBox=new Viewbox{Child=crumb,Stretch=Stretch.Uniform,StretchDirection=StretchDirection.DownOnly,HorizontalAlignment=HorizontalAlignment.Left,MaxHeight=42};V.At(header,titleBox);
-            searchArea=V.Grid(30,-1,44);searchArea.Margin=new Thickness(4,0,4,0);V.At(searchArea,V.Icon("\uE721",14));
-            search=new TextBox{Background=Brushes.Transparent,BorderThickness=new Thickness(0),Padding=new Thickness(1,1,1,1),FontSize=14};
-            V.Name(search,"Search",L.T("Найти настройку"));V.At(searchArea,search,1);
-            searchHint=V.Text(L.T("Найти настройку"),13,"Muted");searchHint.IsHitTestVisible=false;searchHint.TextWrapping=TextWrapping.NoWrap;searchHint.TextTrimming=TextTrimming.CharacterEllipsis;V.At(searchArea,searchHint,1);
-            var keys=V.Text("Ctrl K",11,"Muted");keys.HorizontalAlignment=HorizontalAlignment.Center;V.At(searchArea,keys,2);
-            searchArea.SizeChanged+=(s,e)=>{searchArea.ColumnDefinitions[2].Width=new GridLength(search.Text.Length==0 && e.NewSize.Width<225?0:44);};
-            keys.SetResourceReference(TextBlock.ForegroundProperty,"Muted");keys.ClipToBounds=true;
-            var clear=V.IconButton("\uE711",L.T("Очистить поиск"),()=>{search.Clear();search.Focus();});clear.Visibility=Visibility.Collapsed;V.At(searchArea,clear,2);
-            var searchBox=V.Box(searchArea,"Card",6,0);searchBox.Height=36;searchBox.Margin=new Thickness(0,0,14,0);V.At(header,searchBox,1);
-            search.GotKeyboardFocus+=(s,e)=>{searchBox.SetResourceReference(Border.BorderBrushProperty,"Accent");};
+            var searchName=L.S("Поиск настроек","Find a setting","搜索设置");
+            searchArea=V.Grid(29,-1,35);
+            var glass=V.Icon("\uE721",14);glass.IsHitTestVisible=false;V.At(searchArea,glass);
+            search=new TextBox{Background=Brushes.Transparent,BorderThickness=new Thickness(0),Padding=new Thickness(0,1,0,1),FontSize=13,MaxLength=160};
+            V.Name(search,"Search",searchName);search.ToolTip=searchName+" · Ctrl+K";V.At(searchArea,search,1);
+            searchHint=V.Text(searchName,12,"Muted");searchHint.IsHitTestVisible=false;searchHint.TextWrapping=TextWrapping.NoWrap;searchHint.TextTrimming=TextTrimming.CharacterEllipsis;V.At(searchArea,searchHint,1);
+            var keys=V.Text("Ctrl K",10,"Muted");keys.HorizontalAlignment=HorizontalAlignment.Center;keys.IsHitTestVisible=false;V.At(searchArea,keys,2);
+            var clear=V.IconButton("\uE711",L.T("Очистить поиск"),()=>{search.Clear();search.Focus();});
+            clear.Height=30;clear.Width=30;clear.Visibility=Visibility.Collapsed;V.At(searchArea,clear,2);
+            searchBox=V.Box(searchArea,"Card",8);searchBox.Height=33;searchBox.Margin=new Thickness(10,0,10,9);V.At(side,searchBox,0,1);
+            searchBox.MouseLeftButtonDown+=(s,e)=>{if(!e.Handled)search.Focus();};
+            search.GotKeyboardFocus+=(s,e)=>searchBox.SetResourceReference(Border.BorderBrushProperty,"Accent");
             search.LostKeyboardFocus+=(s,e)=>searchBox.SetResourceReference(Border.BorderBrushProperty,"Line");
-            search.TextChanged+=(s,e)=>{bool empty=search.Text.Length==0;searchArea.ColumnDefinitions[2].Width=new GridLength(empty && searchArea.ActualWidth<225?0:44);keys.Visibility=searchHint.Visibility=empty?Visibility.Visible:Visibility.Collapsed;clear.Visibility=empty?Visibility.Collapsed:Visibility.Visible;if(body!=null)Render();};
+            search.TextChanged+=(s,e)=>{
+                bool blank=search.Text.Length==0;
+                keys.Visibility=searchHint.Visibility=blank?Visibility.Visible:Visibility.Collapsed;
+                clear.Visibility=blank?Visibility.Collapsed:Visibility.Visible;
+                if(body!=null)Render();
+            };
+            var help=L.S("Подсказки по разделу","Page tips","页面提示");
+            guideButton=V.IconButton("\uE897",help,ToggleGuide);
+            V.Name(guideButton,"page-help",help);V.At(header,guideButton,2);
             themeButton=V.IconButton("\uE793",L.T("Сменить тему интерфейса"),()=>{Skin.Cycle();Skin.Chrome(this);UpdateNav();Render(true);});
-            V.Name(themeButton,"Theme",L.T("Тема интерфейса"));V.At(header,themeButton,2);
+            V.Name(themeButton,"Theme",L.T("Тема интерфейса"));V.At(header,themeButton,3);
             refreshButton=V.IconButton("\uE72C",L.T("Перечитать состояние Windows (F5)"),()=>{Reload();});
-            V.Name(refreshButton,"RefreshState",L.T("Перечитать состояние Windows (F5)"));V.At(header,refreshButton,3);
+            V.Name(refreshButton,"RefreshState",L.T("Перечитать состояние Windows (F5)"));V.At(header,refreshButton,4);
+            var appUpdates=V.IconButton("\uE896",UpdateTitle,OpenUpdates);
+            V.Name(appUpdates,"app-update",UpdateTitle);V.At(header,appUpdates,1);
             V.At(main,header);
-            body=new StackPanel{Margin=new Thickness(28,0,28,24)};
-            var center=V.Grid(-1);V.Rows(center,0,-1);V.At(main,center,0,1);
-            shelf=new StackPanel{Margin=new Thickness(28,0,28,0)};V.At(center,shelf);
+            body=new StackPanel{Margin=new Thickness(19,0,19,24)};
+            var center=V.Grid(-1);V.Rows(center,0,-1,0);V.At(main,center,0,1);
+            purchaseBar=new Border{Margin=new Thickness(19,5,19,12),Visibility=Visibility.Collapsed};V.At(center,purchaseBar,0,2);
+            shelf=new StackPanel{Margin=new Thickness(19,0,19,0)};V.At(center,shelf);
             scroll=V.Scroll(body);V.At(center,scroll,0,1);
-            spaceHost=new Border{Margin=new Thickness(28,0,28,18),Visibility=Visibility.Collapsed};V.At(center,spaceHost,0,1);
+            fileHost=new Border{Margin=new Thickness(19,0,19,18),Visibility=Visibility.Collapsed};V.At(center,fileHost,0,1);
+            spaceHost=new Border{Margin=new Thickness(19,0,19,18),Visibility=Visibility.Collapsed};V.At(center,spaceHost,0,1);
             var bottom=V.Grid(22,-1,0);bottom.Margin=new Thickness(9,1,14,1);
             statusDot=new Ellipse{Width=7,Height=7};statusDot.SetResourceReference(Shape.FillProperty,"Good");V.At(bottom,statusDot);
             status=V.Text(lastStatus,12,"Muted");status.TextTrimming=TextTrimming.CharacterEllipsis;status.TextWrapping=TextWrapping.NoWrap;V.At(bottom,status,1);
             var more=V.Flat(V.Text(L.T("Журнал  \u203A"),12,"Muted"),()=>Go("journal"),L.T("Журнал действий"));more.Padding=new Thickness(10,0,0,0);V.At(bottom,more,2);
-            messageBar=V.Box(bottom,"Card",7);messageBar.Visibility=Visibility.Collapsed;messageBar.Margin=new Thickness(28,3,28,9);V.At(main,messageBar,0,2);
+            messageBar=V.Box(bottom,"Card",7);messageBar.Visibility=Visibility.Collapsed;messageBar.Margin=new Thickness(19,3,19,9);V.At(main,messageBar,0,2);
             progress=new ProgressBar{Height=2,IsIndeterminate=true,Visibility=Visibility.Collapsed,VerticalAlignment=VerticalAlignment.Top,BorderThickness=new Thickness(0)};
             progress.SetResourceReference(Control.ForegroundProperty,"Accent");V.At(main,progress,0,2);UpdateNav();
         }
         Border messageBar;
         Button MakeNav(string id,string label,string glyph){
-            var grid=V.Grid(4,38,-1);
-            var rail=V.Box(null,"Accent",2,0,false);rail.Width=3;rail.Height=18;rail.VerticalAlignment=VerticalAlignment.Center;V.At(grid,rail);
-            V.At(grid,V.Fluent(id=="device"?"board":id=="space"?"file":id=="startup"?"timer":id,21),1);
-            var t=V.Text(label,14,"Ink");t.Margin=new Thickness(1,0,5,0);V.At(grid,t,2);
-            var b=V.Flat(grid,()=>Go(id),label);b.Margin=V.M(0,3);b.Padding=new Thickness(0,7,0,7);b.MinHeight=38;
-            V.Name(b,"nav-"+id,label);navButtons[id]=b;return b;
+            var grid=V.Grid(5,38,-1);
+            var rail=V.Box(null,"Accent",2,0,false);rail.Width=3;rail.Height=15;rail.VerticalAlignment=VerticalAlignment.Center;V.At(grid,rail);
+            string vector=id=="find"?"search":id=="space"?"chart":id=="clean"?"cleanup":id=="drivers"||id=="uninstall"||id=="menu"?id:null;
+            V.At(grid,vector!=null?SpaceArt.Icon(vector,22):V.Fluent(id=="device"?"board":id=="startup"?"timer":id,21),1);
+            var t=V.Text(label,14,"Ink");t.TextTrimming=TextTrimming.CharacterEllipsis;t.Margin=new Thickness(1,0,5,0);V.At(grid,t,2);
+            var b=V.Flat(grid,()=>{if(id=="find")OpenSearch();else Go(id);},label);b.Margin=V.M(0,3);b.Padding=new Thickness(0,7,0,7);b.MinHeight=38;
+            b.ToolTip=label;V.Name(b,"nav-"+id,label);navButtons[id]=b;return b;
         }
         void AddNav(string id,string name,string glyph){navigation.Children.Add(MakeNav(id,name,glyph));}
         void UpdateNav(){
             string active=page=="icons"?"appearance":page=="packages"?"apps":page;
             foreach(var kv in navButtons){
                 bool selected=kv.Key==active && String.IsNullOrWhiteSpace(search==null?null:search.Text);
-                kv.Value.Background=selected?V.B("Selected"):Brushes.Transparent;
+                if(selected)kv.Value.SetResourceReference(Control.BackgroundProperty,"Selected");else kv.Value.Background=Brushes.Transparent;
                 Grid g=(Grid)kv.Value.Content;g.Children[0].Visibility=selected?Visibility.Visible:Visibility.Hidden;
+                ((TextBlock)g.Children[2]).SetResourceReference(TextBlock.ForegroundProperty,selected?"Accent":"Ink");
                 ((TextBlock)g.Children[2]).FontWeight=selected?FontWeights.SemiBold:FontWeights.Normal;
             }
             if(themeButton!=null){
@@ -193,11 +249,12 @@ namespace Clicknwin {
                 themeButton.ToolTip=L.T("Тема интерфейса: ")+(Skin.Mode=="system"?L.T("как в Windows"):Skin.Mode=="dark"?L.T("тёмная"):L.T("светлая"))+L.T(". Нажмите для переключения.");
             }
         }
-        void Reload(){if(SpaceVisible){spaceView.RefreshScan();return;}InvalidatePrograms();ResetPage();Render(true);if(inspection==null&&!waitingForPrograms)SetStatus(L.T("Состояние перечитано из Windows."));else messageBar.Visibility=Visibility.Collapsed;}
+        void Reload(){if(SearchingFiles&&fileSearch!=null){fileSearch.RefreshIndex();return;}if(SpaceVisible){spaceView.RefreshScan();return;}InvalidatePrograms();ResetPage();Render(true);if(inspection==null&&!waitingForPrograms)SetStatus(L.T("Состояние перечитано из Windows."));else messageBar.Visibility=Visibility.Collapsed;}
         void Go(string id){
             if(busy)return;
             if(id=="icons"){appearanceFilter="Значки";id="appearance";}
             if(page!=id)ResetPage();
+            if(id=="tray"){programSection=0;CancelInspection();inspectionError=null;}
             page=id;
             messageBar.Visibility=Visibility.Collapsed;
             // Clearing the search field already invokes Render via TextChanged.
@@ -209,12 +266,18 @@ namespace Clicknwin {
             double offset=keep?scroll.VerticalOffset:0;
             try{
                 waitingForPrograms=false;
+                purchaseBar.Visibility=Visibility.Collapsed;purchaseBar.Child=null;
                 body.Children.Clear();shelf.Children.Clear();UpdateNav();string query=search.Text.Trim();
                 main.AllowDrop=page=="startup" && query.Length==0;
                 bool disk=SpaceVisible;
-                scroll.Visibility=disk?Visibility.Collapsed:Visibility.Visible;
+                ShowGuide(query);
+                fileHost.Visibility=SearchingFiles?Visibility.Visible:Visibility.Collapsed;
+                scroll.Visibility=disk||SearchingFiles?Visibility.Collapsed:Visibility.Visible;
                 spaceHost.Visibility=disk?Visibility.Visible:Visibility.Collapsed;
-                if(disk){
+                if(SearchingFiles){
+                    Heading(SpaceView.FindTitle,null);
+                    if(fileSearch==null)fileHost.Child=fileSearch=new FindView(null,true);
+                }else if(disk){
                     Heading("FreeSpace",null);
                     if(spaceView==null)spaceView=new SpaceView(this);
                     spaceView.Attach(spaceHost);
@@ -222,12 +285,23 @@ namespace Clicknwin {
                     var matches=commands.Find(query);
                     string corrected=matches.Correction==null?"":"  ·  "+L.S("Поиск по запросу «","Showing results for “","搜索「")+
                         matches.Correction+L.S("»","”","」");
-                    Heading(L.T("Результаты поиска"),L.T("Найдено: ")+matches.Count+corrected);
+                    var fromShelf=PackageShelf.Filter(query,null).Count();
+                    Heading(L.T("Результаты поиска"),L.T("Найдено: ")+(matches.Count+fromShelf)+corrected);
+                    if(fromShelf>0){
+                        var link=V.Btn(PackageShelf.Title+"   ·   "+fromShelf+"   ›",()=>{programSection=1;shelfQuery=query;shelfGroup=null;ResetPage();page="tray";search.Clear();});
+                        link.Margin=V.M(0,8);body.Children.Add(link);
+                    }
+                    if(matches.Cursor)body.Children.Add(V.Btn(CursorTheme.Title+" · W11, Bibata",()=>{appearanceFilter="Курсор";Go("appearance");}));
+                    if(matches.Selection)SelectionColorsSetting();
+                    if(matches.Background){BackgroundSettings();ShortcutSettings();}
+                    if(matches.ClearBar)TaskbarSetting();
+                    if(matches.Removal)body.Children.Add(V.Btn(RemovalTitle,()=>Go("uninstall")));
                     if(matches.Apps.Count>0)TrayPage(matches.Apps);
-                    if(matches.Count==0)body.Children.Add(V.Text(L.T("Попробуйте «значки», «кэш» или «драйверы»."),14,"Muted"));
+                    if(matches.Count==0&&fromShelf==0)body.Children.Add(V.Text(L.T("Попробуйте «значки», «кэш» или «драйверы»."),14,"Muted"));
                     else SearchDetails(matches.Features,matches.Music,matches.Apps.Count>0,renderRevision);
                 }else if(page=="home"){Home();}
-                else if(page=="tray"){TrayPage();}
+                else if(page=="tray"){ProgramTabs();if(programSection==1)PackageBrowser();else if(programSection==2)DrawUpdates();else TrayPage();}
+                else if(page=="uninstall"){DrawUninstaller();}
                 else if(page=="clean"){DrawClean();}
                 else if(page=="startup"){DrawStartup();}
                 else if(page=="device"){DrawDevice();}
@@ -339,7 +413,7 @@ namespace Clicknwin {
         }
         static bool PathLike(string path){return path!=null && System.IO.Path.IsPathRooted(path);}
         void History(){
-            Heading(L.T("Журнал действий"),L.T("Локальные результаты, сообщения Windows и ошибки применения."));
+            Heading(L.T("Журнал действий"),null);
             var list=Journal.Read();
             if(list.Count==0){body.Children.Add(V.Box(V.Text(L.T("Здесь появится результат первого действия."),14,"Muted"),"Card",9,16));return;}
             foreach(var e in list.Take(120)){

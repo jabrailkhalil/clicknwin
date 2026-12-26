@@ -36,15 +36,14 @@ namespace Clicknwin {
             }finally{SelectObject(dc,previous);DeleteObject(bmp);DeleteDC(dc);}
         }
         static bool Visible(int a,int b){
-            // Allow the 2/255 alpha marker and one level of rounding in the compositor.
+            // Allow a 1/255 alpha plane and a rounding step in each composition.
             for(int bit=0;bit<24;bit+=8)if(Math.Abs(((a>>bit)&255)-((b>>bit)&255))>3)return true;
             return false;
         }
         static bool Clear(IntPtr h,int size,int colour){
-            int faint=0;
             foreach(int pixel in Pixels(h,size,colour,3)){
                 if(((pixel^colour)&0xffffff)==0)continue;
-                if(Visible(pixel,colour)||++faint>36)return false;
+                if(Visible(pixel,colour))return false;
             }
             return true;
         }
@@ -53,6 +52,11 @@ namespace Clicknwin {
                 IntPtr h;uint id;uint n=PrivateExtractIcons(file,0,size,size,out h,out id,1,0);
                 if(n!=1||h==IntPtr.Zero)throw new IOException(L.T("Windows не смогла прочитать значок размером ")+size+L.T(" пикс. Настройка оставлена без изменений."));
                 try{
+                    // Also exercise a downsampled shell overlay. Explorer may
+                    // draw it smaller than the ICO entry it loaded.
+                    int scaled=Math.Max(8,size*5/8);
+                    if(!Clear(h,scaled,0x243650)||!Clear(h,scaled,0xfae8da))
+                        throw new IOException(L.S("Ошибка масштабирования значка","Icon scaling failed","图标缩放失败")+" · "+size);
                     bool masked=true;
                     foreach(int p in Pixels(h,size,0,1))if((p&0xffffff)!=0xffffff){masked=false;break;}
                     if(!masked||!Clear(h,size,0x243650)||!Clear(h,size,0xfae8da))throw new IOException(L.T("Windows рисует непрозрачный значок размером ")+size+L.T(" пикс. Изменение отменено."));

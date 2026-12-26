@@ -1,4 +1,4 @@
-param([Parameter(Mandatory=$true)][string]$Exe)
+﻿param([Parameter(Mandatory=$true)][string]$Exe)
 $ErrorActionPreference='Stop'
 Add-Type -AssemblyName WindowsBase,PresentationFramework,PresentationCore,System.Xml.Linq
 $a=[Reflection.Assembly]::LoadFrom($Exe)
@@ -82,7 +82,17 @@ try{
     $apps=$a.GetType('Clicknwin.TrayApp')
     $profile=$a.GetType('Clicknwin.StartupProfile')
     RedirectTestField $tray 'Folder' $dir
+    RedirectTestField ($a.GetType('Clicknwin.Platform')) 'UserStore' $dir
     RedirectTestField $apps 'Paths' ('HKEY_CURRENT_USER\'+$base+'\TrayPaths')
+    $shared=$a.GetType('Clicknwin.ServiceLogin')
+    if($shared.GetProperty('Folder',$st).GetValue($null) -cne $dir -or $a.GetType('Clicknwin.Platform').GetField('UserStore',$st).GetValue($null) -cne $dir){throw 'Isolated profile required'}
+    if(!$shared.GetMethod('InitializeDefaults',$st).Invoke($null,$null) -or !$shared.GetProperty('Enabled',$st).GetValue($null)){throw 'Missing first-run login'}
+    $portable=$a.GetType('Clicknwin.Platform').GetField('Portable',$st).GetValue($null)
+    if($a.GetType('Clicknwin.Shell').GetMethod('StayInTray',$st).Invoke($null,$null) -eq $portable){throw 'Tray default must match package mode'}
+    $shared.GetMethod('Configure',$st).Invoke($null,@($false))
+    if($shared.GetMethod('InitializeDefaults',$st).Invoke($null,$null) -or $shared.GetProperty('Enabled',$st).GetValue($null)){throw 'Reset opt out'}
+    $shared.GetMethod('Configure',$st).Invoke($null,@($true))
+    'PASS first launch startup and tray defaults, saved opt-out and explicit opt-in'
     $entries=$tray.GetMethod('Read',$st).Invoke($null,$null)
     $path=[IO.Path]::Combine($dir,'test.xml')
     $profile.GetMethod('Save',$st).Invoke($null,@($path,$entries))
@@ -102,10 +112,11 @@ try{
         foreach($flag in $true,$false){
             $states['beam']=$flag
             [void]$profile.GetMethod('Apply',$st).Invoke($null,@($single,$states))
-            $testLink=[IO.Path]::Combine($dir,'clicknwin-beam.lnk')
-            if([IO.File]::Exists($testLink) -ne $flag){throw 'Startup link'}
+            if([IO.File]::Exists([IO.Path]::Combine($dir,'clicknwin-beam.lnk'))){throw 'Duplicate startup link'}
+            $shared=$a.GetType('Clicknwin.ServiceLogin')
+            if(!$shared.GetProperty('Enabled',$st).GetValue($null,$null) -or $shared.GetMethod('Has',$st).Invoke($null,@('beam')) -ne $flag){throw 'Shared startup setting'}
         }
-        'PASS isolated .lnk creation and removal'
+        'PASS shared startup toggle and no extra Softbeam shortcut'
     }else{'SKIP standalone Softbeam missing or already set to start externally'}
     $adapter=$a.GetType('Clicknwin.SoftbeamAdapter')
     $target=[IO.Path]::Combine($dir,'Softbeam.exe')
@@ -127,7 +138,7 @@ try{
     foreach($f in $fields){$f.Field.SetValue($null,$f.Old)}
     $classes.Dispose();$key.Dispose()
     $user.DeleteSubKeyTree($base,$false)
-    foreach($name in 'test.xml','download.part','sample.txt','clicknwin-beam.lnk','Softbeam.exe'){
+    foreach($name in 'test.xml','download.part','sample.txt','clicknwin-beam.lnk',"Click’n’Win.lnk",'background-services.txt','Softbeam.exe'){
         $p=[IO.Path]::Combine($dir,$name)
         if([IO.Path]::GetDirectoryName($p) -eq $dir -and [IO.File]::Exists($p)){[IO.File]::Delete($p)}
     }

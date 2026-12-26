@@ -1,0 +1,33 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="Click’n’Win" Manufacturer="clickn.dev" Version="$(var.Version)" UpgradeCode="{317A63F4-43DA-4379-808C-DB4CB6139E94}" Language="1033" Codepage="65001" Scope="perUser" InstallerVersion="500">
+    <SummaryInformation Description="Click’n’Win Windows toolkit" Manufacturer="clickn.dev" Codepage="1252" />
+    <MajorUpgrade DowngradeErrorMessage="A newer version of Click’n’Win is already installed." />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high"/>
+    <Icon Id="ProductIcon" SourceFile="$(var.Source)\Assets\brand.ico"/>
+    <Property Id="ARPPRODUCTICON" Value="ProductIcon" />
+    <Property Id="ARPURLINFOABOUT" Value="https://clickn.dev/en/clicknwin/" />
+    <Property Id="ARPNOMODIFY" Value="1"/>
+    <SetProperty Id="ARPINSTALLLOCATION" Value="[INSTALLFOLDER]" After="CostFinalize" Sequence="execute" />
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="ProgramRoot" Name="Programs">
+        <Directory Id="INSTALLFOLDER" Name="ClickNWin">
+          <Component Id="Desktop" Guid="{6401CB13-E42F-42B2-89B0-E33665BBB966}">
+            <RegistryValue Root="HKCU" Key="Software\clickn.dev\ClickNWin" Name="InstalledVersion" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+            <File Id="WinExe" Source="$(var.Output)\clicknwin.exe" />
+            <File Id="SearchExe" Source="$(var.Output)\ClickNWin.Search.exe" />
+            <File Id="Taskbar" Source="$(var.Output)\ExplorerTAP.dll" />
+            <File Id="TaskbarSource" Source="$(var.Output)\ExplorerTAP-2026.4-source.zip" />
+            <File Id="TaskbarLicense" Source="$(var.Output)\ExplorerTAP-LICENSE.md" />
+            <File Id="CursorLicense" Source="$(var.Output)\Jepri-Cursors-LICENSE.txt" />
+            <File Id="InstalledFlag" Source="$(var.Source)\Packaging\installed.txt" />
+            <Shortcut Id="MainLink" Directory="ProgramMenuFolder" Name="Click’n’Win" Target="[#WinExe]" WorkingDirectory="INSTALLFOLDER" Icon="ProductIcon"/>
+            <Shortcut Id="FindLink" Directory="ProgramMenuFolder" Name="Click’n’Win Search" Target="[#SearchExe]" WorkingDirectory="INSTALLFOLDER"/>
+            <RemoveFolder Id="RemoveProduct" Directory="INSTALLFOLDER" On="uninstall"/>
+          </Component>
+        </Directory>
+      </Directory>
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder" />
+    <Feature Id="Main" Title="Click’n’Win" Level="1"><ComponentRef Id="Desktop"/></Feature>
+  </Package>
+</Wix>

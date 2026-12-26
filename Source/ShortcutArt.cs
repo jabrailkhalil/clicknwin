@@ -29,7 +29,7 @@ namespace Clicknwin {
             return null;
         }
         static string StoreId(TrayInfo p){return p.App.Id=="firefox"?DirectInstall.FirefoxFamily+"!App":p.App.Aumid;}
-        internal static bool CanColor(string id){return id!="ttb"&&id!="beam";}
+        internal static bool CanColor(string id){return id!="beam"&&id!="find";}
         internal static bool Supported(TrayInfo p){
             return CanColor(p.App.Id)&&!p.Builtin&&p.Installed&&(p.IsStore||p.App.Accepts(p.Path));
         }
