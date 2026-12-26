@@ -90,7 +90,8 @@ namespace Clicknwin {
         internal readonly SpaceFolder Root;
         internal readonly List<string> Omitted=new List<string>();
         internal long Files,Bytes,Allocated,Folders,Skipped,HardLinks;
-        internal long Reparse,Offline,Inaccessible;
+        internal long Reparse,Offline,Inaccessible,Denied,Missing;
+        int errorSamples;
         internal bool AllocationKnown=true;
         internal readonly DateTime Started=DateTime.Now;
         ManualResetEventSlim running;
@@ -136,14 +137,28 @@ namespace Clicknwin {
             try{scan.Traverse();return scan;}
             finally{scan.running=null;scan.progress=null;}
         }
-        void Skip(SpaceFolder parent,string path,string name=null,uint attributes=0){
+        void Skip(SpaceFolder parent,string path,string name=null,uint attributes=0,int error=0){
             parent.Skipped++;
             lock(Omitted){
                 if((attributes&(0x1000|0x40000|0x400000))!=0)Offline++;
                 else if((attributes&0x400)!=0)Reparse++;
-                else Inaccessible++;
+                else{
+                    Inaccessible++;
+                    if(error==5)Denied++;
+                    if(error==2||error==3)Missing++;
+                    // Keep unreadable system folders visible even on drives with thousands of links.
+                    if(errorSamples<60){
+                        if(Omitted.Count==60)Omitted.RemoveAt(59);
+                        Omitted.Insert(errorSamples++,path);
+                    }
+                    return;
+                }
                 if(Omitted.Count<60)Omitted.Add(name==null?path:path.TrimEnd('\\')+"\\"+name);
             }
+        }
+        void Incomplete(SpaceFolder folder,string path,int error){
+            folder.Unreadable=true;
+            Skip(folder,path,error:error);
         }
         void Check(){
             cancel.ThrowIfCancellationRequested();
@@ -164,14 +179,18 @@ namespace Clicknwin {
             }
         }
         void ReadDirectory(DirectoryBuffer buffer,SpaceFolder dir,string path,bool native){
-            if(!NormalDirectory(path)){dir.Unreadable=true;Skip(dir,path);return;}
             if(native&&Collect(buffer,dir,path))return;
+            // The path-based fallback does not retain a handle. Revalidate it first.
+            uint attributes=GetFileAttributesW(Native(path));
+            if(attributes==UInt32.MaxValue){Incomplete(dir,path,Marshal.GetLastWin32Error());return;}
+            if((attributes&(DirectoryBit|Exclude))!=DirectoryBit){dir.Unreadable=true;Skip(dir,path,null,attributes);return;}
             var wildcard=Native(path.TrimEnd('\\')+@"\*");
             FindData f;
             IntPtr handle=FindFirstFileExW(wildcard,1,out f,0,IntPtr.Zero,2);
             if(handle==Invalid&&Marshal.GetLastWin32Error()==87)handle=FindFirstFileExW(wildcard,1,out f,0,IntPtr.Zero,0);
             if(handle==Invalid){
-                if(Marshal.GetLastWin32Error()!=2){dir.Unreadable=true;Skip(dir,path);}
+                int error=Marshal.GetLastWin32Error();
+                if(error!=2)Incomplete(dir,path,error);
                 return;
             }
             try{
@@ -180,7 +199,8 @@ namespace Clicknwin {
                     if((f.Attributes&(DirectoryBit|Exclude))==0)AllocationKnown=false;
                     Record(dir,path,f.Name,f.Attributes,((long)f.SizeHigh<<32)|f.SizeLow,0,((long)f.WriteHigh<<32)|f.WriteLow,0);
                 }while(FindNextFileW(handle,out f));
-                if(Marshal.GetLastWin32Error()!=18){dir.Unreadable=true;Skip(dir,path);}
+                int error=Marshal.GetLastWin32Error();
+                if(error!=18)Incomplete(dir,path,error);
             }finally{FindClose(handle);}
         }
         // One reader owns a folder until its children are published. Never hold

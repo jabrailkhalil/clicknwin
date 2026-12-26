@@ -22,7 +22,8 @@ namespace Clicknwin {
                 query[0]=7; // StorageDeviceSeekPenaltyProperty, PropertyStandardQuery
                 if(!DeviceIoControl(volume,storageQueryProperty,query,query.Length,reply,reply.Length,out read,IntPtr.Zero)
                     ||read<9||reply[8]!=0)return 1;
-                return Math.Min(4,Environment.ProcessorCount/2);
+                // Keep at least half the logical processors available to foreground work.
+                return Math.Min(8,Environment.ProcessorCount/2);
             }
         }
         sealed class DirectoryBuffer:IDisposable {
@@ -33,10 +34,17 @@ namespace Clicknwin {
         // FILE_ID_BOTH_DIR_INFO (x64). Enumerate directory metadata in batches.
         // File IDs are scoped to this NTFS volume. Reparse points never cross volumes.
         bool Collect(DirectoryBuffer buffer,SpaceFolder folder,string path){
-            const int list=1,share=7,open=3,backupSemantics=0x2000000,openReparse=0x200000;
-            const int fileIdBothDirectoryInfo=10,header=104;
-            using(var handle=CreateFileW(Native(path),list,share,IntPtr.Zero,open,backupSemantics|openReparse,IntPtr.Zero)){
+            const int list=1,share=7,open=3,backupSemantics=0x2000000,openReparse=0x200000,noRecall=0x100000;
+            const int attributeTagInfo=9,fileIdBothDirectoryInfo=10,header=104;
+            using(var handle=CreateFileW(Native(path),list,share,IntPtr.Zero,open,backupSemantics|openReparse|noRecall,IntPtr.Zero)){
                 if(handle.IsInvalid)return false;
+                // Inspect the opened directory itself. A separate path lookup for each
+                // child costs a second filesystem traversal and can race a replacement.
+                if(!GetFileInformationByHandleEx(handle,attributeTagInfo,buffer.Pointer,8))return false;
+                uint attributes=(uint)Marshal.ReadInt32(buffer.Pointer,0);
+                if((attributes&(DirectoryBit|Exclude))!=DirectoryBit){
+                    folder.Unreadable=true;Skip(folder,path,null,attributes);return true;
+                }
                 bool first=true;
                 for(;;){
                     Check();
@@ -45,7 +53,7 @@ namespace Clicknwin {
                         if(code==18)return true;
                         // Never restart a directory already partly visited.
                         if(first)return false;
-                        folder.Unreadable=true;Skip(folder,path);return true;
+                        Incomplete(folder,path,code);return true;
                     }
                     first=false;
                     int offset=0;

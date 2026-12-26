@@ -17,7 +17,7 @@ using Microsoft.Win32;
 [assembly:System.Reflection.AssemblyTitle(Clicknwin.Brand.DisplayName)]
 [assembly:System.Reflection.AssemblyProduct(Clicknwin.Brand.DisplayName)]
 [assembly:System.Reflection.AssemblyDescription("Локальная настройка Windows")]
-[assembly:System.Reflection.AssemblyVersion("0.20.0.0")]
+[assembly:System.Reflection.AssemblyVersion("0.20.1.0")]
 [assembly:System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 namespace Clicknwin {
     internal class Program {

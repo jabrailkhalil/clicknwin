@@ -158,20 +158,48 @@ namespace Clicknwin {
     internal sealed class SpaceSnapshot {
         internal string Root;
         internal DateTime Date;
-        internal readonly Dictionary<string,long> Sizes=new Dictionary<string,long>(StringComparer.Ordinal);
+        // A refresh retains just one name and size per folder. Do not retain the old
+        // scan (incl. all its files), or build hundreds of thousands of absolute
+        // paths and a hash table before starting the next scan.
+        struct FolderSize {
+            internal string Name;
+            internal long Bytes;
+            internal int Depth;
+        }
+        List<FolderSize> folders;
+        Dictionary<string,long> loaded;
         internal static SpaceSnapshot Capture(SpaceScan scan,CancellationToken ct){
+            ct.ThrowIfCancellationRequested();
             var snapshot=new SpaceSnapshot{Root=scan.Root.Name,Date=scan.Started};
+            snapshot.folders=new List<FolderSize>((int)Math.Min(scan.Folders+1,2000000));
+            var parents=new Stack<SpaceFolder>();
             foreach(var folder in scan.FoldersFrom(scan.Root)){
                 ct.ThrowIfCancellationRequested();
-                snapshot.Sizes[folder.Location]=folder.Bytes;
+                while(parents.Count>0&&parents.Peek()!=folder.Parent)parents.Pop();
+                snapshot.folders.Add(new FolderSize{Name=folder.Name,Bytes=folder.Bytes,Depth=parents.Count});
+                if(folder.Children!=null)parents.Push(folder);
             }
             return snapshot;
+        }
+        int Count {get{return loaded==null?folders.Count:loaded.Count;}}
+        IEnumerable<KeyValuePair<string,long>> Entries(){
+            if(loaded!=null){
+                foreach(var pair in loaded)yield return pair;
+                yield break;
+            }
+            var paths=new List<string>();
+            foreach(var f in folders){
+                string path=f.Depth==0?f.Name:paths[f.Depth-1]+"\\"+f.Name;
+                if(paths.Count==f.Depth)paths.Add(path);else paths[f.Depth]=path;
+                if(f.Depth==0)paths[0]=path.TrimEnd('\\');
+                yield return new KeyValuePair<string,long>(path,f.Bytes);
+            }
         }
         internal void Save(string path,CancellationToken ct){
             using(var data=new MemoryStream()){
                 using(var writer=new BinaryWriter(data,Encoding.UTF8,true)){
-                    writer.Write("FreeSpace/1");writer.Write(Root);writer.Write(Date.ToBinary());writer.Write(Sizes.Count);
-                    foreach(var pair in Sizes){ct.ThrowIfCancellationRequested();writer.Write(pair.Key);writer.Write(pair.Value);}
+                    writer.Write("FreeSpace/1");writer.Write(Root);writer.Write(Date.ToBinary());writer.Write(Count);
+                    foreach(var pair in Entries()){ct.ThrowIfCancellationRequested();writer.Write(pair.Key);writer.Write(pair.Value);}
                 }
                 ct.ThrowIfCancellationRequested();
                 Platform.AtomicWrite(path,data.ToArray());
@@ -181,35 +209,42 @@ namespace Clicknwin {
             using(var stream=File.OpenRead(path))
             using(var reader=new BinaryReader(stream,Encoding.UTF8)){
                 if(stream.Length>256L*1024*1024||reader.ReadString()!="FreeSpace/1")throw new InvalidDataException();
-                var report=new SpaceSnapshot{Root=reader.ReadString(),Date=DateTime.FromBinary(reader.ReadInt64())};
+                var report=new SpaceSnapshot{Root=reader.ReadString(),Date=DateTime.FromBinary(reader.ReadInt64()),loaded=new Dictionary<string,long>(StringComparer.Ordinal)};
                 if(report.Root!=root)throw new IOException(L.S("Выберите снимок той же папки или диска.","Choose a snapshot of the same folder or drive.","请选择同一文件夹或驱动器的快照。"));
                 int count=reader.ReadInt32();
                 for(int i=0;i<count;i++){
                     ct.ThrowIfCancellationRequested();
                     string name=reader.ReadString();long length=reader.ReadInt64();
                     if(name.Length>32767||length<0||name!=root&&!name.StartsWith(root.TrimEnd('\\')+"\\",StringComparison.Ordinal))throw new InvalidDataException();
-                    report.Sizes.Add(name,length);
+                    report.loaded.Add(name,length);
                 }
-                if(stream.Position!=stream.Length||!report.Sizes.ContainsKey(root))throw new InvalidDataException();
+                if(stream.Position!=stream.Length||!report.loaded.ContainsKey(root))throw new InvalidDataException();
                 return report;
             }
         }
         internal string Difference(SpaceScan scan,CancellationToken ct){
+            var old=new Dictionary<string,long>(Count,StringComparer.Ordinal);
+            foreach(var pair in Entries()){
+                ct.ThrowIfCancellationRequested();
+                old.Add(pair.Key,pair.Value);
+            }
+            long start=old[Root];
             var now=Capture(scan,ct);
             var changes=new List<KeyValuePair<string,long>>();
-            foreach(var pair in now.Sizes){
+            foreach(var pair in now.Entries()){
                 ct.ThrowIfCancellationRequested();
-                long old;Sizes.TryGetValue(pair.Key,out old);
-                if(pair.Value!=old&&pair.Key!=Root)changes.Add(new KeyValuePair<string,long>(pair.Key,pair.Value-old));
+                long bytes;
+                if(old.TryGetValue(pair.Key,out bytes))old.Remove(pair.Key);
+                if(pair.Value!=bytes&&pair.Key!=Root)changes.Add(new KeyValuePair<string,long>(pair.Key,pair.Value-bytes));
             }
-            foreach(var pair in Sizes){
+            foreach(var pair in old){
                 ct.ThrowIfCancellationRequested();
-                if(pair.Value>0&&!now.Sizes.ContainsKey(pair.Key))changes.Add(new KeyValuePair<string,long>(pair.Key,-pair.Value));
+                if(pair.Value>0)changes.Add(new KeyValuePair<string,long>(pair.Key,-pair.Value));
             }
             Func<long,string> delta=v=>(v>0?"+":v<0?"−":"")+Platform.Size(Math.Abs(v));
             var report=new StringBuilder();
             report.AppendLine(Date.ToString("g")+"  →  "+now.Date.ToString("g"));
-            report.AppendLine(Root+"   ·   "+delta(now.Sizes[Root]-Sizes[Root]));
+            report.AppendLine(Root+"   ·   "+delta(scan.Root.Bytes-start));
             report.AppendLine(L.S("Изменения размера папок с вложениями. Первые 500 по величине. Пропущенные пути могут влиять на результат.",
                 "Folder size changes include subfolders. Top 500 by magnitude. Skipped paths may affect totals.",
                 "包含子文件夹的大小变化，按变化量显示前 500 项。已跳过的路径可能影响结果。"));

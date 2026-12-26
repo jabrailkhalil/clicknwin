@@ -49,7 +49,10 @@ namespace Clicknwin {
             var lines=new List<string>();
             if(result.Reparse>0)lines.Add(L.S("Ссылки и точки повторной обработки","Links and reparse points","链接和重分析点")+"   ·   "+result.Reparse.ToString("N0"));
             if(result.Offline>0)lines.Add(L.S("Требуют загрузки","Require a download","需要下载")+"   ·   "+result.Offline.ToString("N0"));
-            if(result.Inaccessible>0)lines.Add(L.S("Не удалось прочитать","Could not read","无法读取")+"   ·   "+result.Inaccessible.ToString("N0"));
+            if(result.Denied>0)lines.Add(L.S("Отказано в доступе","Access denied","拒绝访问")+"   ·   "+result.Denied.ToString("N0"));
+            if(result.Missing>0)lines.Add(L.S("Путь не найден при сканировании","Path not found during scan","扫描时未找到路径")+"   ·   "+result.Missing.ToString("N0"));
+            long other=result.Inaccessible-result.Denied-result.Missing;
+            if(other>0)lines.Add(L.S("Не удалось прочитать","Could not read","无法读取")+"   ·   "+other.ToString("N0"));
             lines.Add("");
             lines.Add(L.S("Примеры путей за весь анализ, до 60 записей","Sample paths from the whole scan, up to 60 entries","整个扫描中最多 60 个示例路径"));
             lines.AddRange(result.Omitted);

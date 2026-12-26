@@ -60,6 +60,27 @@ try{
     if((FieldValue $empty Matches) -ne 1){throw 'empty directory detection'}
     $text=$snap.GetMethod('Difference',$ins).Invoke($loaded,@($changed,$ct))
     if(!$text.Contains('+1 ') -or !$text.Contains($folder)){throw 'folder size diff'}
+    $liveDiff=$snap.GetMethod('Difference',$ins).Invoke($prior,@($changed,$ct))
+    if($liveDiff -cne $text){throw 'refresh baseline differs from saved snapshot'}
+    $deep=Join-Path $dir 'archives\2025\winter'
+    [void][IO.Directory]::CreateDirectory($deep)
+    [IO.File]::WriteAllBytes((Join-Path $deep 'one.bin'),[byte[]]::new(367))
+    $deepSibling=Join-Path $dir 'archives\2026\winter'
+    [void][IO.Directory]::CreateDirectory($deepSibling)
+    [IO.File]::WriteAllBytes((Join-Path $deepSibling 'two.bin'),[byte[]]::new(258))
+    $extended=ScanTree $dir
+    $baseline=$snap.GetMethod('Capture',$st).Invoke($null,@($extended,$ct))
+    $diff=$snap.GetMethod('Difference',$ins).Invoke($baseline,@($changed,$ct))
+    if(!$diff.Contains($deep) -or !$diff.Contains($deepSibling) -or !$diff.Contains('−367 ') -or !$diff.Contains('−258 ')){throw 'nested snapshot paths'}
+    $skip=$scan.GetMethod('Skip',$ins)
+    foreach($n in 0..64){$skip.Invoke($extended,@((FieldValue $extended Root),[string]$dir,('link'+$n),[uint32]1024,[int]0))}
+    $skip.Invoke($extended,@((FieldValue $extended Root),'sample-denied',$null,[uint32]0,[int]5))
+    $skip.Invoke($extended,@((FieldValue $extended Root),'sample-missing',$null,[uint32]0,[int]3))
+    $examples=FieldValue $extended Omitted
+    if($examples.Count -ne 60 -or $examples[0] -ne 'sample-denied' -or $examples[1] -ne 'sample-missing' -or
+       (FieldValue $extended Denied) -ne 1 -or (FieldValue $extended Missing) -ne 1){throw 'skip classification'}
+    'PASS FreeSpace compact snapshot, nested changes and access failure priority'
+    $changed=ScanTree $dir
     $candidate=(FieldValue $pairs Items)[0]
     if((FieldValue $candidate Name) -ne 'copy.bin'){$candidate=FieldValue $candidate Original}
     MustReject {$report.GetMethod('Verify',$st).Invoke($null,@($candidate))}
@@ -69,7 +90,7 @@ try{
         [void](New-Item -ItemType HardLink -Path (Join-Path $dir 'alias.bin') -Target $first)
         [void](New-Item -ItemType Junction -Path $junction -Target $dir)
         $linked=ScanTree $dir
-        if(!(FieldValue $linked AllocationKnown) -or (FieldValue $linked Allocated) -ne $allocated -or (FieldValue $linked HardLinks) -ne 1 -or (FieldValue $linked Skipped) -ne 1 -or (FieldValue $linked Reparse) -ne 1 -or (FieldValue $linked Files) -ne 5){throw 'links and allocation'}
+        if(!(FieldValue $linked AllocationKnown) -or (FieldValue $linked Allocated) -ne $allocated -or (FieldValue $linked HardLinks) -ne 1 -or (FieldValue $linked Skipped) -ne 1 -or (FieldValue $linked Reparse) -ne 1 -or (FieldValue $linked Files) -ne 7){throw 'links and allocation'}
         MustReject {ScanTree $junction}
         [IO.Directory]::Delete($junction)
         'PASS FreeSpace NTFS allocation, hard links and junction loop'

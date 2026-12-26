@@ -26,7 +26,7 @@
 2. On the home screen, choose **Quick setup**. Review the proposed changes and clear anything you want to skip.
 3. Choose **Apply**. Check **Activity log** to see what changed.
 
-**New in 0.20.0** · [FreeSpace](#freespace) shows which folders and files take up space. Drop a folder on the sidebar, explore the map, then compare scans to see what changed.
+**New in 0.20.1** · [FreeSpace](#freespace) scans supported NTFS SSDs faster and uses less memory when you rescan. Open **Skipped** to see which folders Windows denied access to and which paths disappeared during the scan.
 
 This release uses a self-signed project certificate for clicknwin.exe. Windows may show an unknown publisher or a SmartScreen warning. No certificate needs to be installed. Some Windows changes require administrator approval.
 
@@ -50,7 +50,7 @@ Emptying the Recycle Bin permanently deletes its current contents across drives.
 
 ![FreeSpace showing three levels of a sample folder as concentric rings](docs/freespace-en.png)
 
-Open **FreeSpace** below **Cleanup**, choose a local drive or drop a folder onto the sidebar tab. The scan continues while you use other pages. It reads directory metadata and skips links to other locations, offline placeholders and inaccessible paths. Check **Skipped** for a breakdown and example paths. On supported NTFS solid-state drives, FreeSpace uses up to four readers. Other drives use one.
+Open **FreeSpace** below **Cleanup**, choose a local drive or drop a folder onto the sidebar tab. The scan continues while you use other pages. It reads directory metadata and skips links to other locations, offline placeholders and inaccessible paths. Check **Skipped** for a breakdown and example paths. On supported NTFS solid-state drives, FreeSpace uses up to eight readers, capped at half the logical processor count. Other drives use one.
 
 | To find out… | Use |
 | --- | --- |
