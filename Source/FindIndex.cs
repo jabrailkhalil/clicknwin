@@ -95,60 +95,159 @@ namespace Clicknwin {
             return names.Count==0?Root:Root.TrimEnd('\\')+"\\"+String.Join("\\",names);
         }
 
+        static char Fold(char c){
+            if(c>=128)return Char.ToUpperInvariant(c);
+            return c>='a'&&c<='z'?(char)(c-32):c;
+        }
         static bool Glob(string name,string pattern){
             int p=0,i=0,retry=-1,star=-1;
+            // Match a fixed suffix from the end without retrying every prefix.
+            // A question mark consumes a Unicode scalar, including a UTF-16 pair.
+            if(pattern.Length>0&&pattern[0]=='*'&&pattern.IndexOf('*',1)<0){
+                i=name.Length;
+                for(p=pattern.Length-1;p>0;p--){
+                    if(i==0)return false;
+                    i--;
+                    if(pattern[p]=='?'){
+                        if(i>0&&Char.IsSurrogatePair(name,i-1))i--;
+                    }else if(Fold(name[i])!=Fold(pattern[p]))return false;
+                }
+                return true;
+            }
             while(i<name.Length){
-                if(p<pattern.Length&&(pattern[p]=='?'||Char.ToUpperInvariant(name[i])==Char.ToUpperInvariant(pattern[p]))){p++;i++;}
+                if(p<pattern.Length&&pattern[p]=='?'){p++;i+=Char.IsSurrogatePair(name,i)?2:1;}
+                else if(p<pattern.Length&&Fold(name[i])==Fold(pattern[p])){p++;i++;}
                 else if(p<pattern.Length&&pattern[p]=='*'){star=p++;retry=i;}
                 else if(star<0)return false;
-                else{p=star+1;i=++retry;}
+                else{p=star+1;retry+=Char.IsSurrogatePair(name,retry)?2:1;i=retry;}
             }
             while(p<pattern.Length&&pattern[p]=='*')p++;
             return p==pattern.Length;
         }
-        static string[] Terms(string raw){
-            bool quoted=false;
-            var results=new List<string>();var term=new StringBuilder();
-            foreach(char c in raw.Replace('/','\\')){
-                if(c=='"'){quoted=!quoted;continue;}
-                if(!quoted&&Char.IsWhiteSpace(c)){if(term.Length!=0){results.Add(term.ToString());term.Clear();}}
-                else term.Append(c);
+        static string PlainPath(string path){
+            return path.Length>=7&&path.StartsWith(@"\\?\",StringComparison.Ordinal)&&path[5]==':'&&path[6]=='\\'
+                ?path.Substring(4):path;
+        }
+        internal struct Term {
+            internal readonly string Text;
+            internal readonly bool Exclude;
+            internal Term(string text,bool negative){
+                Exclude=negative&&text.Length>1;
+                Text=PlainPath(Exclude?text.Substring(1):text);
             }
-            if(term.Length!=0)results.Add(term.ToString());
+        }
+        internal static Term[] Terms(string raw){
+            bool quoted=false,negative=false;
+            var results=new List<Term>();var term=new StringBuilder();
+            raw=PlainPath(raw.Replace('/','\\'));
+            // A path pasted from Explorer may have spaces and no quotes.
+            // Keep the entire absolute path before optional query operators.
+            if(raw.Length>=3&&raw[1]==':'&&raw[2]=='\\'){
+                int split=raw.Length,leaf=3;
+                bool mask=false;
+                for(int pos=3;pos<raw.Length;pos++){
+                    char c=raw[pos];
+                    // Keep the normal tokenizer for quoted path components.
+                    // Quotes in a later filter must not split an earlier path.
+                    if(c=='"'){split=-1;break;}
+                    if(c=='\\'){leaf=pos+1;mask=false;continue;}
+                    if(c=='*'||c=='?'){mask=true;continue;}
+                    if(!Char.IsWhiteSpace(c)||pos+1==raw.Length)continue;
+                    char next=raw[pos+1];
+                    // "Photo *.png" includes the space in the filename mask.
+                    bool filter=(next=='*'||next=='?')&&(pos==leaf||mask);
+                    if(next=='!'||next=='"'||filter||String.Compare(raw,pos+1,"ext:",0,4,StringComparison.OrdinalIgnoreCase)==0){
+                        split=pos;break;
+                    }
+                }
+                if(split>=0){
+                    results.Add(new Term(raw.Substring(0,split).TrimEnd(),false));
+                    if(split==raw.Length)return results.ToArray();
+                    raw=raw.Substring(split);
+                }
+            }
+            foreach(char c in raw){
+                if(c=='"'){quoted=!quoted;continue;}
+                if(!quoted&&Char.IsWhiteSpace(c)){
+                    if(term.Length!=0){results.Add(new Term(term.ToString(),negative));term.Clear();}
+                }else{
+                    // !"two words" excludes a phrase. "!two words" is a literal.
+                    if(term.Length==0)negative=!quoted&&c=='!';
+                    term.Append(c);
+                }
+            }
+            if(term.Length!=0)results.Add(new Term(term.ToString(),negative));
             return results.ToArray();
+        }
+        static bool InDirectory(string parent,string directory,string[] pattern){
+            if(directory.Length==0)return true;
+            if(pattern!=null){
+                // Match whole path components. A star in one folder name
+                // cannot consume a separator or the name of its parent.
+                string[] parts=parent.Split('\\');
+                for(int start=0;start<=parts.Length-pattern.Length;start++){
+                    int n=0;
+                    while(n<pattern.Length&&Glob(parts[start+n],pattern[n]))n++;
+                    if(n==pattern.Length)return true;
+                }
+                return false;
+            }
+            for(int start=0;start<parent.Length;){
+                int at=parent.IndexOf(directory,start,StringComparison.OrdinalIgnoreCase);
+                if(at<0)break;
+                int end=at+directory.Length;
+                // A relative query can start at the last word of a folder
+                // (e.g. "文件\cop" in "Папка, 文件"). Never split a word,
+                // or loosen an absolute path or a later folder in a query.
+                bool boundary=at==0||parent[at-1]=='\\'||Char.IsWhiteSpace(parent[at-1]);
+                if(boundary&&(end==parent.Length||parent[end]=='\\'))return true;
+                start=at+1;
+            }
+            return false;
         }
         internal static Matches Search(FindIndex[] indexes,string query,int kind,CancellationToken cancel){
             cancel.ThrowIfCancellationRequested();
             var report=new Matches();
-            var terms=Terms(query);
-            if(terms.Length==0)return report;
+            var parsed=Terms(query);
+            if(parsed.Length==0)return report;
+            var terms=Array.ConvertAll(parsed,t=>t.Text);
             const StringComparison comparison=StringComparison.OrdinalIgnoreCase;
             uint mask=0;
-            var suffix=new bool[terms.Length];var wildcard=new bool[terms.Length];var exclude=new bool[terms.Length];
+            var suffix=new bool[terms.Length];var wildcard=new bool[terms.Length];
             var dirs=new string[terms.Length];var extensions=new string[terms.Length][];
+            var directoryPatterns=new string[terms.Length][];var extensionMasks=new uint[terms.Length][];
+            var lastParent=new int[terms.Length];var inside=new bool[terms.Length];
+            var wildChars=new[]{'*','?'};
             for(int j=0;j<terms.Length;j++){
-                if(terms[j].Length>1&&terms[j][0]=='!'){exclude[j]=true;terms[j]=terms[j].Substring(1);}
                 if(terms[j].StartsWith("ext:",comparison)){
                     extensions[j]=Array.ConvertAll(terms[j].Substring(4).Split(';'),x=>"."+x.TrimStart('.'));
+                    extensionMasks[j]=Array.ConvertAll(extensions[j],x=>{uint value=Letters(x);return value==UInt32.MaxValue?0:value;});
+                    if(!parsed[j].Exclude&&extensions[j].Length==1)mask|=extensionMasks[j][0];
                     continue;
                 }
                 if(terms[j].Length==2&&terms[j][1]==':')terms[j]+="\\";
                 int sep=terms[j].LastIndexOf('\\');
                 if(sep>=0){
                     dirs[j]=terms[j].Substring(0,sep);
+                    if(dirs[j].IndexOfAny(wildChars)>=0)directoryPatterns[j]=dirs[j].Split('\\');
                     terms[j]=terms[j].Substring(sep+1);
                 }
                 if(terms[j].StartsWith("*.",StringComparison.Ordinal)&&terms[j].IndexOf('*',1)<0&&terms[j].IndexOf('?')<0){
                     suffix[j]=true;terms[j]=terms[j].Substring(1);
                 }else wildcard[j]=terms[j].IndexOf('*')>=0||terms[j].IndexOf('?')>=0;
-                if(!exclude[j]&&!wildcard[j]){
-                    uint termMask=Letters(terms[j]);if(termMask!=UInt32.MaxValue)mask|=termMask;
+                if(!parsed[j].Exclude){
+                    // Only continuous literals are required by a wildcard.
+                    // Never infer a pair of characters across '*' or '?'.
+                    foreach(var part in terms[j].Split(wildChars)){
+                        uint termMask=Letters(part);if(termMask!=UInt32.MaxValue)mask|=termMask;
+                    }
                 }
             }
             var ranks=new[]{new List<Hit>(),new List<Hit>(),new List<Hit>()};
             foreach(var index in indexes)lock(index){
                 cancel.ThrowIfCancellationRequested();
-                var data=index.items;int lastParent=-2;string parent=null;
+                var data=index.items;int parentId=-1;string parent=null;
+                for(int t=0;t<lastParent.Length;t++)lastParent[t]=-1;
                 for(int i=1;i<index.used;i++){
                     if((i&1023)==0)cancel.ThrowIfCancellationRequested();
                     if((data[i].Mask&mask)!=mask||data[i].Name==null||kind==1&&data[i].Folder||kind==2&&!data[i].Folder)continue;
@@ -158,18 +257,23 @@ namespace Clicknwin {
                         string term=terms[t];
                         if(extensions[t]!=null){
                             match=false;
-                            if(!data[i].Folder)foreach(string ext in extensions[t])if(name.EndsWith(ext,comparison)){match=true;break;}
+                            if(!data[i].Folder)for(int e=0;e<extensions[t].Length;e++){
+                                uint required=extensionMasks[t][e];
+                                if((data[i].Mask&required)==required&&name.EndsWith(extensions[t][e],comparison)){match=true;break;}
+                            }
                         }else if(suffix[t])match=!data[i].Folder&&name.EndsWith(term,comparison);
                         else if(wildcard[t])match=Glob(name,term);
                         else if(dirs[t]!=null)match=name.StartsWith(term,comparison);
                         else match=name.IndexOf(term,comparison)>=0;
                         if(match&&dirs[t]!=null){
-                            if(lastParent!=data[i].Parent){lastParent=data[i].Parent;parent=index.Location(lastParent).TrimEnd('\\');}
-                            var dir=dirs[t];
-                            match=dir.Length==0||parent.EndsWith(dir,comparison)||
-                                (parent.Length>dir.Length&&parent[dir.Length]=='\\'&&parent.StartsWith(dir,comparison));
+                            if(lastParent[t]!=data[i].Parent){
+                                lastParent[t]=data[i].Parent;
+                                if(parentId!=data[i].Parent){parentId=data[i].Parent;parent=index.Location(parentId).TrimEnd('\\');}
+                                inside[t]=InDirectory(parent,dirs[t],directoryPatterns[t]);
+                            }
+                            match=inside[t];
                         }
-                        if(exclude[t])match=!match;
+                        if(parsed[t].Exclude)match=!match;
                         if(!match)break;
                     }
                     if(!match)continue;

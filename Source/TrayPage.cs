@@ -20,8 +20,8 @@ namespace Clicknwin {
         static Image AppIcon(TrayInfo info,int size){
             var tinted=ShortcutArt.CanColor(info.App.Id)?ShortcutArt.Current(info.App.Id,size):null;
             if(tinted!=null)return new Image{Source=tinted,Width=size,Height=size,Stretch=Stretch.Uniform};
-            if(info.App.Id=="beam")return V.Img("softbeam",size);
-            if(info.App.Id=="translate")return V.Img("translate",size);
+            if(info.App.Id=="beam")return StoreIcon("softbeam",size);
+            if(info.App.Id=="translate")return StoreIcon("translate",size);
             string path=info.RunningPath??info.Path;
             if(info.Builtin)path=BlueResources.FileName;
             return FileImage(path,size,info.App.Art,info.Builtin?-54:0);
@@ -70,6 +70,7 @@ namespace Clicknwin {
         bool readingPrograms,waitingForPrograms;
         string programReadError;
         void InvalidatePrograms(){
+            ForgetStoreInventory();
             programRevision++;
             programSnapshot=null;
             programReadError=null;
@@ -92,9 +93,52 @@ namespace Clicknwin {
                 if(waitingForPrograms&&IsLoaded&&!busy)ScheduleRender();
             }
         }
+        FrameworkElement SearchProgramRow(TrayInfo p,bool compact,double left){
+            var app=p.App;
+            var searchRow=V.Grid(-1,108,44);searchRow.Margin=new Thickness(0,0,7,0);
+            var findLabel=V.Grid(compact?36:43,-1);var icon=ShortcutArt.Current("find",30);
+            if(icon==null)V.At(findLabel,SpaceArt.Icon("search",30));
+            else V.At(findLabel,new Image{Source=icon,Width=30,Height=30});
+            ((FrameworkElement)findLabel.Children[0]).HorizontalAlignment=HorizontalAlignment.Left;
+            V.At(findLabel,V.Stack(OneLine("Search",14,"Ink",true),OneLine(app.Description,12,"Muted")),1);
+            findLabel.Margin=new Thickness(left,9,0,9);
+            V.At(searchRow,findLabel);
+            var run=V.Btn(L.T("Открыть"),OpenSearch);run.Height=32;run.Padding=new Thickness(5,4,5,4);
+            run.ToolTip="Search";V.Name(run,"tray-find",L.T("Открыть")+" Search");V.At(searchRow,run,1);
+            Button options=null;
+            Action showOptions=()=>{
+                var commands=SpaceView.Menu(options);
+                FindView.ShortcutMenu(commands,()=>{
+                    try{FindView.DesktopShortcut();SetStatus(FindView.Created,"Good");}
+                    catch(Exception ex){Error(FindView.DesktopLabel,ex);}
+                },()=>ShowSearch(true));
+                commands.Items.Add(new Separator{Style=(Style)FindResource("TrayLine")});
+                FindView.MenuItem(commands,"find-color","\uE790",L.T("Цвет ярлыков"),()=>ProgramColors(new[]{p}));
+                options.ContextMenu=commands;commands.IsOpen=true;
+            };
+            options=V.IconButton("\uE712",FindView.ActionsLabel,showOptions);
+            options.Width=32;options.Height=32;
+            V.Name(options,"program-info-find",FindView.ActionsLabel);
+            V.At(searchRow,options,2);
+            searchRow.MouseRightButtonUp+=(s,e)=>{e.Handled=true;showOptions();};
+            return searchRow;
+        }
         void TrayPage(HashSet<string> matches=null){
-            if(matches==null)Heading(L.T("Программы"),null);
             if(programSnapshot!=null&&programAge.Elapsed.TotalSeconds>=15)InvalidatePrograms();
+            if(matches==null&&programSnapshot!=null){
+                refreshStore=()=>Render(true);
+                ReadStoreInventory();
+            }
+            // The bundled program works even when Windows is still enumerating
+            // third-party installs or has failed to return an inventory.
+            bool onlySearch=matches!=null&&matches.Count==1&&matches.Contains("find")&&wantedPrograms.Count==0;
+            if(onlySearch||programSnapshot==null&&(matches==null||matches.Contains("find"))){
+                bool compact=ActualWidth>0&&ActualWidth<950;
+                Subhead(L.T(matches==null?"Автор рекомендует":"Программы"));
+                var searchRow=SearchProgramRow(new TrayInfo{App=TrayApp.Find,Path=Platform.Exe},compact,compact?10:14);
+                body.Children.Add(V.Box(searchRow));
+                if(onlySearch)return;
+            }
             if(programSnapshot!=null){DrawTray(programSnapshot,matches);return;}
             if(programReadError!=null){
                 var retry=V.Btn(L.T("Повторить"),Reload);
@@ -107,7 +151,42 @@ namespace Clicknwin {
             hint.Margin=V.M(6,12);body.Children.Add(hint);
             ReadProgramsAsync();
         }
-        internal static bool SuggestedProgram(string id){return id=="find"||id=="translate"||id=="beam"||id=="firefox";}
+        // The curated shelf uses the same canonical IDs and installed snapshot
+        // as Catalog. It never adds packages to the user's tray or startup list.
+        internal static readonly string[] FeaturedPackages={
+            "Valve.Steam","EpicGames.EpicGamesLauncher","msstore:9NKSQGP7F2NH","Telegram.TelegramDesktop",
+            "Spotify.Spotify","chen08209.FlClash","2dust.v2rayN","zed.rainxch.githubstore"
+        };
+        static int FeaturedGroup(string id){
+            switch(id){
+                case "find":case "translate":case "beam":case PackageShelf.Ide:case PackageShelf.Light:return 0;
+                case "firefox":case "catalog:msstore:9NKSQGP7F2NH":case "catalog:Telegram.TelegramDesktop":return 1;
+                case "catalog:Valve.Steam":case "catalog:EpicGames.EpicGamesLauncher":case "catalog:Spotify.Spotify":return 2;
+                case "catalog:chen08209.FlClash":case "catalog:2dust.v2rayN":return 3;
+                case "catalog:zed.rainxch.githubstore":case "ear":case "monitor":case "bin":return 4;
+                default:return DirectInstall.Browser(id)?5:6;
+            }
+        }
+        static string FeaturedTitle(int group){
+            switch(group){
+                case 0:return L.T("Автор рекомендует")+"  ·  "+PackageShelf.Author;
+                case 1:return L.S("Интернет и общение","Web and messaging","上网和通讯");
+                case 2:return L.S("Игры и музыка","Games and music","游戏和音乐");
+                case 3:return L.S("Сеть и прокси","Network and proxies","网络和代理");
+                case 4:return L.T("Утилиты и трей");
+                case 5:return L.T("Другие браузеры");
+                case 6:return PackageShelf.GroupName("Extensions");
+                default:return L.T("Программы");
+            }
+        }
+        internal static bool SuggestedProgram(string id){return FeaturedGroup(id)<5;}
+        TrayInfo FeaturedEntry(string id){
+            var item=PackageShelf.ById(id);
+            return new TrayInfo{
+                App=item.IsIde?new TrayApp(id,item.Name,item.Hint,"apps",""):new TrayApp("catalog:"+id,item.Name,item.Hint,"apps","",id),
+                IsStore=(storeInventory!=null&&storeInventory.ContainsKey(id))||Packages.PendingRestart(id)
+            };
+        }
         static bool Selectable(TrayInfo p){return NeedsInstall(p);}
         static string LaunchText(TrayInfo p){
             if(!p.Running&&new[]{"bin","quicklook","ear","monitor"}.Contains(p.App.Id))return L.T("Запустить");
@@ -144,11 +223,13 @@ namespace Clicknwin {
             panel.ToolTip=L.T("QuickLook работает в области уведомлений");return panel;
         }
         void DrawTray(TrayInfo[] programs,HashSet<string> matches){
-            var shown=programs.Where(p=>matches==null||matches.Contains(p.App.Id))
-                .OrderBy(x=>x.App.Id=="find"?-1:x.App.Id=="translate"?0:x.App.Id=="beam"?1:x.App.Id=="rgb"?2:DirectInstall.Browser(x.App.Id)?4:3).ToArray();
+            var entries=programs.Concat(new[]{PackageShelf.Ide,PackageShelf.Light}.Concat(FeaturedPackages).Select(FeaturedEntry)).ToArray();
+            var shown=entries.Where(p=>matches==null||matches.Contains(p.App.Id))
+                .OrderBy(x=>x.App.Id=="find"?-1:x.App.Id=="translate"?0:x.App.Id=="beam"?1:x.App.Id=="firefox"?2:x.App.FromCatalog?3:4).ToArray();
             // The master checkbox is local to this view. The review dialog shows the entire selection, even after a search.
-            var candidates=programs.Where(Selectable).ToArray();
-            wantedPrograms.IntersectWith(candidates.Select(p=>p.App.Id));
+            var candidates=entries.Where(Selectable).ToArray();
+            if(storeInventory!=null)wantedPrograms.IntersectWith(candidates.Select(p=>p.App.Id));
+            else wantedPrograms.RemoveWhere(id=>!id.StartsWith("catalog:")&&!candidates.Any(x=>x.App.Id==id));
             var checks=new Dictionary<TrayInfo,CheckBox>();
             var actions=new Dictionary<TrayInfo,Button>();
             bool choose=shown.Any(Selectable);
@@ -167,7 +248,7 @@ namespace Clicknwin {
             var go=V.Btn("",()=>InstallPrograms(selected()),true);
             go.Padding=new Thickness(12,5,12,5);
             Button menu=null;
-            menu=V.IconButton("\uE8FD",L.T("Списки программ, источники установки и сворачивание в трей"),()=>ProgramMenu(menu,programs));
+            menu=V.IconButton("\uE8FD",L.T("Списки программ, источники установки и сворачивание в трей"),()=>ProgramMenu(menu,entries));
             V.Name(menu,"program-menu",L.T("Списки программ и источники установки"));menu.Margin=new Thickness(5,0,0,0);
             if(choose||wantedPrograms.Count>0){
                 if(choose&&!single)V.At(top,all);
@@ -201,7 +282,7 @@ namespace Clicknwin {
                 outside.ToolTip=hidden.Length>0?outside.Text:null;
                 V.Name(outside,"programs-outside-search",outside.Text);
                 string verb=n>0&&picks.All(ProgramUpdate)?L.T("Обновить"):picks.Any(ProgramUpdate)?L.T("Продолжить"):L.T("Установить");
-                go.Content=verb+" ("+n+")";go.IsEnabled=n>0;
+                go.Content=verb+" ("+n+")";go.IsEnabled=n>0&&(!picks.Any(x=>FeaturedProduct(x.App)!=null)||storeRead==null);
                 go.Visibility=n>0?Visibility.Visible:Visibility.Collapsed;
                 go.ToolTip=L.T("Проверить список и источники перед установкой\n")+String.Join(", ",picks.Select(p=>p.App.Name));
                 V.Name(go,"programs-install",verb+L.T(" выбранные программы · ")+n);
@@ -217,9 +298,9 @@ namespace Clicknwin {
             bool compact=ActualWidth>0&&ActualWidth<950;
             bool gutter=choose||shown.Any(p=>p.App.Id=="quicklook"&&p.Running&&!Selectable(p));
             double inset=compact?10:14;
-            foreach(var group in shown.GroupBy(x=>matches!=null?-1:SuggestedProgram(x.App.Id)?0:DirectInstall.Browser(x.App.Id)?1:2)){
+            foreach(var group in shown.GroupBy(x=>matches!=null?-1:FeaturedGroup(x.App.Id)).OrderBy(x=>x.Key)){
                 var header=V.Grid(-1,0);header.Margin=V.M(1,8);
-                V.At(header,V.Text(group.Key<0?L.T("Программы"):group.Key==0?L.T("Автор рекомендует"):group.Key==1?L.T("Другие браузеры"):L.T("Утилиты и трей"),15,"Ink",true));
+                V.At(header,V.Text(FeaturedTitle(group.Key),15,"Ink",true));
                 if(group.Key==0&&matches==null){
                     var colors=V.Flat(V.Text(L.T("Цвет ярлыков"),13,"Accent",true),()=>ProgramColors(programs),L.T("Цвет ярлыков"));
                     colors.Padding=new Thickness(6,4,2,4);V.Name(colors,"program-colors",L.T("Изменить цвет ярлыков установленных программ"));
@@ -236,32 +317,25 @@ namespace Clicknwin {
                     var p=info;var app=p.App;
                     if(app.Id=="find"){
                         if(list.Children.Count!=0)list.Children.Add(V.Rule());
-                        var searchRow=V.Grid(-1,108,36);searchRow.Margin=new Thickness(0,0,7,0);
-                        var findLabel=V.Grid(compact?36:43,-1);V.At(findLabel,SpaceArt.Icon("search",30));
-                        V.At(findLabel,V.Stack(OneLine(app.Name,14,"Ink",true),OneLine(app.Description,12,"Muted")),1);
-                        var entryLink=V.Flat(findLabel,OpenSearch,SpaceView.FindTitle);
-                        entryLink.Padding=new Thickness(inset+(gutter?30:0),9,0,9);entryLink.ToolTip=app.Description;
-                        V.At(searchRow,entryLink);
-                        var run=V.Btn(L.T("Открыть"),OpenSearch);run.Height=32;run.Padding=new Thickness(5,4,5,4);
-                        V.Name(run,"tray-find",SpaceView.FindTitle);V.At(searchRow,run,1);
-                        var addLink=V.IconButton("\uE8A7",Clicknwin.FindWindow.DesktopLabel,()=>{
-                            try{Clicknwin.FindWindow.DesktopShortcut();SetStatus(Clicknwin.FindWindow.Created);}
-                            catch(Exception ex){Error(SpaceView.FindTitle,ex);}
-                        });
-                        V.Name(addLink,"find-program-desktop",Clicknwin.FindWindow.DesktopLabel);V.At(searchRow,addLink,2);
-                        list.Children.Add(searchRow);continue;
+                        list.Children.Add(SearchProgramRow(p,compact,inset+(gutter?30:0)));continue;
                     }
                     bool available=Selectable(p);
-                    var row=V.Grid(-1,108,36);row.Margin=new Thickness(0,0,7,0);
-                    FrameworkElement art=AppIcon(p,30);
+                    var row=V.Grid(-1,108,44);row.Margin=new Thickness(0,0,7,0);
+                    var package=FeaturedProduct(app);
+                    bool ide=package!=null&&package.IsIde;
+                    string key=ide?package.PortableKey:app.Id;
+                    FrameworkElement art=package==null?AppIcon(p,30):CatalogLogo(package);
                     if(available&&DirectInstall.Browser(app.Id)){
                         string accent=app.Id=="firefox"?"#EC8039":app.Id=="chrome"?"#38AF72":app.Id=="edge"?"#339CF3":"#7B81DE";
                         art=V.IconTile(app.Id=="firefox"?"\uE7C1":app.Id=="chrome"?"\uE774":app.Id=="edge"?"\uE909":"\uE71B",accent,30);
                     }
+                    if(available&&app.Id=="firefox")art=CatalogLogo(PackageShelf.ById("Mozilla.Firefox"));
+                    if(available&&app.Id=="ear")art=CatalogLogo(PackageShelf.ById("msstore:9NBLGGH516XP"));
                     if(app.Id=="ear"&&Skin.Dark&&p.Running&&ShortcutArt.Current("ear",30)==null)art=V.IconTile("\uE767","#6CCBFD",30);
                     art.HorizontalAlignment=HorizontalAlignment.Left;
                     var name=OneLine(app.Name,14,"Ink",true);
                     string detail=app.Id=="rgb"?L.S("Подсветка устройств · OpenRGB","Device lighting · OpenRGB","设备灯光 · OpenRGB"):app.Description;
+                    if(package!=null)detail=Packages.PendingRestart(package.Id)?Packages.AwaitingRestart:package.Hint;
                     bool guide=app.Id=="quicklook"&&p.Running&&!available;
                     if(guide)detail=compact?L.T("Выберите файл и нажмите пробел"):L.T("Выберите файл в Проводнике и нажмите пробел");
                     else if(!compact&&!available&&p.Running&&!DirectInstall.Browser(app.Id))detail=L.T("Запущено  ·  ")+detail;
@@ -269,9 +343,11 @@ namespace Clicknwin {
                     title.VerticalAlignment=VerticalAlignment.Center;title.Margin=new Thickness(0,0,8,0);
                     var entry=V.Grid(compact?36:43,-1);V.At(entry,art);V.At(entry,title,1);
                     row.ToolTip=app.Name+" · "+detail+(p.Path!=null?"\n"+p.Path:"");
-                    row.MouseRightButtonUp+=(s,e)=>{e.Handled=true;ProgramOptions(p);};
                     Button action=null;
-                    if(available){
+                    if(package!=null&&storeRead!=null){
+                        V.At(row,V.Text("…",14,"Muted"),1);
+                        entry.Margin=new Thickness(inset+(gutter?30:0),8,0,8);V.At(row,entry);
+                    }else if(available){
                         var c=Choice("",wantedPrograms.Contains(app.Id));c.Content=entry;
                         c.Margin=new Thickness(0);c.Padding=new Thickness(inset,8,0,8);
                         c.ToolTip=(ProgramUpdate(p)?L.T("Выбрать для обновления · "):L.T("Выбрать для установки · "))+app.Name;
@@ -285,7 +361,19 @@ namespace Clicknwin {
                         V.OnCheck(c,()=>{if(Marked(c))wantedPrograms.Add(app.Id);else wantedPrograms.Remove(app.Id);update();});
                     }else{
                         entry.Margin=new Thickness(inset+(gutter?30:0),8,0,8);V.At(row,entry);
-                        if(guide){
+                        if(ide){
+                            action=V.Btn(L.T("Открыть"),()=>OpenCatalogProduct(package));
+                            V.Name(action,"tray-"+key,L.T("Открыть")+" · "+app.Name);action.ToolTip=app.Name;
+                        }else if(package!=null){
+                            FindIndex.Hit launcher;
+                            if(!Packages.PendingRestart(package.Id)&&storeLaunchers!=null&&storeLaunchers.TryGetValue(package.Id,out launcher)){
+                                action=V.Btn(L.T("Открыть"),()=>OpenStoreApp(launcher));
+                                V.Name(action,"tray-"+app.Id,L.T("Открыть")+" · "+app.Name);action.ToolTip=app.Name;
+                            }else{
+                                var status=OneLine(L.T("Установлено"),12,"Good");
+                                status.HorizontalAlignment=HorizontalAlignment.Center;V.At(row,status,1);
+                            }
+                        }else if(guide){
                             var help=QuickLookQuestion();help.HorizontalAlignment=HorizontalAlignment.Left;
                             help.Margin=new Thickness(inset-6,0,0,0);V.At(row,help);
                             V.At(row,RunningLabel(),1);
@@ -300,11 +388,15 @@ namespace Clicknwin {
                         action.Height=32;action.Padding=new Thickness(5,4,5,4);action.VerticalAlignment=VerticalAlignment.Center;
                         V.At(row,action,1);
                     }
-                    var more=V.IconButton("\uE712",L.T("Сведения и выбор EXE · ")+app.Name,()=>ProgramOptions(p));
-                    V.Name(more,"program-info-"+app.Id,L.T("Сведения и выбор файла · ")+app.Name);V.At(row,more,2);
+                    Button more=null;
+                    Action infoAction=()=>{if(ide)ProductMenu(package,more);else if(package!=null)PackageDetails(package,true);else ProgramActions(p,more);};
+                    more=V.IconButton(package==null||ide?"\uE712":"\uE946",app.Name,infoAction);
+                    row.MouseRightButtonUp+=(s,e)=>{e.Handled=true;infoAction();};
+                    more.Width=32;more.Height=32;
+                    V.Name(more,"program-info-"+key,(package==null?L.T("Сведения и выбор файла · "):
+                        L.S("Сведения о приложении","App details","应用详情")+" · ")+app.Name);V.At(row,more,2);
                     if(list.Children.Count!=0)list.Children.Add(V.Rule());list.Children.Add(row);
                 }
-                if(group.Key==0&&matches==null){list.Children.Add(V.Rule());list.Children.Add(XynapseRow(inset+(gutter?30:0),compact));}
                 var card=V.Box(list);card.Margin=V.M(0,13);body.Children.Add(card);
             }
             update();
@@ -324,11 +416,15 @@ namespace Clicknwin {
             }
         }
         void OpenProgram(TrayInfo info){
+            if(info.App.Id=="find"){OpenSearch();return;}
             var app=info.App;string name=app.Name;
             bool running=info.Running;
             if(app.Id=="beam"){RunAction(name,async()=>new Outcome(await Sta(()=>SoftbeamAdapter.Command(info.Path,"show"))));return;}
             if(DirectInstall.Browser(app.Id)){RunAction(name,async()=>new Outcome(await Sta(()=>{app.Start(info,false);return L.T("Открыто · ")+name;})));return;}
-            if(running && (app.Id=="quicklook")){ProgramOptions(info);return;}
+            if(running && app.Id=="quicklook"){
+                Sheet.Report(this,name,L.T("Для предпросмотра выберите файл в Проводнике и нажмите пробел. Меню QuickLook — у значка в трее."));
+                return;
+            }
             if(running && app.Id=="bin"){Platform.Open("shell:RecycleBinFolder");return;}
             if(running && (app.Id=="ear"||app.Id=="monitor"||app.Id=="rgb")){
                 RunAction(name,async()=>{
@@ -365,58 +461,67 @@ namespace Clicknwin {
             }
             return false;
         }
-        void ProgramOptions(TrayInfo info){
-            var app=info.App;
-            string name=info.Builtin?L.T("Корзина Click’n’Win"):app.Name;
-            var w=new Sheet(this,name,app.Description);
-            string description=info.Builtin?L.T("Корзина работает внутри Click’n’Win. Если у вас уже есть MiniBin, укажите путь к MiniBin.exe."):
-                info.IsStore?L.T("Установлено из Microsoft Store"):info.Path??L.T("Не установлено");
-            var detail=V.Text(description,13);detail.Margin=new Thickness(15,0,0,0);
-            var row=V.Grid(48,-1);V.At(row,AppIcon(info,42));V.At(row,detail,1);w.Body.Children.Add(row);
-            if(info.Running && !info.Builtin){
-                var text=V.Text(app.Id=="quicklook"?L.T("Для предпросмотра выберите файл в Проводнике и нажмите пробел. Меню QuickLook — у значка в трее."):L.T("Программа работает. Её меню доступно через значок в области уведомлений."),13,"Muted");text.Margin=V.M(14,0);w.Body.Children.Add(text);
-            }
-            if(app.Id=="everything"){
-                SearchVersions(w);
-            }
-            else if(info.Installed&&!info.Builtin){
-                var remove=V.Btn(RemovalTitle,()=>{w.Close();removalSearch=app.Id=="translate"?"Translate":app.Name;removalType=0;Go("uninstall");});
-                remove.Margin=V.M(10,0);remove.HorizontalAlignment=HorizontalAlignment.Left;
-                remove.ToolTip=L.T("Открыть список установленных приложений. Переносимые версии могут отсутствовать в этом списке.");
-                V.Name(remove,"program-remove-"+app.Id,RemovalTitle);w.Body.Children.Add(remove);
-            }
-            if(app.Id=="everything"&&EverythingDark.Managed(info.Path)){
-                var dark=V.Btn(L.T("Включить тёмную тему"),()=>{w.Close();RunAction(name,async()=>new Outcome(await Sta(()=>{
-                    EverythingDark.Open(false,true);return L.T("В Everything отправлена команда включить тёмную тему.");
-                })));});
-                dark.Margin=V.M(10,0);dark.HorizontalAlignment=HorizontalAlignment.Left;w.Body.Children.Add(dark);
-                if(EverythingDark.Previous!=null){
-                    var back=V.Btn(L.T("Вернуться к прежней версии"),()=>{w.Close();RunAction(name,async()=>new Outcome(await Sta(()=>EverythingDark.Restore())));});
-                    back.ToolTip=L.T("Восстановить прежний путь и переключённый ярлык. Версия 1.5 и её индекс сохранятся.");
-                    back.Margin=V.M(8,0);back.HorizontalAlignment=HorizontalAlignment.Left;w.Body.Children.Add(back);
-                }
-            }
-            if(ShortcutArt.Supported(info)){
-                    var paint=V.Btn(L.T("Цвет ярлыков…"),()=>{w.Close();ProgramColors(new[]{info});});paint.Margin=V.M(10,0);paint.HorizontalAlignment=HorizontalAlignment.Left;w.Body.Children.Add(paint);
-                }
-            if(info.Path!=null && File.Exists(info.Path)){
-                var locate=V.Btn(L.T("Показать в папке"),()=>{try{Platform.Open(Path.Combine(Platform.Win,"explorer.exe"),"/select,"+Platform.Quote(info.Path));}catch(Exception e){Sheet.Report(w,app.Name,e.Message);}});
-                locate.Margin=V.M(10,0);locate.HorizontalAlignment=HorizontalAlignment.Left;w.Body.Children.Add(locate);
-            }
-            if(info.Builtin && info.Running){
-                var stop=V.Btn(L.T("Закрыть значок корзины"),()=>{TrayBin.Stop();w.Close();});stop.Margin=V.M(14,0);stop.HorizontalAlignment=HorizontalAlignment.Left;w.Body.Children.Add(stop);
-            }
-            w.Actions.Children.Add(V.Btn(L.T("Указать EXE…"),()=>{
-                var dlg=new Microsoft.Win32.OpenFileDialog{Title=L.T("Выберите ")+app.DefaultExe,Filter=L.T("Приложения (*.exe)|*.exe"),CheckFileExists=true};
-                if(dlg.ShowDialog(w)!=true)return;
-                try{app.Remember(dlg.FileName);w.Close();}catch(Exception ex){Sheet.Report(w,L.T("Путь к программе"),ex.Message);}
-            }));
-            w.ActionButton(L.T("Закрыть"),true,true);w.ShowDialog();InvalidatePrograms();Render(true);
+        void RevealProgram(string path){
+            try{Platform.Open(Path.Combine(Platform.Win,"explorer.exe"),"/select,"+Platform.Quote(path));}
+            catch(Exception e){Error(L.T("Показать в папке"),e);}
         }
-        void InstallProgram(TrayInfo info){InstallPrograms(new[]{info});}
+        void PickProgramFile(TrayApp app){
+            var dlg=new Microsoft.Win32.OpenFileDialog{Title=L.T("Выберите ")+app.DefaultExe,Filter=L.T("Приложения (*.exe)|*.exe"),CheckFileExists=true};
+            if(dlg.ShowDialog(this)!=true)return;
+            try{app.Remember(dlg.FileName);InvalidatePrograms();Render(true);}
+            catch(Exception ex){Error(L.T("Путь к программе"),ex);}
+        }
+        System.Windows.Controls.ContextMenu BuildProgramActions(TrayInfo info,Button target){
+            var app=info.App;
+            var menu=SpaceView.Menu(target);
+            Action separator=()=>{if(menu.Items.Count>0)menu.Items.Add(new Separator{Style=(Style)FindResource("TrayLine")});};
+            if(!info.Installed&&app.Id!="everything")
+                FindView.MenuItem(menu,"program-setup-"+app.Id,"\uE896",L.T("Установить"),()=>InstallProgram(info));
+            bool portable=app.Id=="translate"&&AddPortableAction(menu,"translate","program-portable-"+app.Id);
+            if(app.Id=="everything"&&EverythingDark.Managed(info.Path)){
+                FindView.MenuItem(menu,"program-dark","\uE708",L.T("Включить тёмную тему"),()=>RunAction(app.Name,async()=>new Outcome(await Sta(()=>{
+                    EverythingDark.Open(false,true);return L.T("В Everything отправлена команда включить тёмную тему.");
+                }))));
+                if(EverythingDark.Previous!=null)
+                    FindView.MenuItem(menu,"program-restore","\uE7A7",L.T("Вернуться к прежней версии"),()=>RunAction(app.Name,async()=>new Outcome(await Sta(()=>EverythingDark.Restore()))));
+            }
+            if(ShortcutArt.Supported(info))
+                FindView.MenuItem(menu,"program-color-"+app.Id,"\uE790",L.T("Цвет ярлыков…"),()=>ProgramColors(new[]{info}));
+            if(!portable&&info.Path!=null&&File.Exists(info.Path))
+                FindView.MenuItem(menu,"program-location-"+app.Id,"\uE838",L.T("Показать в папке"),()=>RevealProgram(info.Path));
+            FindView.MenuItem(menu,"program-exe-"+app.Id,"\uE8E5",L.T("Указать EXE…"),()=>PickProgramFile(app));
+            if(info.Builtin&&info.Running){
+                separator();
+                FindView.MenuItem(menu,"program-stop-"+app.Id,"\uE711",L.T("Закрыть значок корзины"),TrayBin.Stop);
+            }else if(info.Installed&&!portable&&!info.Builtin&&app.Id!="everything"){
+                separator();
+                FindView.MenuItem(menu,"program-remove-"+app.Id,"\uE74D",RemovalTitle,()=>{
+                    removalSearch=app.Id=="translate"?"Translate":app.Name;removalType=0;Go("uninstall");
+                });
+                ((MenuItem)menu.Items[menu.Items.Count-1]).ToolTip=L.T("Открыть список установленных приложений. Переносимые версии могут отсутствовать в этом списке.");
+            }
+            return menu;
+        }
+        void ProgramActions(TrayInfo info,Button target){
+            var menu=BuildProgramActions(info,target);
+            target.ContextMenu=menu;menu.IsOpen=true;
+        }
+        static PackageShelf FeaturedProduct(TrayApp app){
+            if(app.Id==PackageShelf.Ide||app.Id==PackageShelf.Light)return PackageShelf.ById(app.Id);
+            return app.FromCatalog?PackageShelf.ById(app.Package):null;
+        }
+        void InstallProgram(TrayInfo info){
+            var item=FeaturedProduct(info.App);
+            if(item!=null){InstallSelected(new[]{item});return;}
+            // The one-app review offers an explicit portable destination for Translate.
+            if(info.App.Id=="translate"){InstallSelected(new[]{PackageShelf.ById(PackageShelf.Translate)});return;}
+            InstallPrograms(new[]{info});
+        }
         internal static string InstallHint(TrayApp app){
-            if(app.Id=="beam")return L.T("Версия ")+SoftbeamAdapter.Version+L.T(" из комплекта Click’n’Win. Сохранится в вашем профиле.");
-            if(app.Id=="translate")return L.T("GitHub · версия 1.8.3, 210 МБ. Проверим SHA-256. Windows может предупредить о сертификате.");
+            var item=FeaturedProduct(app);
+            if(item!=null)return item.Source+" · "+app.Name;
+            if(app.Id=="beam")return L.S("Проверим версию на GitHub и сравним с версией в комплекте.","We check GitHub against the bundled version.","将比较 GitHub 与内置版本。");
+            if(app.Id=="translate")return L.S("Последний стабильный выпуск с GitHub с проверкой SHA-256.","Latest stable GitHub release with SHA-256 verification.","从 GitHub 下载最新稳定版并验证 SHA-256。");
             if(app.Id=="bin")return L.T("MajorGeeks · оригинальный мастер MiniBin 6.6 для личного использования. Проверим SHA-256.");
             if(app.Id=="cent")return L.T("Сайт Cent Browser · архив 5.3.1184.79 без подписи, 149 МБ. Проверим SHA-256 и распакуем в профиль без запуска EXE.");
             if(app.Id=="firefox")return L.T("Полный установщик Mozilla на русском языке для Windows x64. Проверим цифровую подпись Mozilla Corporation.");
@@ -439,20 +544,24 @@ namespace Clicknwin {
         }
         void InstallPrograms(TrayInfo[] selected){
             if(selected.Length==0||busy)return;
+            if(selected.Length==1&&FeaturedProduct(selected[0].App)!=null){InstallProgram(selected[0]);return;}
             bool winget=Packages.HasWinGet();
             var plans=selected.Select(info=>new InstallPlan(info.App,winget)).ToArray();
-            if(!SelectInstallSources(plans))return;
-            string tone=installTone;
-            RunAction(L.T("Установка программ"),()=>ExecutePrograms(selected,plans,tone));
+            bool upgrade=selected.All(ProgramUpdate);
+            if(!upgrade&&!SelectInstallSources(plans))return;
+            string tone=upgrade?null:installTone;
+            RunAction(upgrade?L.T("Обновить"):L.T("Установка программ"),()=>ExecutePrograms(selected,plans,tone));
         }
         async Task<Outcome> ExecutePrograms(TrayInfo[] selected,InstallPlan[] plans,string tone){
                 bool artError=false;
                 int done=0;var report=new List<string>();var store=new List<TrayApp>();
                 for(int i=0;i<selected.Length;i++){
                     var app=selected[i].App;var plan=plans[i];
+                    var product=FeaturedProduct(app);
                     SetStatus(L.T("Установка ")+(i+1)+L.T(" из ")+selected.Length+" · "+app.Name,"Accent");
                     try{
                         string detail=await Sta(()=>{
+                            if(product!=null)return plan.Install();
                             var before=DirectInstall.ReadPrograms().First(t=>t.App==app);
                             if(!NeedsInstall(before))return app.Name+L.T(" уже установлено.");
                             plan.Install();
@@ -463,6 +572,12 @@ namespace Clicknwin {
                             }
                             throw new IOException(L.T("Windows не подтвердила установку. Укажите путь к EXE, если использовали другую папку."));
                         });
+                        if(product!=null){
+                            storeConfirmed.Add(product.Id);storeFailed.Remove(product.Id);storeProofAge.Restart();
+                            packageChoices.Remove(product.Id);
+                            detail=app.Name+" · "+(Packages.PendingRestart(product.Id)?Packages.AwaitingRestart:
+                                detail!=null&&detail.StartsWith(L.T("Уже установлено: "),StringComparison.Ordinal)?L.T("Уже установлено"):L.T("Готово"));
+                        }
                         wantedPrograms.Remove(app.Id);report.Add(detail);done++;
                         if(tone!=null&&ShortcutArt.CanColor(app.Id)){
                             try{

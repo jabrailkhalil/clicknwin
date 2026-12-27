@@ -7,7 +7,7 @@ using System.Threading.Tasks;
 namespace Clicknwin {
     internal partial class Shell {
         static int TransferOrder(string token){
-            if(token.StartsWith("app:")||token.StartsWith("package:"))return 0;
+            if(token.StartsWith("app:")||token.StartsWith("package:")||token.StartsWith("msstore:"))return 0;
             if(token.StartsWith("remove:"))return 3;
             if(token=="on:login")return 1;
             return token=="off:login"?4:2;
@@ -49,9 +49,18 @@ namespace Clicknwin {
         async Task<string> ApplyEntry(string token,Transfer.Snapshot snap){
             string id=ValueSlot(token);bool on=token.StartsWith("on:");
             string done=L.T("Готово");
+            if(token.StartsWith("msstore:")){
+                Transfer.Check(new[]{token});
+                return await Task.Run(()=>Packages.NamedPackage(token));
+            }
             if(token.StartsWith("package:"))return await Task.Run(()=>Packages.NamedPackage(id));
             if(token.StartsWith("app:")){
-                if(id==PackageShelf.Ide){await Task.Run(()=>PackageShelf.InstallIde());return done;}
+                if(id==PackageShelf.Ide||id==PackageShelf.Light){
+                    bool light=id==PackageShelf.Light;
+                    if(await Task.Run(()=>light?PackageShelf.FindLight()!=null:PackageShelf.FindIde()!=null))return L.T("Уже установлено");
+                    await Task.Run(()=>{if(light)PackageShelf.InstallLight();else PackageShelf.InstallIde();});
+                    return done;
+                }
                 var p=(await Sta(DirectInstall.ReadPrograms)).Single(x=>x.App.Id==id);
                 if(p.Installed)return L.T("Уже установлено");
                 var outcome=await ExecutePrograms(new[]{p},new[]{new InstallPlan(p.App,Packages.HasWinGet())},null);

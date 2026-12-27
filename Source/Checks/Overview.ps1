@@ -25,6 +25,7 @@ function SeedTestFile($name,$age=9){
     [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($path))
     [IO.File]::WriteAllText($path,'test')
     [IO.File]::SetLastWriteTimeUtc($path,[DateTime]::UtcNow.AddDays(-$age))
+    [IO.File]::SetCreationTimeUtc($path,[DateTime]::UtcNow.AddDays(-$age))
     $paths.Add($path)
     return $path
 }
@@ -66,6 +67,12 @@ try{
     $outlook=SeedTestFile 'Local\Microsoft\Olk\EBWebView\Profile 8\GPUCache\data_1'
     $outlookData=SeedTestFile 'Local\Microsoft\Olk\EBWebView\Profile 8\Service Worker\CacheStorage\offline'
     $github=SeedTestFile 'Roaming\GitHub Desktop\DawnWebGPUCache\one'
+    $browser=SeedTestFile 'Local\Spotify\Browser\Cache\Cache_Data\dummy'
+    $music=SeedTestFile 'Local\Spotify\Data\offline'
+    $cookies=SeedTestFile 'Local\Spotify\Browser\Network\Cookies'
+    $ani=SeedTestFile 'Roaming\anilibrix\GPUPersistentCache\data'
+    $notes=SeedTestFile 'Roaming\Logseq\IndexedDB\graph'
+    $logCache=SeedTestFile 'Roaming\Logseq\GPUCache\data'
     $otherApp=SeedTestFile 'Roaming\Unknown App\Cache\Cache_Data\private'
     $beta=SeedTestFile 'Local\Google\Chrome Beta\User Data\Default\Cache\Cache_Data\a'
     $items=$cache.GetMethod('Inspect',$st).Invoke($null,@($local,$roaming,$ct))
@@ -77,20 +84,21 @@ try{
         if($files.Count -ne $count){throw ('Unexpected files: '+$id)}
         foreach($file in $files){if(!$file.Path.StartsWith($root+'\') -or $file.Path -notin $eligible,$changed,$locked,$shader,$chromium,$firefox,$image){throw 'Scope'}}
     }
-    $expectedExtra=@{'miro'=$miro;'windsurf'=$editor;'github'=$github;'thunderbird'=$thunder;'outlook'=$outlook;'chromebeta'=$beta;'epic'=$epic;'steam'=$steam;'reports'=$report;'dumps'=$dump;'adobe'=$clip;'temp-extra'=$extra;'app-temp'=$state}
+    $expectedExtra=@{'spotify'=$browser;'ani'=$ani;'logseq'=$logCache;'miro'=$miro;'windsurf'=$editor;'github'=$github;'thunderbird'=$thunder;'outlook'=$outlook;'chromebeta'=$beta;'epic'=$epic;'steam'=$steam;'reports'=$report;'dumps'=$dump;'adobe'=$clip;'temp-extra'=$extra;'app-temp'=$state}
     foreach($id in $expectedExtra.Keys){
         $files=TestField $map[$id] 'Files'
         if($files.Count -ne 1 -or $files[0].Path -ne $expectedExtra[$id]){throw ('Extra scope '+$id)}
     }
     foreach($item in $items){foreach($file in (TestField $item 'Files')){if(!$file.Path.StartsWith($root+'\')){throw 'Wrong test root'}}}
     foreach($item in $items){foreach($file in (TestField $item 'Files')){
-        if($file.Path -in $miroDB,$editorPrefs,$mail,$outlookData,$otherApp){throw 'Private data in cleanup'}
+        if($file.Path -in $miroDB,$editorPrefs,$mail,$outlookData,$otherApp,$music,$cookies,$notes){throw 'Private data in cleanup'}
     }}
     'PASS selected browser, WebView2, mail and editor caches, no local data'
     $downloads=[IO.Path]::Combine($root,'Downloads')
     $oldDownload=SeedTestFile 'Downloads\old.exe' 60
     [IO.File]::SetCreationTimeUtc($oldDownload,[DateTime]::UtcNow.AddDays(-60))
     $newDownload=SeedTestFile 'Downloads\fresh.jpg' 60
+    [IO.File]::SetCreationTimeUtc($newDownload,[DateTime]::UtcNow)
     $incomplete=SeedTestFile 'Downloads\fresh.msi.crdownload'
     $partial=SeedTestFile 'Downloads\fresh.msi'
     $part=SeedTestFile 'Downloads\fresh.msi.part'
@@ -115,8 +123,15 @@ try{
     if($candidate.Invoke($d,(,$old))){throw 'Changed download'}
     $late=SeedTestFile 'Downloads\late.txt'
     if($files.Count -ne 2 -or $files.Path -contains $late){throw 'Added after scan'}
-    $bin=$cache.GetMethod('PersonalScan',$st).Invoke($null,@('recycle',$ct))
-    if(!(TestField $bin 'Manual') -or (TestField $bin 'Skipped') -ne 0){throw 'Recycle bin query failed'}
+    # Use fixtures even on systems with a real, busy or inaccessible bin.
+    $ids=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    [void]$ids.Add('fixture')
+    $snapshot=$a.GetType('Clicknwin.BinSnapshot',$true).GetConstructors($ins)[0].Invoke([object[]]@($ids,[long]4096))
+    $review=$cache.GetMethod('RecycleScan',$st)
+    $bin=$review.Invoke($null,(,$snapshot))
+    if(!(TestField $bin 'Manual') -or (TestField $bin 'Skipped') -ne 0 -or (TestField $bin 'BinCount') -ne 1 -or (TestField $bin 'Size') -ne 4096){throw 'Recycle Bin preview failed'}
+    $unknown=$review.Invoke($null,(,$null))
+    if(!(TestField $unknown 'Manual') -or (TestField $unknown 'Skipped') -ne 1 -or (TestField $unknown 'BinCount') -ne 0){throw 'Unavailable bin should be skipped'}
     $order=$cache.GetProperty('CleanOrder',$ins)
     if($order.GetValue($bin,$null) -ge $order.GetValue($d,$null)){throw 'Must empty bin before downloads'}
     $sink=[Activator]::CreateInstance($a.GetType('Clicknwin.RecycleFile+Guard'))

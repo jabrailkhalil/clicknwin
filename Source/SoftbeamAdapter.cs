@@ -7,8 +7,8 @@ using System.Text.RegularExpressions;
 
 namespace Clicknwin {
     internal static class SoftbeamAdapter {
-        const string Digest="E888499247B9B0BEE7174444B36A45C2DE69A82FCEE8968E46390BD671D43DBA";
-        internal const string Version="1.2.3";
+        const string Digest="B285C9A9BBE6ECA2504F1F77795AF963512B646D44BEA2660089BE26ABB43113";
+        internal const string Version="1.2.4";
         static readonly Lazy<byte[]> Embedded=new Lazy<byte[]>(()=>Platform.Resource("Softbeam.exe"));
         internal static string Sidecar {get{return Path.Combine(Path.GetDirectoryName(Platform.Exe),"Source","Libraries","Softbeam.exe");}}
         internal static string Target {get{return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","Softbeam","Softbeam.exe");}}
@@ -50,6 +50,49 @@ namespace Clicknwin {
             if(File.Exists(path)&&!Valid(path))path=Path.Combine(Platform.UserStore,"Softbeam",Version,"Softbeam.exe");
             TrayApp.ById("beam").Remember(Extract(path));
             return "Softbeam "+Version+L.T(" установлен. Нажмите «Открыть».");
+        }
+        // Same update identity as the independent Softbeam application.
+        const string ReleaseKey="RUNTMSAAAADE1x0HuhXEv4nKE/RCzYTzfo4B3S90ZAmxUYk2/OYrC7F6HVTGs5f2eys+3kNxDyfk7TyywJa8DGqNss4GHWEO";
+        internal static bool VerifyRelease(Stream stream,byte[] proof,StoreRelease release){
+            if(release==null||release.Key!="beam"||proof==null||proof.Length!=64||!release.Setup.Verified(stream))return false;
+            using(var sigBytes=new MemoryStream(proof))if(!release.Proof.Verified(sigBytes))return false;
+            stream.Position=0;
+            using(var key=CngKey.Import(Convert.FromBase64String(ReleaseKey),CngKeyBlobFormat.EccPublicBlob))
+            using(var verifier=new ECDsaCng(key))using(var sha=SHA256.Create())
+                return verifier.VerifyHash(sha.ComputeHash(stream),proof);
+        }
+        internal static string InstallRelease(StoreRelease release,CancellationToken cancel){
+            if(release==null||release.Key!="beam")throw StoreRelease.BadData();
+            cancel.ThrowIfCancellationRequested();
+            if(release.PreferBundle)throw new IOException(release.Summary+" · "+PortableRelease.Text(
+                "Выбери версию из комплекта, чтобы избежать отката.","Choose the bundled version to prevent a downgrade.",
+                "请选择内置版本以免降级。","Wähle die mitgelieferte Version, um ein Downgrade zu vermeiden.",
+                "Choisissez la version intégrée pour éviter une rétrogradation.","Elige la versión incluida para evitar una versión anterior."));
+            string folder=Path.Combine(Platform.UserStore,"Softbeam",release.Version.ToString());
+            string target=Path.Combine(folder,"Softbeam.exe");
+            Platform.EnsureNormal(target);Directory.CreateDirectory(folder);
+            string staging=Path.Combine(folder,Guid.NewGuid().ToString("N")+".exe"),proof=staging+".sig";
+            try{
+                release.Proof.Download(proof,cancel);
+                release.Setup.Download(staging,cancel);
+                byte[] sig=File.ReadAllBytes(proof);
+                using(var guard=File.OpenRead(staging)){
+                    if(!VerifyRelease(guard,sig,release))throw StoreRelease.BadData();
+                    var info=FileVersionInfo.GetVersionInfo(staging);
+                    if(info.ProductName!="Softbeam"||info.OriginalFilename!="Softbeam.exe"||
+                       new System.Version(info.FileMajorPart,info.FileMinorPart,info.FileBuildPart)!=release.Version)throw StoreRelease.BadData();
+                }
+                cancel.ThrowIfCancellationRequested();
+                if(!File.Exists(target))File.Move(staging,target);
+                using(var installed=File.OpenRead(target)){
+                    if(!VerifyRelease(installed,sig,release))throw StoreRelease.BadData();
+                    TrayApp.ById("beam").Remember(target);
+                }
+                return "Softbeam "+release.Version+L.T(" установлен. Нажмите «Открыть».");
+            }finally{
+                if(File.Exists(staging))File.Delete(staging);
+                if(File.Exists(proof))File.Delete(proof);
+            }
         }
         static bool Ready(){
             EventWaitHandle found;

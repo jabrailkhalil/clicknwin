@@ -15,7 +15,7 @@ namespace Clicknwin {
     internal sealed class TrayApp {
         internal readonly string Id,Name,Art,Package,Family,Task,AppId,Args;
         readonly string description;
-        internal string Description {get{return Id=="find"?L.S("Встроенный поиск файлов и папок","Built-in file and folder search","内置文件和文件夹搜索"):L.T(description);}}
+        internal string Description {get{return Id=="find"?L.S("Поиск файлов и папок в отдельном окне","Search files and folders in a separate window","在独立窗口中搜索文件和文件夹"):L.T(description);}}
         internal string SearchText {
             get {
                 string extra="";
@@ -31,7 +31,7 @@ namespace Clicknwin {
                     case "cent":extra="цент";break;
                     case "rgb":extra="open rgb подсветка опенргб светодиоды цвета rgb lighting led 灯效";break;
                     case "edge":extra="эдж";break;
-                    case "find":extra="поиск файлов и папок найти файл поиск по диску everything эверифинг эверитинг файлы искать find files folders file search pdf freespace 文件搜索 查找文件";break;
+                    case "find":extra="поиск файлов и папок найти файл поиск по диску everything эверифинг эверитинг файлы искать find files folders file search pdf 文件搜索 查找文件 Dateisuche Dateien suchen Ordner recherche de fichiers dossiers rechercher un fichier buscar archivos carpetas búsqueda de archivos";break;
                     case "everything":extra="эверифинг эверитинг файлы file search 文件搜索";break;
                 }
                 if(DirectInstall.Browser(Id))extra+=" браузер браузеры browser browsers 浏览器";
@@ -56,9 +56,15 @@ namespace Clicknwin {
             new TrayApp("rgb","OpenRGB","Управление подсветкой устройств","color","OpenRGB","OpenRGB.OpenRGB","--startminimized")
         };
         internal static TrayApp ById(string id){return All.First(a=>a.Id==id);}
-        internal string Aumid {get{return Family+"!"+AppId;}}
-        internal string PackageData{get{return Family==null?null:Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Packages",Family);}}
-        internal bool Store{get{return Family!=null && Registered(Family);}}
+        // The historic WinGet build of EarTrumpet used a different identity.
+        // Recognize an existing copy without offering that old installer.
+        const string EarLegacy="40459File-New-Project.EarTrumpet_725pr5jq8wr8a";
+        internal string ActiveFamily{
+            get{return Id=="ear"&&!Registered(Family)&&Registered(EarLegacy)?EarLegacy:Family;}
+        }
+        internal string Aumid {get{return ActiveFamily+"!"+AppId;}}
+        internal string PackageData{get{return Family==null?null:Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Packages",ActiveFamily);}}
+        internal bool Store{get{return Family!=null&&(Registered(Family)||Id=="ear"&&Registered(EarLegacy));}}
         [DllImport("kernel32.dll",CharSet=CharSet.Unicode)]
         static extern int GetPackagesByPackageFamily(string name,ref uint count,IntPtr names,ref uint len,IntPtr buffer);
         internal static bool Registered(string family){
@@ -95,8 +101,13 @@ namespace Clicknwin {
             if(path.StartsWith(@"\\") || path.StartsWith(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),"WindowsApps") + "\\",StringComparison.OrdinalIgnoreCase))
                 throw new IOException(L.T("Укажите локальную переносимую копию приложения."));
             Registry.SetValue(Paths,Id,valid);
+            if(Id=="translate")PortableRelease.PreferManualPath(Id,valid);
         }
         internal string Locate(string running){
+            if(Id=="translate"){
+                string portable=PortableRelease.Find(Id);
+                if(portable!=null)return portable;
+            }
             string chosen=Registry.GetValue(Paths,Id,null) as string;
             var specified=String.IsNullOrEmpty(chosen)||chosen.StartsWith(@"\\")?null:NormalPath(chosen);
             if(specified!=null)return specified;
@@ -148,7 +159,16 @@ namespace Clicknwin {
             var start=new ProcessStartInfo(info.Path,background?Args:""){WorkingDirectory=Path.GetDirectoryName(info.Path),UseShellExecute=true};
             Process.Start(start);
         }
+        internal bool FromCatalog{
+            get{
+                if(Package==null||Id!="catalog:"+Package||!Packages.ValidPackageId(Package))return false;
+                var entry=PackageShelf.ById(Package);
+                return entry!=null&&entry.Id==Package&&!entry.Ours;
+            }
+        }
         internal string Route(bool winget){
+            if(FromCatalog)return "winget";
+            if(Id==PackageShelf.Ide||Id==PackageShelf.Light)return "github";
             if(Family!=null)return winget?"msstore":"store-page";
             if(Id=="beam")return "embedded";
             if(Id=="translate")return "github";
@@ -160,13 +180,13 @@ namespace Clicknwin {
             if(Id=="everything"||Id=="find")throw new InvalidOperationException(L.T("Отдельная установка не требуется."));
             switch(route){
                 case "embedded":if(Id!="beam")throw new InvalidOperationException();return SoftbeamAdapter.Install();
-                case "github":return TranslateInstall();
+                case "github":return Id=="beam"?SoftbeamAdapter.InstallRelease(StoreRelease.Resolve(Id,CancellationToken.None),CancellationToken.None):TranslateInstall();
                 case "majorgeeks":return MiniBinSource.Install();
                 case "direct":return DirectInstall.Install(Id);
             }
             if(Package==null)throw new IOException(L.T("Отдельная установка не требуется."));
             if(Family!=null){
-                if(Registered(Family))return L.T("Уже установлено: ")+Name;
+                if(Store)return L.T("Уже установлено: ")+Name;
                 if(route=="store-page")throw new StoreInstallException(L.T("Требуется установка через Microsoft Store."));
                 var res=Packages.RunWinget(Packages.WinGetPath(),"install --source msstore --id "+Package+" --exact --silent --disable-interactivity --accept-package-agreements --accept-source-agreements");
                 for(int pass=0;pass<8&&!Registered(Family);pass++)Thread.Sleep(400);
@@ -178,7 +198,7 @@ namespace Clicknwin {
             return Name+L.T(" установлено.");
         }
         internal const string TranslateFile="Click-n-Translate-1.8.3-windows-x64-installer.exe";
-        const string TranslateDigest="E53F9C693BDEC932D39F88858E65CBF4F4D00DDE07E979477172CD5E073354D3";
+        internal const string TranslateDigest="E53F9C693BDEC932D39F88858E65CBF4F4D00DDE07E979477172CD5E073354D3";
         internal static bool TranslateValid(string file){
             using(var stream=File.OpenRead(file))using(var sha=SHA256.Create())
                 return stream.Length==219695480 && BitConverter.ToString(sha.ComputeHash(stream)).Replace("-","")==TranslateDigest;
@@ -194,36 +214,40 @@ namespace Clicknwin {
                 }
             }
         }
-        internal const string TranslateUrl="https://github.com/jabrailkhalil/clickntranslate/releases/download/v1.8.3/"+TranslateFile;
-        internal static string FetchTranslate(string folder){
+        internal static string FetchTranslate(string folder,StoreRelease release,CancellationToken cancel){
+            if(release==null||release.Key!="translate")throw StoreRelease.BadData();
+            var asset=release.Need(false);
             Platform.EnsureNormal(folder);Directory.CreateDirectory(folder);
-            string url=TranslateUrl;
-            string file=Path.Combine(folder,TranslateFile);Platform.EnsureNormal(file);
-            if(!File.Exists(file) || !TranslateValid(file)){
+            string file=Path.Combine(folder,asset.Name);Platform.EnsureNormal(file);
+            if(File.Exists(file)){
+                using(var guard=File.OpenRead(file))if(!asset.Verified(guard))throw StoreRelease.BadData();
+            }else{
                 string part=Path.Combine(folder,Guid.NewGuid().ToString("N")+".part");
                 try{
-                    DirectInstall.Download(url,part);
-                    if(!TranslateValid(part))throw new IOException(L.T("Контрольная сумма установщика Click’n’Translate не совпала с релизом."));
-                    SetWebOrigin(part,url);
-                    if(File.Exists(file))File.Replace(part,file,null);else File.Move(part,file);
+                    asset.Download(part,cancel);
+                    cancel.ThrowIfCancellationRequested();
+                    File.Move(part,file);
                 }finally{if(File.Exists(part))File.Delete(part);}
             }
-            SetWebOrigin(file,url);
+            SetWebOrigin(file,asset.Url);
             return file;
         }
-        internal string TranslateInstall(string local=null){
-            string file=local??FetchTranslate(Path.Combine(Platform.UserStore,"Downloads"));
+        internal string TranslateInstall(string local=null,StoreRelease release=null,CancellationToken cancel=default(CancellationToken)){
+            if(Id!="translate"||(release!=null&&release.Key!="translate"))throw StoreRelease.BadData();
+            if(local==null&&release==null)release=StoreRelease.Resolve(Id,cancel);
+            string file=local??FetchTranslate(Path.Combine(Platform.UserStore,"Downloads"),release,cancel);
             Platform.EnsureNormal(file);
             string folder=Path.GetDirectoryName(file);
             using(var guard=File.OpenRead(file)){
-                if(!TranslateValid(file))throw new IOException(L.T("Загруженный файл был изменён."));
+                if(release==null?!TranslateValid(file):!release.Need(false).Verified(guard))throw StoreRelease.BadData();
+                cancel.ThrowIfCancellationRequested();
                 using(var p=Process.Start(new ProcessStartInfo(file,"/VERYSILENT /NORESTART /SP- /TASKS=\"\""){UseShellExecute=true,WorkingDirectory=folder})){
                     p.WaitForExit();if(p.ExitCode==2)throw new OperationCanceledException();
                     if(p.ExitCode!=0)throw new IOException(L.T("Установщик Click’n’Translate завершился с кодом ")+p.ExitCode+".");
                 }
             }
             if(Locate(RunningFile())==null)throw new IOException(L.T("Установка Click’n’Translate не подтверждена. Проверьте путь к программе."));
-            return L.T("Click’n’Translate 1.8.3 установлен.");
+            return Name+" "+(release==null?"1.8.3":release.Version.ToString())+" · "+L.T("Готово");
         }
     }
 

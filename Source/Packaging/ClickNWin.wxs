@@ -21,7 +21,7 @@
             <File Id="CursorLicense" Source="$(var.Output)\Jepri-Cursors-LICENSE.txt" />
             <File Id="InstalledFlag" Source="$(var.Source)\Packaging\installed.txt" />
             <Shortcut Id="MainLink" Directory="ProgramMenuFolder" Name="Click’n’Win" Target="[#WinExe]" WorkingDirectory="INSTALLFOLDER" Icon="ProductIcon"/>
-            <Shortcut Id="FindLink" Directory="ProgramMenuFolder" Name="Click’n’Win Search" Target="[#SearchExe]" WorkingDirectory="INSTALLFOLDER"/>
+            <Shortcut Id="FindLink" Directory="ProgramMenuFolder" Name="Search" Arguments="--find" Target="[#SearchExe]" WorkingDirectory="INSTALLFOLDER"/>
             <RemoveFolder Id="RemoveProduct" Directory="INSTALLFOLDER" On="uninstall"/>
           </Component>
         </Directory>

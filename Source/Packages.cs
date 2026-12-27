@@ -6,6 +6,7 @@ using System.Linq;
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Runtime.Serialization.Json;
 using System.Xml;
@@ -128,8 +129,30 @@ namespace Clicknwin {
             }
         }
         internal static string Winget(string id){return WithInstallLock(()=>InstallSelection(id));}
-        internal static string NamedPackage(string package){return WithInstallLock(()=>InstallWithWinget(package));}
-        static string WithInstallLock(Func<string> install){
+        // The installer can finish asynchronously on the next boot. Never run the
+        // same installer twice in this process while its registration is pending.
+        static readonly HashSet<string> restartPending=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        internal static bool PendingRestart(string id){lock(restartPending)return restartPending.Contains(id);}
+        internal static bool NeedsRestart(int code){
+            return code==3010||code==unchecked((int)0x8A150109)||code==unchecked((int)0x8A15010B);
+        }
+        internal static void MarkRestart(string id){lock(restartPending)restartPending.Add(id);}
+        internal static string AwaitingRestart{get{return L.S("Ожидает перезагрузки","Pending restart","等待重启");}}
+        internal static void CheckRestartFailure(int code){
+            if(code==unchecked((int)0x8A15010A))
+                throw new IOException(L.S("Перезагрузите компьютер и повторите установку.","Restart your computer and try installing again.","请重启电脑，然后重新安装。"));
+        }
+        internal static bool ValidPackageId(string id){
+            // Catalog/profile values are identifiers only, never options or installer paths.
+            return !String.IsNullOrEmpty(id)&&System.Text.RegularExpressions.Regex.IsMatch(id,
+                @"\A(?:[A-Za-z0-9][A-Za-z0-9_.+\-]{1,179}|msstore:[A-Za-z0-9]{12})\z");
+        }
+        internal static string NamedPackage(string package,CancellationToken cancel=default(CancellationToken)){
+            cancel.ThrowIfCancellationRequested();
+            if(!ValidPackageId(package))throw new InvalidDataException(package);
+            return WithInstallLock(()=>InstallWithWinget(package,cancel));
+        }
+        internal static T WithInstallLock<T>(Func<T> install){
             Directory.CreateDirectory(Platform.UserStore);
             string path=Path.Combine(Platform.UserStore,"winget-install.lock");Platform.EnsureNormal(path);
             FileStream guard;
@@ -160,23 +183,36 @@ namespace Clicknwin {
             if(!File.Exists(exe))throw new FileNotFoundException(L.T("В этой учётной записи недоступен WinGet. Установите «Установщик приложений» из Microsoft Store."));
             return exe;
         }
-        internal static string InstallWithWinget(string package){
+        internal static string InstallWithWinget(string package,CancellationToken cancel=default(CancellationToken)){
+            cancel.ThrowIfCancellationRequested();
+            if(!ValidPackageId(package))throw new InvalidDataException(package);
+            string requested=package;
+            if(PendingRestart(requested))return AwaitingRestart;
             string source=package.StartsWith("msstore:",StringComparison.Ordinal)?"msstore":"winget";
             if(source=="msstore")package=package.Substring(8);
-            if(!System.Text.RegularExpressions.Regex.IsMatch(package,@"\A[A-Za-z0-9][A-Za-z0-9_.+\-]{0,180}\z"))throw new InvalidDataException(package);
             string exe=WinGetPath();
             string query="list --exact --id "+package+" --source "+source+" --disable-interactivity --accept-source-agreements";
-            var before=RunWinget(exe,query);
-            if(before.Code==0)return L.T("Уже установлено: ")+package+".\r\n"+before.Text.Trim();
+            var before=ReadWinget(exe,query,cancel);
+            cancel.ThrowIfCancellationRequested();
+            if(before.Code==0&&ProgramUpdateInfo.PackagePresent(before.Text,package,source,null))
+                return L.T("Уже установлено: ")+package+".\r\n"+before.Text.Trim();
             if(before.Code!=unchecked((int)0x8A150014))throw new IOException(L.T("WinGet не смог проверить пакет ")+package+".\r\n"+before.Text);
             string args="install --exact --id "+package+" --source "+source+" --no-upgrade --silent --disable-interactivity --accept-package-agreements --accept-source-agreements";
             var watch=source=="winget"?InstallationLedger.Begin(package):null;
+            cancel.ThrowIfCancellationRequested();
             var result=RunWinget(exe,args);
-            if(result.Code!=0 && result.Code!=3010 && result.Code!=unchecked((int)0x8A15002B))throw new IOException("WinGet ("+result.Code.ToString("X8")+").\r\n"+result.Text);
-            var installed=RunWinget(exe,query);
-            if(installed.Code!=0)throw new IOException(L.T("WinGet не подтвердил наличие пакета.\r\n")+installed.Text);
+            CheckRestartFailure(result.Code);
+            if(NeedsRestart(result.Code)){
+                MarkRestart(requested);
+                if(watch!=null)watch.Finish();
+                return AwaitingRestart;
+            }
+            if(result.Code!=0 && result.Code!=unchecked((int)0x8A15002B))throw new IOException("WinGet ("+result.Code.ToString("X8")+").\r\n"+result.Text);
+            var installed=ReadWinget(exe,query,CancellationToken.None);
+            if(installed.Code!=0||!ProgramUpdateInfo.PackagePresent(installed.Text,package,source,null))
+                throw new IOException(L.T("WinGet не подтвердил наличие пакета.\r\n")+installed.Text);
             if(watch!=null)watch.Finish();
-            return installed.Text.Trim()+(result.Code==3010?L.T("\r\nТребуется перезагрузка."):"");
+            return installed.Text.Trim();
         }
         internal static List<string> ManagedApps(){
             string exe=WinGetPath();Directory.CreateDirectory(Platform.UserStore);
@@ -195,9 +231,32 @@ namespace Clicknwin {
             return L.T("Пакет удалён: ")+package+".";
         }
         internal static CommandResult RunWinget(string exe,string args){
+            return RunWingetCore(exe,args,null);
+        }
+        // Only a read-only list/show child started here can be interrupted. An
+        // installer already running must finish, including its post-check.
+        internal static CommandResult ReadWinget(string exe,string args,CancellationToken token){
+            if(!args.StartsWith("list ",StringComparison.Ordinal)&&!args.StartsWith("show ",StringComparison.Ordinal))
+                throw new ArgumentException("Expected a WinGet query.","args");
+            token.ThrowIfCancellationRequested();
+            return RunWingetCore(exe,args,token);
+        }
+        static CommandResult RunWingetCore(string exe,string args,CancellationToken? query){
             var si=new ProcessStartInfo(exe,args){UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true,StandardOutputEncoding=Encoding.UTF8,StandardErrorEncoding=Encoding.UTF8,WorkingDirectory=Platform.SystemDir};
             using(var p=Process.Start(si)){
-                var o=p.StandardOutput.ReadToEndAsync();var e=p.StandardError.ReadToEndAsync();p.WaitForExit();Task.WaitAll(o,e);
+                var o=p.StandardOutput.ReadToEndAsync();var e=p.StandardError.ReadToEndAsync();
+                if(query.HasValue){
+                    var elapsed=Stopwatch.StartNew();
+                    while(!p.WaitForExit(200)||!Task.WaitAll(new Task[]{o,e},200)){
+                        if(!query.Value.IsCancellationRequested&&elapsed.Elapsed.TotalSeconds<90)continue;
+                        try{if(!p.HasExited)p.Kill();}catch(InvalidOperationException){}catch(System.ComponentModel.Win32Exception){}
+                        query.Value.ThrowIfCancellationRequested();
+                        throw new TimeoutException(L.S("WinGet не ответил. Повторите проверку.","WinGet timed out. Try again.","WinGet 响应超时。请重试。"));
+                    }
+                    query.Value.ThrowIfCancellationRequested();
+                }else{
+                    p.WaitForExit();Task.WaitAll(o,e);
+                }
                 return new CommandResult{Code=p.ExitCode,Text=o.Result+"\r\n"+e.Result};
             }
         }

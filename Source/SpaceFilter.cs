@@ -27,14 +27,14 @@ namespace Clicknwin {
         void FilterOptions(Button button){
             var menu=Menu(button);
             Command(menu,"space-unfilter",L.S("Все файлы","All files","所有文件"),()=>{ResetFilters();Draw();});
-            Command(menu,"space-empty",(emptyOnly?"✓  ":"")+EmptyLabel,()=>{ResetFilters();emptyOnly=true;Draw();});
+            Command(menu,"space-empty",EmptyLabel,()=>{ResetFilters();emptyOnly=true;Draw();});
             foreach(long size in new long[]{0,1024*1024,100*1024*1024,1024*1024*1024}){
                 long n=size;
-                Command(menu,"space-min-"+n,(n==minimum?"✓  ":"")+(n==0?L.S("Любой размер","Any size","任意大小"):"≥ "+Format(n)),()=>{emptyOnly=false;minimum=n;Draw();});
+                Command(menu,"space-min-"+n,(n==0?L.S("Любой размер","Any size","任意大小"):"≥ "+Format(n)),()=>{emptyOnly=false;minimum=n;Draw();});
             }
             foreach(int days in new[]{0,30,180,365}){
                 int n=days;
-                Command(menu,"space-age-"+n,(n==older?"✓  ":"")+(n==0?L.S("Любая дата","Any date","任意日期"):
+                Command(menu,"space-age-"+n,(n==0?L.S("Любая дата","Any date","任意日期"):
                     L.S("Старше "+n+" дн.","Older than "+n+" days","早于 "+n+" 天")),()=>{emptyOnly=false;older=n;Draw();});
             }
             menu.IsOpen=true;

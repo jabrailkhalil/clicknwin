@@ -37,6 +37,33 @@ try{
     $found=$scan.Invoke($null,@($app))
     if($found.Count -ne 1 -or $found[0].GetType().GetField('Path',$ins).GetValue($found[0]) -cne $profile){throw 'Unexpected traces'}
     $set=[Array]::CreateInstance($found[0].GetType(),1);$set.SetValue($found[0],0)
+    # Private, randomly named fixture. Neither a matching product label nor one
+    # correct path authorizes a key that also points at a different installation.
+    $different=$base+'-other'
+    $settings=$h.OpenSubKey($profile,$true)
+    try{
+        $settings.DeleteValue('InstallPath')
+        if($scan.Invoke($null,@($app)).Count){throw 'Named non-empty profile without proof was selected'}
+        $settings.SetValue('ProductName',$name)
+        if($scan.Invoke($null,@($app)).Count){throw 'Display name alone accepted as ownership'}
+        $settings.SetValue('InstallLocation',$different)
+        if($scan.Invoke($null,@($app)).Count){throw 'Conflicting install location was selected'}
+        $settings.SetValue('InstallPath',$base)
+        if($scan.Invoke($null,@($app)).Count){throw 'A matching path overrode a conflicting install location'}
+        $blocked=$false
+        try{[void]$traces.GetMethod('Clean',$flags).Invoke($null,@($app,$set))}catch{$blocked=$true}
+        if(!$blocked -or $settings.GetValue('InstallLocation') -cne $different -or $settings.GetValue('Test') -cne 'Sample 123'){
+            throw 'A stale preview deleted or changed a conflicting key'
+        }
+        $settings.DeleteValue('InstallLocation')
+        $nested=$settings.CreateSubKey('Settings')
+        try{$nested.SetValue('ExePath',($different+'\helper.exe'))}finally{$nested.Dispose()}
+        if($scan.Invoke($null,@($app)).Count){throw 'Conflicting nested executable was ignored'}
+        $settings.DeleteSubKey('Settings')
+        $settings.DeleteValue('ProductName')
+        if($scan.Invoke($null,@($app)).Count -ne 1){throw 'Verified profile not restored'}
+    }finally{$settings.Dispose()}
+    'PASS missing path, conflicting product paths, shared subtree, stale confirmation and exact install path'
     $app.GetType().GetField('Vendor',$ins).SetValue($app,'NotThisPublisher')
     $blocked=$false
     try{[void]$traces.GetMethod('Clean',$flags).Invoke($null,@($app,$set))}catch{$blocked=$true}
@@ -51,6 +78,7 @@ try{
 }finally{
     $root.SetValue($null,$saved)
     if($branch -cmatch '^SOFTWARE\\CnwTestCnwDemo[a-f0-9]{32}$'){
+        $h.DeleteSubKey($profile+'\Settings',$false)
         $h.DeleteSubKey($sibling,$false)
         $h.DeleteSubKey($profile,$false)
         $h.DeleteSubKey($branch,$false)
@@ -161,6 +189,34 @@ try{
     if($hex -ine ([BitConverter]::ToString([Text.Encoding]::Unicode.GetBytes($line+[char]0))).Replace('-','')){throw 'Wrong value bytes'}
     'PASS isolated Run value, backup, selection, unrelated entries preserved'
     'PASS before/after alias evidence, redirected + shared keys retained, selected registration backed up and removed'
+    # Simulate another version inside the same synthetic publisher. Both
+    # branches are new, but only one has a consistent owner throughout.
+    $watch=$ledger.GetMethod('Begin',$flags).Invoke($null,@($name))
+    if(!$watch){throw 'Missing second before snapshot'}
+    [IO.File]::WriteAllText($exePath,'test')
+    $k=$h.CreateSubKey($arp)
+    try{
+        $k.SetValue('DisplayName',$name);$k.SetValue('Publisher',"Vendor$name")
+        $k.SetValue('UninstallString','invalid');$k.SetValue('InstallLocation',$base);$k.SetValue('DisplayVersion','2.4.0')
+    }finally{$k.Dispose()}
+    $logged="$name 2.4.0"
+    foreach($productKey in $logged,"$name 2.4.1"){
+        $k=$mock.CreateSubKey("$productKey\Settings")
+        try{
+            $k.SetValue('Executable',$exePath)
+            if($productKey -ne $logged){$k.SetValue('Directory',$base+'-other')}
+        }finally{$k.Dispose()}
+    }
+    $sample=$catalog.GetMethod('Lookup',$flags).Invoke($null,@($sample))
+    $ledger.GetMethod('Finish',$ins).Invoke($watch,$null)
+    $traces.GetMethod('Capture',$flags).Invoke($null,@($sample))
+    $h.DeleteSubKey($arp)
+    [IO.File]::Delete($exePath)
+    $verified=$candidates.Invoke($null,@($sample))
+    if($verified.Length -ne 1 -or $verified[0].GetType().GetField('Path',$ins).GetValue($verified[0]) -cne "$fixture\$logged"){
+        throw 'Missing verified installation profile or shared profile accepted'
+    }
+    'PASS install-recorded nested executable retained as evidence, conflicting sibling excluded'
 }finally{
     $root.SetValue($null,$saved)
     $startup.SetValue($null,$originalUser)

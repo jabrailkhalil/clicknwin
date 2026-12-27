@@ -58,7 +58,16 @@ namespace Clicknwin {
                 int charge;if(Int32.TryParse(Read(o,"EstimatedChargeRemaining"),out charge)&&charge>=0&&charge<=100)
                     Add(L.S("Аккумулятор","Battery","电池"),Join(Read(o,"Name"),charge+" %"));
             });
-            Query("Name,Status FROM Win32_SoundDevice WHERE Status='OK'",o=>Add(L.S("Аудио","Audio","音频"),Read(o,"Name")));
+            // Show one physical audio controller, preferring the onboard codec over HDMI and streaming endpoints.
+            string audio=null;int best=0;
+            Query("Name,PNPDeviceID,Status FROM Win32_SoundDevice WHERE Status='OK'",o=>{
+                string name=Read(o,"Name"),bus=Read(o,"PNPDeviceID").Split('\\')[0].ToUpperInvariant();
+                if(name.Length==0||bus=="ROOT"||bus=="SWD"||bus=="BTHENUM")return;
+                int score=bus=="HDAUDIO"||bus=="INTELAUDIO"?4:bus=="USB"?3:bus=="PCI"?2:1;
+                if(System.Text.RegularExpressions.Regex.IsMatch(name,"HDMI|Display Audio|NVIDIA|AMD High Definition",System.Text.RegularExpressions.RegexOptions.IgnoreCase))score=1;
+                if(score>best){audio=name;best=score;}
+            });
+            Add(L.S("Звуковая карта","Audio controller","声卡"),audio);
             Query("AllocatedBaseSize,CurrentUsage FROM Win32_PageFileUsage",o=>{
                 long max,used;if(Int64.TryParse(Read(o,"AllocatedBaseSize"),out max)&&Int64.TryParse(Read(o,"CurrentUsage"),out used))
                     Add(L.S("Файл подкачки","Page file","分页文件"),Platform.Size(used*1048576)+L.S(" из "," of "," / ")+Platform.Size(max*1048576));

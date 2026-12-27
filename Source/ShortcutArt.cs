@@ -10,7 +10,7 @@ using System.Windows.Media.Imaging;
 
 namespace Clicknwin {
     internal static class ShortcutArt {
-        internal static readonly string[] Tones=IconPalette.Tones.Concat(new[]{"white"}).ToArray();
+        internal static readonly string[] Tones=IconPalette.Tones.Concat(new[]{"white","mono"}).ToArray();
         internal static string DirectoryPath {get{return Path.Combine(Platform.UserStore,"ShortcutIcons");}}
         internal static BitmapSource Current(string id,int size){
             string folder=Path.Combine(DirectoryPath,id);
@@ -29,9 +29,9 @@ namespace Clicknwin {
             return null;
         }
         static string StoreId(TrayInfo p){return p.App.Id=="firefox"?DirectInstall.FirefoxFamily+"!App":p.App.Aumid;}
-        internal static bool CanColor(string id){return id!="beam"&&id!="find";}
+        internal static bool CanColor(string id){return id!="taskbar";}
         internal static bool Supported(TrayInfo p){
-            return CanColor(p.App.Id)&&!p.Builtin&&p.Installed&&(p.IsStore||p.App.Accepts(p.Path));
+            return p.App.Id=="find"?Equal(p.Path,Platform.Exe):CanColor(p.App.Id)&&!p.Builtin&&p.Installed&&(p.IsStore||p.App.Accepts(p.Path));
         }
         static bool Equal(string a,string b){return String.Equals(a,b,StringComparison.OrdinalIgnoreCase);}
         [DllImport("user32.dll",CharSet=CharSet.Unicode)]
@@ -39,6 +39,12 @@ namespace Clicknwin {
         [DllImport("user32.dll")]static extern bool DestroyIcon(IntPtr icon);
         internal static BitmapSource Source(TrayInfo p){
             if(!Supported(p))throw new IOException(L.T("Сначала установите ")+p.App.Name+".");
+            if(p.App.Id=="find"){
+                using(var data=new MemoryStream(SpaceArt.IconBytes("search"))){
+                    var frame=new IconBitmapDecoder(data,BitmapCreateOptions.PreservePixelFormat,BitmapCacheOption.OnLoad).Frames.OrderByDescending(f=>f.PixelWidth).First();
+                    frame.Freeze();return frame;
+                }
+            }
             if(p.IsStore){
                 var store=StartupList.PackageIcon(StoreId(p));if(store!=null)return store;
             }
@@ -57,15 +63,22 @@ namespace Clicknwin {
             var image=new FormatConvertedBitmap(scaled,PixelFormats.Bgra32,null,0);
             var bytes=new byte[size*size*4];image.CopyPixels(bytes,size*4,0);
             if(tone=="white")return Outline(bytes,size);
-            int[] rgb=IconPalette.ColorFor(tone);
+            int[] rgb=IconPalette.ColorFor(tone=="mono"?"gray":tone);
             for(int i=0;i<bytes.Length;i+=4){
                 if(bytes[i+3]==0)continue;
                 int low=Math.Min(bytes[i],Math.Min(bytes[i+1],bytes[i+2])),high=Math.Max(bytes[i],Math.Max(bytes[i+1],bytes[i+2]));
                 int y=(bytes[i]*18+bytes[i+1]*183+bytes[i+2]*55+128)>>8;
-                int light=(y*2+high+low)/4;
+                // Keep near-neutral details and distinguish warm shells from cool inner emblems.
+                double warm=(bytes[i+2]-bytes[i])/255.0;
+                double amount=Math.Min(1,(high-low)/52.0);
+                double l=Math.Max(0,Math.Min(1,(y*.74+high*.26)/255.0+.12*warm));
                 for(int channel=0;channel<3;channel++){
-                    int value=rgb[2-channel];
-                    bytes[i+channel]=(byte)(tone=="gray"?y:light<=136?value*light/136:value+(255-value)*(light-136)/119);
+                    double value=rgb[2-channel];
+                    double body=l<.59?value*Math.Pow(l/.59,1.35):value+(255-value)*(l-.59)/.41;
+                    double inner=(channel==0?118:channel==1?50:34)*(.38+l);
+                    double blend=Math.Max(0,-warm)*.78;
+                    double ink=body*(1-blend)+inner*blend;
+                    bytes[i+channel]=(byte)Math.Round(tone=="gray"?y:tone=="mono"?Math.Min(242,Math.Max(25,(y-110)*4+120)):ink*amount+y*(1-amount));
                 }
             }
             var output=BitmapSource.Create(size,size,96,96,PixelFormats.Bgra32,null,bytes,size*4);output.Freeze();return output;
@@ -84,11 +97,15 @@ namespace Clicknwin {
                     if(x+xx<0||y+yy<0||x+xx>=size||y+yy>=size){contrast=255;continue;}
                     int j=i+yy*size+xx,other=b[4*j+3];
                     if(a>other)contrast=Math.Max(contrast,(a-other)*2);
-                    if(other>=120&&light[i]-light[j]>36)contrast=Math.Max(contrast,4*(light[i]-light[j]-30));
+                    if(other>=120){
+                        int delta=light[i]-light[j];
+                        int hue=Math.Abs((b[i*4+2]-b[i*4])-(b[j*4+2]-b[j*4]));
+                        if(delta>32||delta>0&&hue>100)contrast=Math.Max(contrast,Math.Max(5*(delta-26),2*(hue-58)));
+                    }
                 }
                 edge[i]=(byte)Math.Min(255,contrast);
             }
-            double radius=Math.Max(.45,size*.018);int margin=(int)Math.Ceiling(radius+1);
+            double radius=Math.Max(.35,size*.011);int margin=(int)Math.Ceiling(radius+1);
             var result=new byte[4*count];
             for(int y=0;y<size;y++)for(int x=0;x<size;x++){
                 double ink=0,shadow=0;
@@ -168,7 +185,7 @@ namespace Clicknwin {
             if(undo&&!File.Exists(key+".sha"))return false;
             if(!File.Exists(file)&&(!create||undo))return false;
             string target=p.IsStore?Path.Combine(Platform.Win,"explorer.exe"):p.Path;
-            string args=p.IsStore?@"shell:AppsFolder\"+StoreId(p):p.App.Id=="everything"&&EverythingDark.Managed(target)?EverythingDark.Args:"";
+            string args=p.App.Id=="find"?"--find":p.IsStore?@"shell:AppsFolder\"+StoreId(p):p.App.Id=="everything"&&EverythingDark.Managed(target)?EverythingDark.Args:"";
             Platform.EnsureNormal(file);
             if(create&&!undo)Directory.CreateDirectory(Path.GetDirectoryName(file));
             dynamic shell=Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
@@ -176,11 +193,12 @@ namespace Clicknwin {
                 dynamic link=shell.CreateShortcut(file);
                 try{
                     if(File.Exists(file)){
+                        if(p.App.Id=="find"&&Equal((string)link.TargetPath,FindLink.Target))target=FindLink.Target;
                         if(!Equal((string)link.TargetPath,target))return false;
                         string command=link.Arguments;
                         if((p.IsStore||args!="")?!Equal(command,args):!String.IsNullOrEmpty(command)&&!Equal(command,"-osint")&&
                             (!pinned||command.IndexOf("--app",StringComparison.OrdinalIgnoreCase)>=0))return false;
-                        if(create&&!File.Exists(key+".sha")&&args!=EverythingDark.Args)return false;
+                        if(create&&!File.Exists(key+".sha")&&args!=EverythingDark.Args&&p.App.Id!="find")return false;
                     }
                     if(!Stage(file,key,undo))return undo;
                     bool existed=File.Exists(file);byte[] before=existed?File.ReadAllBytes(file):null;

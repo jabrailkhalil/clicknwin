@@ -85,6 +85,13 @@ namespace Clicknwin {
                     }else{
                         app.Image=Read(app.Icon,cache);
                         if(app.Image==null&&app.Msi)app.Image=Read(InstallerIcon(app),cache);
+                        // The classic Python Launcher MSI can omit both DisplayIcon
+                        // and InstallLocation. Only read resources from known local paths.
+                        if(app.Image==null&&app.Name=="Python Launcher"&&app.Vendor=="Python Software Foundation"){
+                            var local=Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+                            if(!String.IsNullOrEmpty(local))app.Image=Read(Path.Combine(local,@"Programs\Python\Launcher\py.exe"),cache);
+                            if(app.Image==null)app.Image=Read(Path.Combine(Platform.Win,"py.exe"),cache);
+                        }
                     }
                     if(app.Image!=null)continue;
                     string name=Normalize(app.Name);

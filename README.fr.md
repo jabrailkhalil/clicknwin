@@ -39,11 +39,13 @@ Au démarrage, Click’n’Win interroge GitHub une fois par jour. Confirmez, ig
 .\Source\VerifyDownload.ps1 -File .\clicknwin-setup.msi
 ```
 
-## Choisissez parmi 249 applications
+## 261 entrées dans le Store
 
-Filtrez par catégorie, vérifiez la source et installez plusieurs logiciels avec WinGet. Vérifiez le type de paquet avant de choisir entre installateur, application du Store ou archive portable.
+Choisissez navigateurs, messageries, jeux et outils par catégorie, puis installez votre sélection en une fois. Le catalogue indique la source de chaque appli. Xynapse et Xynapse Light suivent des versions GitHub distinctes.
 
-![Catalogue WinGet](docs/programs-fr.png)
+Sur la page d’accueil, « Enregistrer les réglages » crée un fichier JSON des réglages Windows pris en charge. Ajoutez des applis au profil complet et vérifiez les changements avant de les appliquer.
+
+![Recommandations du Store par catégorie](docs/programs-fr.png)
 
 ### Désinstallation
 

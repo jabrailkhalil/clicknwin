@@ -20,11 +20,14 @@ namespace Clicknwin {
             items=info.Items;bytes=info.Bytes;
             return hr==0 && items>=0 && bytes>=0;
         }
-        internal static bool EmptyReviewed(IntPtr owner,long expected,long bytes){
-            long now,size;
-            if(expected<=0||!ReadSize(out now,out size)||now!=expected||size!=bytes)return false;
-            // Windows owns the bin. Only the explicit, reviewed action can reach this call.
-            return SHEmptyRecycleBin(owner,null,1)==0 && ReadSize(out now,out size) && now==0;
+        internal static bool EmptyReviewed(IntPtr owner,BinSnapshot reviewed,System.Threading.CancellationToken ct){
+            if(reviewed==null||reviewed.Count==0||!reviewed.Matches(BinSnapshot.Read(ct)))return false;
+            ct.ThrowIfCancellationRequested();
+            // Windows retains its final confirmation. The Shell API empties all
+            // current items, so a change during that dialog cannot be excluded.
+            if(SHEmptyRecycleBin(owner,null,0)!=0)return false;
+            var after=BinSnapshot.Read(System.Threading.CancellationToken.None);
+            return after!=null&&after.Count==0;
         }
         internal static bool Active{get{EventWaitHandle ev;if(!EventWaitHandle.TryOpenExisting(Marker,out ev))return false;ev.Dispose();return true;}}
         internal static void Stop(){EventWaitHandle ev;if(EventWaitHandle.TryOpenExisting(Marker,out ev))using(ev)ev.Set();}

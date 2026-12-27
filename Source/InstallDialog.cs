@@ -41,7 +41,7 @@ namespace Clicknwin {
                 AddTrayItem(menu,label,key==current?"\uE73E":"",()=>{
                     if(!w.IsVisible)return;
                     if(key=="local"){
-                        var file=new Microsoft.Win32.OpenFileDialog{Title=L.T("Выберите установщик Click’n’Translate 1.8.3"),Filter=L.T("Установщик Windows|*.exe"),CheckFileExists=true};
+                        var file=new Microsoft.Win32.OpenFileDialog{Title=L.T("Выберите установщик Click’n’Translate 1.8.3").Replace("1.8.3",plan.Release==null?"1.8.3":plan.Release.Version.ToString()),Filter=L.T("Установщик Windows|*.exe"),CheckFileExists=true};
                         if(file.ShowDialog(w)!=true)return;
                         plan.LocalFile=file.FileName;
                     }
@@ -83,6 +83,35 @@ namespace Clicknwin {
             var confirm=inspect?null:w.ActionButton(L.T("Установить"),true,true);
             if(confirm!=null)V.Name(confirm,"sources-accept",L.T("Установить выбранные программы"));
             w.Closed+=(s,e)=>cancel.Cancel();
+            var own=lines.Where(line=>StoreRelease.KeyOf(line.Plan.App.Id)!=null).ToArray();
+            if(own.Length!=0){
+                check.IsEnabled=false;
+                if(confirm!=null)confirm.IsEnabled=false;
+                foreach(var line in own){
+                    if(line.Button!=null)line.Button.IsEnabled=false;
+                    line.Hint.Text="GitHub · "+L.T("Проверяем…");
+                }
+                w.Loaded+=async(sender,args)=>{
+                    var ct=cancel.Token;
+                    await Task.WhenAll(own.Select(async line=>{
+                        try{
+                            var release=await Task.Run(()=>StoreRelease.Resolve(line.Plan.App.Id,ct),ct);
+                            if(ct.IsCancellationRequested)return;
+                            release.Need(false);
+                            line.Plan.Release=release;
+                            line.Describe();
+                        }catch(OperationCanceledException){}
+                        catch(Exception ex){
+                            if(ct.IsCancellationRequested)return;
+                            line.Hint.Text=line.Plan.Hint;
+                            line.Show(ex is IOException?ex.Message:StoreRelease.Unavailable().Message,true);
+                        }finally{if(!ct.IsCancellationRequested&&line.Button!=null)line.Button.IsEnabled=true;}
+                    }));
+                    if(!ct.IsCancellationRequested){
+                        check.IsEnabled=true;if(confirm!=null)confirm.IsEnabled=true;
+                    }
+                };
+            }
             check.Click+=async(s,e)=>{
                 check.IsEnabled=false;if(confirm!=null)confirm.IsEnabled=false;check.Content=L.T("Проверяем…");
                 foreach(var line in lines){
@@ -97,7 +126,7 @@ namespace Clicknwin {
                                 await slots.WaitAsync(ct);
                                 try{
                                     string label=await Task.Run(()=>line.Plan.Probe(ct),ct);
-                                    if(!ct.IsCancellationRequested)line.Show(label,false);
+                                    if(!ct.IsCancellationRequested){line.Describe();if(line.Hint.Text!=label)line.Show(label,false);}
                                 }finally{slots.Release();}
                             }catch(OperationCanceledException){}
                             catch(Exception ex){

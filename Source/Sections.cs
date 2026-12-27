@@ -37,7 +37,7 @@ namespace Clicknwin {
             text.TextWrapping=TextWrapping.NoWrap;text.TextTrimming=TextTrimming.CharacterEllipsis;
             top.SizeChanged+=(s,e)=>text.Visibility=e.NewSize.Width<605?Visibility.Collapsed:Visibility.Visible;
         }
-        static readonly string[] RecommendedOptions={"extensions","pc","quality","context-path","hide-tips","vc-install","net481","webview","endtask"};
+        static readonly string[] RecommendedOptions={"extensions","pc","quality","context-path","hide-tips","vc-install","net481","webview"};
         // These settings are staged both in search results and on their own pages.
         // Individual toggles, including the two icon controls, act immediately.
         static bool StagedSetting(Feature f){
@@ -45,6 +45,9 @@ namespace Clicknwin {
                 &&f.Id!="hide-arrows"&&f.Id!="icons-only";
         }
         string appearanceFilter="Значки";
+        internal void PlayerSettings(){
+            RestoreTray();ShowTaskbarSettings();
+        }
         void ShowTaskbarSettings(){
             // The filter stores a stable catalog key. Only the displayed tab is translated.
             appearanceFilter="Панель задач";
@@ -54,24 +57,28 @@ namespace Clicknwin {
             return group.StartsWith("Панель")?"Панель задач":group=="Цвет и рабочий стол"?"Рабочий стол":"Проводник";
         }
         void AppearanceTabs(){
-            var tabs=V.Grid(-1,-1,-1,-1,-1);tabs.Margin=V.M(0,13);
+            var tabs=V.Grid(-1,-1,-1,-1,-1);
             string[] glyphs={"\uECA5","\uE8B7","\uE7F4","\uE770","\uE962"};
             int i=0;
             foreach(string label in new[]{"Значки","Проводник","Панель задач","Рабочий стол","Курсор"}){
                 bool active=appearanceFilter==label;
-                var content=V.Grid(-1);V.Rows(content,25,0,5);
-                var art=V.Icon(glyphs[i],18,active?"Accent":"Muted");V.At(content,art);
-                var text=V.Text(L.T(label),13,active?"Accent":"Ink",true);text.TextAlignment=TextAlignment.Center;
-                text.Margin=new Thickness(1,1,1,4);V.At(content,text,0,1);
-                var bar=V.Box(null,"Accent",1,0,false);bar.Width=32;bar.Height=3;
-                if(!active)bar.Visibility=Visibility.Hidden;V.At(content,bar,0,2);
-                var btn=V.Flat(content,()=>{appearanceFilter=label;Render();},L.T(label));
-                btn.SetResourceReference(Control.BackgroundProperty,active?"Selected":"Card");
-                btn.BorderThickness=new Thickness(1);btn.SetResourceReference(Control.BorderBrushProperty,active?"Accent":"Line");
-                btn.Padding=new Thickness(1,4,1,1);btn.Margin=new Thickness(i==0?0:4,0,i==4?0:4,0);
-                btn.ToolTip=L.T(label);V.Name(btn,"appearance-tab-"+i,L.T(label));V.At(tabs,btn,i++);
+                string caption=L.T(label);
+                var art=V.Icon(glyphs[i],17,active?"Accent":"Muted");art.Margin=V.M(0,4);
+                var text=V.Text(caption,13,active?"Accent":"Ink",true);
+                text.TextWrapping=TextWrapping.NoWrap;text.FontFamily=FontFamily;
+                // Reserve the width of the active label even for an inactive tab.
+                // Switching tabs must not move its neighbours or split a translation.
+                text.Measure(new Size(Double.PositiveInfinity,Double.PositiveInfinity));
+                tabs.ColumnDefinitions[i].Width=new GridLength(Math.Max(78,text.DesiredSize.Width+21),GridUnitType.Star);
+                if(!active)text.FontWeight=FontWeights.Normal;
+                var title=new Viewbox{Child=text,StretchDirection=StretchDirection.DownOnly};
+                var content=V.Stack(art,title);content.VerticalAlignment=VerticalAlignment.Center;
+                var btn=V.Flat(content,()=>{if(!active){appearanceFilter=label;Render();}},caption);
+                if(active)btn.SetResourceReference(Control.BackgroundProperty,"Selected");
+                btn.Padding=new Thickness(6,5,6,5);btn.MinHeight=50;
+                btn.ToolTip=caption;V.Name(btn,"appearance-tab-"+i,caption);V.At(tabs,btn,i++);
             }
-            shelf.Children.Add(tabs);
+            var strip=V.Box(tabs,"Card",10,3);strip.Margin=V.M(0,13);shelf.Children.Add(strip);
         }
         bool SeeAppearance(string group){return page!="appearance"||appearanceFilter==AppearanceTab(group);}
         void SectionPage(Section sec){
@@ -85,16 +92,22 @@ namespace Clicknwin {
                 if(appearanceFilter=="Значки"){IconsPage();return;}
                 if(appearanceFilter=="Курсор"){CursorsPage();return;}
                 if(appearanceFilter=="Рабочий стол")SelectionColorsSetting();
-                if(SeeAppearance("Панель")){TaskbarSetting();MusicSetting();ShortcutSettings();}
+                if(SeeAppearance("Панель")){
+                    TaskbarSetting();
+                    FeatureGroup(L.S("Правый клик на панели задач","Right-click on the taskbar","任务栏右键菜单"),new[]{Item("endtask")});
+                    all.RemoveAll(x=>x.Id=="endtask");
+                    MusicSetting();ShortcutSettings();
+                }
                 all.RemoveAll(x=>!SeeAppearance(x.Group)||new[]{"blue","blue-view","folder","hide-arrows","icons-only"}.Contains(x.Id));
             }
             if(page=="tools"){
+                FeatureGroup(L.S("Управление окнами","Window management","窗口管理"),new[]{Item("pin")});all.RemoveAll(x=>x.Id=="pin");
                 var quickTools=new[]{Item("awake"),Item("batch-rename"),Item("clipboard-text"),Item("mouse")};
                 QuickTools(quickTools);
                 DrawDisks();all.RemoveAll(x=>x.Id=="check-disk"||quickTools.Contains(x));
             }
-            var primary=page=="tools"?new[]{"restore-create","power-timer","pin"}:
-                page=="menu"?new[]{"context-manager"}:page=="system"?new[]{"power"}:new string[0];
+            var primary=page=="tools"?new[]{"security","restore-create","power-timer"}:
+                page=="menu"?new[]{"classic-menu","context-manager"}:page=="system"?new[]{"power"}:new string[0];
             if(primary.Length>0){
                 FeatureGroup(page=="tools"?L.T("Рекомендуемые действия"):page=="menu"?L.T("Редактор меню"):L.T("Электропитание"),primary.Select(Item));
                 all.RemoveAll(x=>primary.Contains(x.Id));
@@ -195,15 +208,17 @@ namespace Clicknwin {
                     }catch(Exception e){error=e.GetBaseException().Message;}
                     var row=V.Grid(-1,0);
                     var labels=V.Stack(V.Text(f.Title,14,"Ink",true));labels.Margin=new Thickness(10,0,8,0);
-                    var text=V.Text(error??(installed?L.T("Уже установлено"):install&&Packages.Online.ContainsKey(f.Id)?"WinGet  ·  "+Packages.Online[f.Id]:f.Detail),12,"Muted");text.Margin=V.M(3,0);
+                    var text=V.Text(error??(installed?L.T("Уже установлено  ·  ")+f.Detail:f.Detail),12,"Muted");text.Margin=V.M(3,0);
                     labels.Children.Add(text);V.At(row,labels);
                     var state=V.Text("",12,"Accent",true);notes.Add(f,state);V.At(row,state,1);
                     bool enabled=error==null&&!installed;
-                    string tip=error??(installed?L.T("Уже установлено. Повторная установка не требуется."):f.Detail+
-                        (BulkSafe(f,install)?"":L.T("\nЭтот пункт выбирается отдельно. Нажмите на строку.")));
+                    string tip=error??(f.Detail+(installed?"\n"+L.T("Уже установлено. Повторная установка не требуется."):
+                        install&&Packages.Online.ContainsKey(f.Id)?"\nWinGet  ·  "+Packages.Online[f.Id]:""));
                     var box=new CheckBox{Content=row,Padding=new Thickness(16,10,16,10),IsChecked=enabled&&pending.ContainsKey(f.Id)?pending[f.Id]:installed||before,IsEnabled=enabled,
                         HorizontalContentAlignment=HorizontalAlignment.Stretch,VerticalContentAlignment=VerticalAlignment.Center,ToolTip=tip};
                     ToolTipService.SetShowOnDisabled(box,true);
+                    ToolTipService.SetInitialShowDelay(box,380);ToolTipService.SetShowDuration(box,18000);
+                    ToolTipService.SetPlacement(box,System.Windows.Controls.Primitives.PlacementMode.Mouse);
                     V.Name(box,"act-"+f.Id,f.Title);V.OnCheck(box,()=>{if(!batching)update();});
                     boxes.Add(f,box);was.Add(f,installed||before);
                     if(list.Children.Count>0)list.Children.Add(V.Rule());list.Children.Add(box);

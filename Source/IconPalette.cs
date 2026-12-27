@@ -124,6 +124,7 @@ namespace Clicknwin {
             return ColorPreview(id,size,"gray");
         }
         internal static BitmapSource ColorPreview(string id,int size,string tone){
+            if(FolderMarks.Personal(id))return FolderMarks.Paint(tone,id,size);
             using(var input=new MemoryStream(Recolor(Platform.Resource(id+".ico"),tone))){
                 var decoder=new IconBitmapDecoder(input,BitmapCreateOptions.PreservePixelFormat,BitmapCacheOption.OnLoad);
                 var image=decoder.Frames.OrderBy(f=>Math.Abs(f.PixelWidth-size)).First();image.Freeze();return image;

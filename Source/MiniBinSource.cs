@@ -6,6 +6,7 @@ using System.Security.Cryptography;
 using System.Net;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Threading;
 
 namespace Clicknwin {
     // MiniBin is never redistributed. The confirmed action downloads the original installer.
@@ -23,13 +24,15 @@ namespace Clicknwin {
                 return output.ToArray();
             }
         }
-        static byte[] Get(string address,string referer){
+        static byte[] Get(string address,string referer,CancellationToken cancel){
+            cancel.ThrowIfCancellationRequested();
             var req=(HttpWebRequest)WebRequest.Create(address);
-            req.Timeout=req.ReadWriteTimeout=15000;
+            req.Timeout=req.ReadWriteTimeout=9000;
             req.AutomaticDecompression=DecompressionMethods.GZip|DecompressionMethods.Deflate;
             req.AllowAutoRedirect=false;
-            req.UserAgent="clicknwin/0.12";
+            req.UserAgent="ClicknWin-Store";
             if(referer!=null)req.Referer=referer;
+            using(cancel.Register(req.Abort))
             using(var response=(HttpWebResponse)req.GetResponse()){
                 if(response.StatusCode!=HttpStatusCode.OK)throw new IOException(L.T("Сервер MiniBin недоступен."));
                 using(var stream=response.GetResponseStream())return ReadLimited(stream,1024*1024);
@@ -50,48 +53,59 @@ namespace Clicknwin {
                 }
             }
         }
-        internal static string Probe(System.Threading.CancellationToken cancel){
+        internal static string Probe(CancellationToken cancel){
+            string url;RequestFile(cancel,out url);
+            return L.T("SHA-256 совпадает");
+        }
+        static byte[] RequestFile(CancellationToken cancel,out string url){
+            url=null;
             for(int i=1;i<=2;i++){
                 cancel.ThrowIfCancellationRequested();
                 try{
                     string page="https://www.majorgeeks.com/mg/getmirror/minibin,"+i+".html";
-                    string url=Mirror(page);cancel.ThrowIfCancellationRequested();
-                    Unpack(Get(url,page));return L.T("SHA-256 совпадает");
-                }catch(WebException){if(i==2)throw;}
+                    string html=Encoding.UTF8.GetString(Get(page,null,cancel));
+                    var match=Regex.Match(html,@"https://files[0-9]{1,3}\.majorgeeks\.com/[a-z0-9]{1,128}/appearance/minibin\.zip(?=[""'?\s<]|$)");
+                    if(!match.Success)throw new IOException(L.T("Зеркало MiniBin изменилось."));
+                    url=match.Value;
+                    byte[] data=Unpack(Get(url,page,cancel));
+                    cancel.ThrowIfCancellationRequested();
+                    return data;
+                }catch(WebException e){
+                    if(e.Response!=null)e.Response.Dispose();
+                    cancel.ThrowIfCancellationRequested();
+                    // A mirror can refuse a TLS handshake. Only retry via the
+                    // second HTTPS page; certificate and digest errors are final.
+                    if(e.Status==WebExceptionStatus.TrustFailure||i==2)
+                        throw new IOException(L.T("Сервер MiniBin недоступен."),e);
+                }catch(IOException){cancel.ThrowIfCancellationRequested();throw;}
             }
             throw new IOException(L.T("Сервер MiniBin недоступен."));
         }
-        static string Mirror(string page){
-            string url=Regex.Match(Encoding.UTF8.GetString(Get(page,null)),@"https://files[0-9]+\.majorgeeks\.com/[a-z0-9]+/appearance/minibin\.zip").Value;
-            if(url=="")throw new IOException(L.T("Зеркало MiniBin изменилось."));
-            return url;
-        }
-        internal static string Fetch(string folder){
+        internal static string Fetch(string folder,CancellationToken cancel=default(CancellationToken)){
+            cancel.ThrowIfCancellationRequested();
             string path=Path.Combine(folder,Name);
             Platform.EnsureNormal(path);Directory.CreateDirectory(folder);
-            if(File.Exists(path))using(var existing=File.OpenRead(path))if(Valid(existing)){
-                TrayApp.SetWebOrigin(path,"https://www.majorgeeks.com/files/details/minibin.html");return path;
+            if(File.Exists(path))using(var existing=File.OpenRead(path)){
+                if(Valid(existing)){
+                    TrayApp.SetWebOrigin(path,"https://www.majorgeeks.com/files/details/minibin.html");return path;
+                }
+                // Do not replace an unrecognized file in the user's download folder.
+                path=Path.Combine(folder,Guid.NewGuid().ToString("N")+"-"+Name);
             }
-            Exception error=null;
-            for(int mirror=1;mirror<=2;mirror++){
-                string page="https://www.majorgeeks.com/mg/getmirror/minibin,"+mirror+".html";
-                try{
-                    string url=Mirror(page);
-                    byte[] data=Unpack(Get(url,page));
-                    string part=Path.Combine(folder,Guid.NewGuid().ToString("N")+".part");
-                    try{
-                        using(var f=new FileStream(part,FileMode.CreateNew,FileAccess.Write,FileShare.None))f.Write(data,0,data.Length);
-                        TrayApp.SetWebOrigin(part,url);
-                        if(File.Exists(path))File.Replace(part,path,null);else File.Move(part,path);
-                        TrayApp.SetWebOrigin(path,url);
-                    }finally{if(File.Exists(part))File.Delete(part);}
-                    return path;
-                }catch(Exception e){error=e;}
-            }
-            throw new IOException(L.T("Не удалось получить MiniBin с MajorGeeks. ")+error.Message);
+            string url;
+            byte[] data=RequestFile(cancel,out url);
+            string part=Path.Combine(folder,Guid.NewGuid().ToString("N")+".part");
+            try{
+                using(var f=new FileStream(part,FileMode.CreateNew,FileAccess.Write,FileShare.None))f.Write(data,0,data.Length);
+                TrayApp.SetWebOrigin(part,url);
+                cancel.ThrowIfCancellationRequested();
+                File.Move(part,path);
+            }finally{if(File.Exists(part))File.Delete(part);}
+            return path;
         }
-        internal static string Install(){
-            var file=Fetch(Path.Combine(Platform.UserStore,"Downloads"));
+        internal static string Install(CancellationToken cancel=default(CancellationToken)){
+            var file=Fetch(Path.Combine(Platform.UserStore,"Downloads"),cancel);
+            cancel.ThrowIfCancellationRequested();
             using(var guard=File.OpenRead(file)){
                 if(!Valid(guard))throw new InvalidDataException(L.T("Установщик MiniBin изменился."));
                 using(var p=Process.Start(new ProcessStartInfo(file){UseShellExecute=true,WorkingDirectory=Path.GetDirectoryName(file)})){

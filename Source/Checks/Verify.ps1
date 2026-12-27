@@ -10,7 +10,11 @@ $catalog=$assembly.GetType('Clicknwin.Catalog')
 $catalog.GetMethod('Init',$flags).Invoke($null,$null)
 $items=$catalog.GetField('All',$flags).GetValue($null)
 if($items.Count -ne ($items.Id|Sort-Object -Unique).Count){throw 'Duplicate action id'}
-if($items.Count -ne 205){throw 'Check the number of registered actions'}
+if($items.Count -ne 202){throw "Check the number of registered actions ($($items.Count))"}
+foreach($id in 'sys-autoruns','shutdown-timer','dupes'){
+    if($items.Id -contains $id){throw "Unexpected duplicate utility $id"}
+}
+if(($items|Where-Object Id -eq 'security').Target -ne 'windowsdefender:'){throw 'Windows Security deep link'}
 if(@($items|Where-Object {$_.Read -and !$_.Write}).Count){throw 'Incomplete switch'}
 $items|Group-Object Section|ForEach-Object {
     $links=@($_.Group|Where-Object IsLink).Count
@@ -42,6 +46,11 @@ try{
 & (Join-Path $PSScriptRoot 'Files.ps1') -Exe $exePath
 & (Join-Path $PSScriptRoot 'Desktop.ps1') -Exe $exePath
 & (Join-Path $PSScriptRoot 'Overview.ps1') -Exe $exePath
+& (Join-Path $PSScriptRoot 'Cleaner.ps1') -Exe $exePath
+& (Join-Path $PSScriptRoot 'SmartCache.ps1') -Exe $exePath
+& (Join-Path $PSScriptRoot 'Nvidia.ps1') -Exe $exePath
+& (Join-Path $PSScriptRoot 'Store.ps1') -Exe $exePath
+& (Join-Path $PSScriptRoot 'ProtectedPaths.ps1') -Exe $exePath
 & (Join-Path $PSScriptRoot 'Space.ps1') -Exe $exePath
 & (Join-Path $PSScriptRoot 'Programs.ps1') -Exe $exePath
 & (Join-Path $PSScriptRoot 'IconFile.ps1') -Exe $exePath

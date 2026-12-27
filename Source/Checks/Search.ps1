@@ -46,6 +46,16 @@ try{
     $window.Height=520
     $window.Show()
     $search=Field 'search'
+    if((Find-Control $window.Content 'nav-find') -or (Field 'navButtons').ContainsKey('find')){throw 'Search must not be a sidebar page'}
+    foreach($q in 'Search',"Click’n’Win Search",'поиск файлов','file search','Dateisuche','buscar archivos','recherche de fichiers','文件搜索'){
+        $search.Text=$q; Wait-Layout
+        if(!(Find-Control $window.Content 'tray-find') -or (Find-Control $window.Content 'act-disk-space')){throw "Not routed to Search: $q"}
+    }
+    if(Field 'readingPrograms'){throw 'Known Search launcher depends on inventory'}
+    $search.Text='FreeSpace';Wait-Layout
+    if(Find-Control $window.Content 'tray-find'){throw 'FreeSpace showed separate Search'}
+    $search.Clear();Wait-Layout
+    'PASS Search stays in Programs, localized lookup, no sidebar and no FreeSpace alias'
     # Reload during the initial read, then change the query before it completes.
     $search.Text='п'
     $shell.GetMethod('Reload',$instance).Invoke($window,$null)

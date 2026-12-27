@@ -28,7 +28,7 @@ namespace Clicknwin {
             progress.Visibility=enable?Visibility.Collapsed:Visibility.Visible;
         }
         async void RunAction(string name,Func<Task<Outcome>> work){
-            if(busy)return;busy=true;EnableControls(false);SetStatus(L.T("Выполняется: ")+name+"…","Accent");
+            if(busy)return;busy=true;ResetStoreProof();EnableControls(false);SetStatus(L.T("Выполняется: ")+name+"…","Accent");
             try{
                 var result=await work();if(result==null)throw new OperationCanceledException();
                 string summary=result.Short??result.Detail;
@@ -216,20 +216,18 @@ namespace Clicknwin {
                 });
             }catch(Exception e){Error(L.T("Значок папки"),e);}
         }
-        void SelectedFolder(string path){
+        void SelectedFolder(string path,string mark=""){
             if(busy)return;
             try{
                 if(path==null)path=Pick.Folder(L.T("Выберите папку для оформления"),new WindowInteropHelper(this).Handle);
                 if(path==null)return;
                 if(!Directory.Exists(path))throw new DirectoryNotFoundException(path);
-                var w=new Sheet(this,L.T("Значок отдельной папки"),path);
-                var personal=FolderIcons.PersonalTarget(path);string tone=selectedTone;
-                var row=V.Grid(64,-1);V.At(row,new Image{Source=ShellPreview.Read(path,96),Width=50,Height=50});V.At(row,V.Text(L.T("Сейчас в Проводнике"),14,"Muted"),1);w.Body.Children.Add(row);
-                w.Body.Children.Add(PaletteStrip(personal==null?"folder":personal.Id,tone,v=>tone=v));
-                bool undo=false;var prev=V.Btn(L.T("Вернуть прежний"),()=>{undo=true;w.DialogResult=true;});
-                w.Actions.Children.Add(prev);w.ActionButton(L.T("Отмена"),false,false).IsCancel=true;w.ActionButton(L.T("Применить"),true,true);
-                if(w.ShowDialog()!=true)return;
-                RunAction(L.T("Значок отдельной папки"),async()=>{await Task.Run(()=>FolderIcons.Selected(path,undo,tone));return new Outcome(L.T("Значок ")+(undo?L.T("восстановлен"):L.T("изменён"))+". "+path);});
+                var choice=new FolderChoice{Tone=selectedTone,Mark=mark};
+                if(FolderChooser(path,choice).ShowDialog()!=true)return;
+                RunAction(L.T("Значок отдельной папки"),async()=>{
+                    await Task.Run(()=>FolderIcons.SelectMark(path,choice.Undo,choice.Tone,choice.Mark));
+                    return new Outcome(L.T("Значок ")+(choice.Undo?L.T("восстановлен"):L.T("изменён"))+". "+path);
+                });
             }catch(Exception e){Error(L.T("Значок папки"),e);}
         }
         void ChoosePower(){
@@ -247,7 +245,7 @@ namespace Clicknwin {
             RunAction(f.Title,async()=>{
                 bool cache=f.Id!="temp";string root=cache?TempScan.CacheRoot(f.Id):TempScan.Root;
                 var result=await Task.Run(()=>TempScan.Inspect(root,cache));
-                string summary=L.T("Найдено файлов: ")+result.Files.Count+L.T(". Размер: ")+Platform.Size(result.Bytes)+L.T(". Недоступно каталогов: ")+result.Skipped+".";
+                string summary=L.T("Найдено файлов: ")+result.Files.Count+L.T(". Размер: ")+Platform.Size(result.Bytes)+L.T(" · недоступно ")+result.Skipped+L.T(" · занято ")+result.Locked.Count+".";
                 if(result.Files.Count==0)return new Outcome(summary,null,true);
                 var w=new Sheet(this,f.Title,summary+L.T(" Будут удалены перечисленные файлы старше семи дней."),true);
                 var list=new TextBox{IsReadOnly=true,Text=String.Join("\r\n",result.Files.Select(item=>item.Path+"  ·  "+Platform.Size(item.Length))),TextWrapping=TextWrapping.Wrap,Height=245,

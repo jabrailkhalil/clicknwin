@@ -20,7 +20,7 @@ namespace Clicknwin {
         [DllImport("user32.dll")]static extern IntPtr GetCapture();
         [DllImport("user32.dll")]static extern bool ReleaseCapture();
         Button down;
-        bool dragging;
+        bool dragging,contextPending;
         int grip,origin;
         MusicSlots slots=new MusicSlots();
         System.IO.FileSystemWatcher watch;
@@ -32,12 +32,11 @@ namespace Clicknwin {
         IntPtr hwnd,tray;
         Rect band,space;
         bool probing,disposed;
-        int misses;
+        int misses,missingBand;
         EventWaitHandle stop,ready,fallback;
         int ticks;
         DateTime probeTime;
         internal Action HostStop;
-        internal void ControlsMenu(){bar.OpenMenu(true);}
         internal MusicWindow(){
             Title=L.T("Click’n’Win · Музыка");WindowStyle=WindowStyle.None;ResizeMode=ResizeMode.NoResize;
             AllowsTransparency=true;ShowActivated=false;ShowInTaskbar=false;Background=Brushes.Transparent;
@@ -51,10 +50,11 @@ namespace Clicknwin {
             // Mouse capture is limited outside a non-activating window. While dragging our
             // cover only, continue across the gap occupied by Start without taking focus.
             dragWatch.Tick+=(s,e)=>{
-                if(down==null||!bar.CanDrag(down)||Forms.Control.MouseButtons!=Forms.MouseButtons.Left){
+                if(down==null||!bar.CanDrag(down)||GetCapture()!=hwnd){
                     ReleasePress();return;
                 }
-                Drag(Forms.Control.MousePosition.X);
+                // Do not swallow a queued WM_LBUTTONUP when the dispatcher is busy.
+                if(Forms.Control.MouseButtons==Forms.MouseButtons.Left)Drag(Forms.Control.MousePosition.X);
             };
         }
         // The non-activating strip has no keyboard focus. Resolve clicks in its own client
@@ -88,6 +88,20 @@ namespace Clicknwin {
         IntPtr BarMessage(IntPtr handle,int message,IntPtr wp,IntPtr lp,ref bool handled){
             if(disposed)return IntPtr.Zero;
             if(message==0x21){handled=true;return new IntPtr(3);} // MA_NOACTIVATE
+            // The desktop widget does not activate on click. Handle native mouse
+            // and system context requests once, independently of media state.
+            if(message==0x205||message==0x7B){
+                handled=true;
+                if(down!=null)ReleasePress();
+                if(!contextPending){
+                    contextPending=true;
+                    Dispatcher.BeginInvoke(DispatcherPriority.Input,new Action(()=>{
+                        contextPending=false;
+                        if(!disposed&&IsVisible)bar.OpenMenu(false);
+                    }));
+                }
+                return IntPtr.Zero;
+            }
             if(message==0x201||message==0x203){
                 down=At(lp);
                 if(down!=null){
@@ -102,7 +116,9 @@ namespace Clicknwin {
             }else if(message==0x202&&down!=null){
                 handled=true;
                 var pressed=down;bool click=!dragging&&pressed==At(lp);ReleasePress();
-                if(click)pressed.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent,pressed));
+                if(click)Dispatcher.BeginInvoke(new Action(()=>{
+                    if(!disposed&&pressed.IsEnabled)pressed.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent,pressed));
+                }));
             }else if((message==0x215||message==0x1F||message==0x18&&wp==IntPtr.Zero)&&down!=null)ReleasePress();
             return IntPtr.Zero;
         }
@@ -144,16 +160,29 @@ namespace Clicknwin {
             if(!IsVisible)Show();
             if(!bar.MenuOpen)SetWindowPos(hwnd,new IntPtr(-1),location.Left,location.Top,location.Width,location.Height,0x10|0x200);
         }
+        void RestoreInput(IntPtr taskbar,Rect slot){
+            if(down!=null||bar.MenuOpen||!MusicSpace.CoveredByTaskbar(taskbar,slot))return;
+            const int noResize=1,noMove=2,noActivate=0x10,noOwnerOrder=0x200;
+            SetWindowPos(hwnd,new IntPtr(-1),0,0,0,0,noResize|noMove|noActivate|noOwnerOrder);
+        }
         async void Probe(){
             probing=true;probeTime=DateTime.UtcNow;
             var h=tray;var b=band;
-            var result=await Task.Run(()=>MusicSpace.Probe(h,b));
-            probing=false;
+            MusicSlots result;
+            try{result=await Task.Run(()=>MusicSpace.Probe(h,b));}
+            catch(Exception e){Warn(e.Message);return;}
+            finally{probing=false;}
             if(disposed||h!=tray||b!=band)return;
+            if(result==null){
+                // A failed shell query says nothing about occupancy. Retain the last valid slot.
+                if(space.IsEmpty)TrayMode(true);
+                return;
+            }
+            if(down!=null||bar.MenuOpen)return;
             var next=result.At(MusicLook.Position);
             // UI Automation can return a transient empty result while the
             // shell is animating. Avoid a hide/show cycle on a single miss.
-            if(next.IsEmpty&&!space.IsEmpty&&++misses<2)return;
+            if(next.IsEmpty&&!space.IsEmpty&&++misses<4)return;
             misses=0;slots=result;
             bool moved=next!=space;space=next;
             TrayMode(space.IsEmpty);
@@ -166,20 +195,31 @@ namespace Clicknwin {
             bool poll=++ticks%6==0;
             if(poll){
                 bool dark=Skin.Dark;string mode=Skin.Mode;
-                Skin.Mode=Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Software\clicknwin","Theme","system") as string??"system";
+                Skin.Mode=Skin.ReadMode();
                 bool useDark=Skin.Mode=="dark"||(Skin.Mode!="light"&&Platform.Dword(Platform.Personalize,"AppsUseLightTheme",1)==0);
                 if(dark!=useDark||mode!=Skin.Mode)Skin.Apply();
             }
             IntPtr h=MusicSpace.Tray;var b=MusicSpace.Band(h);
+            // Explorer briefly removes/recreates the band while changing its pins and icons.
+            // Keep the last safe slot only while the same screen geometry is valid.
+            if(b.IsEmpty&&!band.IsEmpty&&++missingBand<3)return;
+            if(!b.IsEmpty)missingBand=0;
             if(h!=tray||b!=band){
-                tray=h;band=b;space=Rect.Empty;slots=new MusicSlots();Place(space);poll=true;
+                tray=h;band=b;poll=true;misses=0;
+                if(b.IsEmpty||!b.Contains(space)){
+                    slots=new MusicSlots();space=Rect.Empty;Place(space);
+                }
             }
             bool visible=MusicSpace.Visible(band);
             if(!visible){if(IsVisible)Hide();}
             else if(!space.IsEmpty&&(!IsVisible||WindowState==WindowState.Minimized))Place(space);
+            // Explorer may move its topmost window in front when a taskbar
+            // button disappears. Restore order only if the taskbar itself is
+            // receiving hits inside our slot. Never cover another app or menu.
+            else RestoreInput(tray,space);
             if(band.IsEmpty){if(ticks>=6)TrayMode(true);return;}
-            if((poll||ticks==1)&&!probing)Probe();
-            if(probing&&(DateTime.UtcNow-probeTime).TotalSeconds>4){space=Rect.Empty;slots=new MusicSlots();Place(space);TrayMode(true);}
+            if((poll||ticks==1||misses>0||space.IsEmpty&&ticks%3==0)&&!probing)Probe();
+            if(probing&&space.IsEmpty&&(DateTime.UtcNow-probeTime).TotalSeconds>4)TrayMode(true);
         }
         public void Dispose(){
             if(disposed)return;disposed=true;timer.Stop();ReleasePress();bar.Stop();MusicLook.Flush();

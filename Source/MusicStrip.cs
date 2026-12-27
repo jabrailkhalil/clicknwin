@@ -16,7 +16,9 @@ using Microsoft.Win32;
 
 namespace Clicknwin {
     internal sealed partial class MusicStrip:Border {
-        readonly MusicSessions sessions=new MusicSessions();
+        MusicSessions sessions=new MusicSessions();
+        Task<MusicTrack[]> stalled;
+        static async void Observe(Task task){try{await task.ConfigureAwait(false);}catch{}}
         readonly DispatcherTimer timer=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(1800)};
         readonly Button source,previous,play,next;
         readonly TextBlock song,artist;
@@ -46,7 +48,7 @@ namespace Clicknwin {
             controls.Effect=label.Effect=effect;
         }
         readonly bool widget;
-        bool reading,sending,refreshAgain,spotify;
+        bool reading,sending,refreshAgain,spotify,launching;
         static string RightClick {get{return L.S("Правая кнопка — плеер и настройки","Right-click for players and settings","右键选择播放器和设置");}}
         string preferred,problem;
         static string Preference{get{return System.IO.Path.Combine(Platform.UserStore,"music-source.txt");}}
@@ -71,6 +73,7 @@ namespace Clicknwin {
         MusicTrack[] items=new MusicTrack[0];
         MusicTrack Current{get{return items.FirstOrDefault();}}
         System.Windows.Controls.ContextMenu menu;
+        MenuItem nowPlaying;
         [DllImport("user32.dll")]static extern bool SetForegroundWindow(IntPtr window);
         internal bool MenuOpen{get{return Expanded||menu!=null&&menu.IsOpen;}}
         static TextBlock Line(double size,bool bold){
@@ -101,8 +104,10 @@ namespace Clicknwin {
             V.At(row,controls,1);
             Restyle();
             SizeChanged+=(s,e)=>Fit(e.NewSize.Width,e.NewSize.Height);
-            IsVisibleChanged+=(s,e)=>{if(!IsVisible)HideCard();};
-            MouseRightButtonUp+=(s,e)=>{e.Handled=true;OpenMenu(false);};
+            IsVisibleChanged+=(s,e)=>{
+                if(!IsVisible){HideCard();if(menu!=null)menu.IsOpen=false;}
+            };
+            if(!widget)MouseRightButtonUp+=(s,e)=>{e.Handled=true;OpenMenu(false);};
             timer.Tick+=(s,e)=>Refresh();
             Loaded+=(s,e)=>{MusicLook.Changed+=Restyle;Skin.PaletteChanged+=Restyle;Restyle();if(!standalone)Start();};
             Unloaded+=(s,e)=>{MusicLook.Changed-=Restyle;Skin.PaletteChanged-=Restyle;if(!standalone)Stop();};
@@ -115,7 +120,7 @@ namespace Clicknwin {
             art.Width=art.Height=Math.Min(size,30);
             disc.Width=disc.Height=Math.Min(size,26);
             foreach(Button b in controls.Children)b.Height=size;
-            if(height<35)artist.Visibility=Visibility.Collapsed;else artist.Visibility=Visibility.Visible;
+            if(height<35||String.IsNullOrEmpty(artist.Text))artist.Visibility=Visibility.Collapsed;else artist.Visibility=Visibility.Visible;
         }
         Button TransportButton(UIElement icon,Transport command){
             var btn=V.Flat(icon,()=>Execute(command),Caption(command));
@@ -133,7 +138,7 @@ namespace Clicknwin {
         void ButtonState(Button b,Transport command){
             string caption=Caption(command);
             bool enabled=Current==null?command==Transport.PlayPause:Current.Allows(command);
-            b.IsEnabled=enabled&&!sending;
+            b.IsEnabled=enabled&&!sending&&!launching;
             b.ToolTip=enabled?caption:Current==null?L.T("Сначала включите музыку"):L.T("Плеер не поддерживает эту команду");
             ToolTipService.SetShowOnDisabled(b,true);V.Name(b,"music-"+command.ToString().ToLowerInvariant(),caption);
         }
@@ -142,19 +147,29 @@ namespace Clicknwin {
             // A saved session may have closed. Keep real active players usable.
             problem=error;
             var t=Current;
+            // Do not let an open "Now playing" command launch an app after
+            // its session disappears. Keep the remaining commands accessible.
+            if(nowPlaying!=null)nowPlaying.Visibility=t==null?Visibility.Collapsed:Visibility.Visible;
             string title=t==null?(spotify?"Spotify":L.S("Медиаплеер","Media Player","媒体播放器")):String.IsNullOrEmpty(t.Title)?t.App:t.Title;
-            string sub=error??(t==null?L.T("Открыть"):String.IsNullOrEmpty(t.Artist)?String.IsNullOrEmpty(t.Title)?t.Playing?L.T("Сейчас играет"):L.T("На паузе"):t.App:t.Artist);
-            song.Text=title;artist.Text=sub;
+            string sub=error??(t==null?(launching?L.S("Запуск…","Starting…","正在启动…"):""):String.IsNullOrEmpty(t.Artist)?String.IsNullOrEmpty(t.Title)?t.Playing?L.T("Сейчас играет"):L.T("На паузе"):t.App:t.Artist);
+            song.Text=title;artist.Text=sub;artist.Visibility=String.IsNullOrEmpty(sub)||art.Height<30?Visibility.Collapsed:Visibility.Visible;
             string click=t==null?MusicLaunch.ActionText(spotify):CardLabel;
             V.Name(source,"music-source",click);
             source.ToolTip=(t==null?"":title+" · "+sub+"\n")+click+"\n"+RightClick;
+            source.IsEnabled=!launching;
             if(t!=null&&t.Cover!=null){
                 art.Child=null;art.Background=new ImageBrush(t.Cover){Stretch=Stretch.UniformToFill};
             }else{
-                if(art.Child==null){
-                    art.Background=Brushes.Transparent;
-                    var logo=SpaceArt.Icon("music",30);logo.ClearValue(WidthProperty);logo.ClearValue(HeightProperty);
-                    art.Child=logo;
+                bool branded=t==null?spotify:t.App=="Spotify";
+                if(art.Child==null||!Object.Equals(art.Tag,branded)){
+                    art.Tag=branded;art.Background=Brushes.Transparent;
+                    if(branded){
+                        var circle=new Grid{Width=28,Height=28};
+                        circle.Children.Add(new System.Windows.Shapes.Ellipse{Fill=Brushes.White});
+                        circle.Children.Add(new Shape{Data=Geometry.Parse("M5,10 Q14,6.6 23,11 M6.5,14 Q14,11 21.5,15 M8,18 Q14,15.8 20,19"),
+                            Stroke=Skin.Brush("#1B2432"),StrokeThickness=2.2,StrokeStartLineCap=PenLineCap.Round,StrokeEndLineCap=PenLineCap.Round});
+                        art.Child=new Viewbox{Child=circle};
+                    }else art.Child=new Viewbox{Child=SpaceArt.Icon("music",30)};
                 }
             }
             playGlyph.Data=t!=null&&t.Playing?Pause:Play;
@@ -169,29 +184,39 @@ namespace Clicknwin {
             reading=true;refreshAgain=false;
             try{
                 MusicLook.Read();LoadChoice();spotify=MusicLaunch.Preferred();string key=preferred;
-                var tracks=await Task.Run(()=>sessions.Read(key));
+                // A synchronous call into a disconnected media provider can hang
+                // before WinRT returns an async operation. Allow one replacement
+                // reader, never a new worker on every timer tick.
+                var reader=sessions;
+                var read=Task.Run(()=>reader.Read(key));
+                if(await Task.WhenAny(read,Task.Delay(4600))!=read){
+                    if(timer.IsEnabled)Update(items,L.T("Windows не отвечает"));
+                    if(stalled==null||stalled.IsCompleted){
+                        stalled=read;Observe(read);sessions=new MusicSessions();
+                        return;
+                    }
+                }
+                var tracks=await read;
                 if(key==preferred&&timer.IsEnabled&&!sending)Update(tracks,null);
-            }catch{if(timer.IsEnabled)Update(new MusicTrack[0],L.T("Windows не отвечает"));}
+            }catch{if(timer.IsEnabled)Update(items,L.T("Windows не отвечает"));}
             finally{reading=false;if(refreshAgain&&!sending)Refresh();}
         }
         void Failure(string reason){
             Update(items,reason);
             if(widget&&(!IsVisible||label.Visibility!=Visibility.Visible))OpenMenu(!IsVisible);
         }
-        void Launch(bool useSpotify,bool remember){
+        internal Func<bool,Task> ActivatePlayer=MusicLaunch.Start;
+        async void Launch(bool useSpotify){
+            if(launching)return;
+            launching=true;Update(items,null);
+            string message=null;
             try{
-                string target=MusicLaunch.Target(useSpotify);
-                if(target==null){
-                    if(!useSpotify){OpenFile();return;}
-                    Failure(L.S("Spotify не установлен","Spotify is not installed","未安装 Spotify"));return;
-                }
-                Platform.Open(target);
-                if(remember){
-                    MusicLaunch.Save(useSpotify);spotify=useSpotify;
-                    Choose(null);
-                    Update(items,null);
-                }
-            }catch{Failure(L.S("Не удалось открыть плеер","Couldn't open the player","无法打开播放器"));}
+                await ActivatePlayer(useSpotify);
+                await Task.Delay(320);
+            }catch(FileNotFoundException){message=L.S("Плеер не найден","Player not found","找不到播放器");}
+            catch{message=L.S("Не удалось открыть плеер","Couldn't open the player","无法打开播放器");}
+            finally{launching=false;Update(items,message);}
+            if(message==null)Refresh();
         }
         void OpenFile(){
             try{
@@ -202,28 +227,36 @@ namespace Clicknwin {
                 Platform.Open(dlg.FileName);
             }catch{Failure(L.T("Не удалось открыть файл"));}
         }
+        static async Task<bool> SendWithTimeout(Func<Task<bool>> request){
+            var operation=Task.Run(request);
+            if(await Task.WhenAny(operation,Task.Delay(3200)).ConfigureAwait(false)==operation)return await operation.ConfigureAwait(false);
+            Observe(operation);return false;
+        }
         internal async void Execute(Transport command){
             if(sending)return;
             var t=Current;
-            if(t==null){if(command==Transport.PlayPause)Launch(spotify,false);return;}
+            if(t==null){if(command==Transport.PlayPause)Launch(spotify);return;}
             if(!t.Allows(command))return;
             sending=true;Update(items,null);
             bool ok=false;
-            try{ok=await Task.Run(()=>t.Send(command));if(ok)await Task.Delay(130);}catch{}
+            try{
+                ok=await SendWithTimeout(()=>t.Send(command));
+                if(ok)await Task.Delay(130);
+            }catch{}
             finally{sending=false;}
             if(ok){Update(items,null);Refresh();}
             else Failure(L.T("Плеер отклонил команду"));
         }
-        void MenuItem(System.Windows.Controls.ContextMenu m,string caption,string glyph,Action action,bool selected=false){
+        MenuItem MenuItem(System.Windows.Controls.ContextMenu m,string caption,string glyph,Action action,bool selected=false){
             var row=V.Grid(24,-1);
-            V.At(row,V.Icon(selected?"\uE73E":glyph,15,selected?"Accent":"Muted"));
+            V.At(row,V.Icon(glyph,15,selected?"Accent":"Muted"));
             var text=V.Text(caption,13,selected?"Accent":"Ink",selected);text.Margin=new Thickness(7,0,6,0);V.At(row,text,1);
             var item=new MenuItem{Header=row,Style=(Style)FindResource("TrayCommand")};
             V.Name(item,"music-menu-"+m.Items.Count,caption);
             item.Click+=(s,e)=>{m.IsOpen=false;Dispatcher.BeginInvoke(new Action(()=>{
                 try{action();}catch{Failure(L.T("Не удалось выполнить действие"));}
             }));};
-            m.Items.Add(item);
+            m.Items.Add(item);return item;
         }
         void Section(System.Windows.Controls.ContextMenu m,string caption){
             var heading=V.Text(caption,12,"Muted",true);
@@ -233,40 +266,25 @@ namespace Clicknwin {
         void Divider(System.Windows.Controls.ContextMenu m){m.Items.Add(new Separator{Style=(Style)FindResource("TrayLine")});}
         internal void OpenMenu(bool tray){
             if(Expanded)HideCard();
-            if(menu!=null&&menu.IsOpen){menu.IsOpen=false;return;}
+            if(menu!=null&&menu.IsOpen){
+                if(menu.IsVisible&&PresentationSource.FromVisual(menu)!=null)return;
+                menu.IsOpen=false;
+            }
             var m=new System.Windows.Controls.ContextMenu{Placement=tray?PlacementMode.MousePoint:PlacementMode.Top,PlacementTarget=tray?null:this,
                 VerticalOffset=tray?0:-6,Style=(Style)FindResource("TrayPopup"),MaxHeight=Math.Min(560,SystemParameters.WorkArea.Height-20),
                 FontFamily=TextElement.GetFontFamily(this),UseLayoutRounding=true,SnapsToDevicePixels=true,FlowDirection=FlowDirection};
             menu=m;
-            var header=V.Stack(Line(13,true),Line(12,false));header.Margin=new Thickness(12,7,10,7);
-            ((TextBlock)header.Children[0]).Text=song.Text;((TextBlock)header.Children[1]).Text=problem??artist.Text;
-            var top=new MenuItem{IsEnabled=false,Header=header,Style=(Style)FindResource("TrayCommand")};
-            m.Items.Add(top);Divider(m);
-            if(Current!=null){
-                if(IsVisible)MenuItem(m,CardLabel,"\uE8D6",ShowCard);
-                foreach(var c in new[]{Transport.Previous,Transport.PlayPause,Transport.Next}){
-                    if(Current.Allows(c))MenuItem(m,Caption(c),c==Transport.Previous?"\uE892":c==Transport.Next?"\uE893":Current.Playing?"\uE769":"\uE768",()=>Execute(c));
-                }
-                if(Current.CanPlay||Current.CanBack||Current.CanNext)Divider(m);
-            }
-            if(items.Length>0)MenuItem(m,L.T("Активный плеер"),"\uE8D6",()=>Choose(null),preferred==null||!items.Any(t=>t.Key==preferred));
-            foreach(var track in items){
-                string name=track.App+(track.Playing?L.T("  ·  играет"):"");
-                if(items.Count(t=>t.App==track.App)>1)name+="  "+(Array.IndexOf(items,track)+1);
-                MenuItem(m,name,"\uE8D6",()=>Choose(track.Key),preferred==track.Key);
-            }
-            if(items.Length>0)Divider(m);
-            Section(m,L.S("Запустить и запомнить","Open and remember","打开并记住选择"));
-            if(MusicLaunch.Target(false)!=null)MenuItem(m,MusicLaunch.Name(false),"\uE768",()=>Launch(false,true),!spotify);
-            if(MusicLaunch.Target(true)!=null)MenuItem(m,"Spotify","\uE8D6",()=>Launch(true,true),spotify);
+            m.MinWidth=205;m.MaxWidth=300;
+            if(IsVisible&&Current!=null)nowPlaying=MenuItem(m,CardLabel,"\uE8D6",()=>{if(Current!=null)ShowCard();});
+            MenuItem(m,L.S("Выбрать плеер","Choose player","选择播放器"),"\uE8D6",()=>PlayerPicker(tray));
             MenuItem(m,L.T("Открыть аудиофайл"),"\uE8E5",OpenFile);
             if(widget){
                 Divider(m);
-                var tuning=new MusicTuning(true);
-                m.Items.Add(new MenuItem{Header=tuning,StaysOpenOnClick=true,Style=(Style)FindResource("TrayCommand")});
-                Divider(m);
+                MenuItem(m,L.S("Настройки плеера","Player settings","播放器设置"),"\uE713",()=>{
+                    if(Shell.Resident!=null)Shell.Resident.PlayerSettings();
+                    else Platform.Open(Platform.Exe);
+                });
             }
-            if(widget)MenuItem(m,L.T("Выключить панель и автозапуск"),"\uE711",MusicHost.Disable);
             m.Opened+=(s,e)=>{
                 var h=PresentationSource.FromVisual(m) as HwndSource;
                 if(h!=null&&widget){
@@ -274,7 +292,34 @@ namespace Clicknwin {
                     h.AddHook(MenuKey);
                 }
             };
-            m.Closed+=(s,e)=>{if(menu==m)menu=null;};m.IsOpen=true;
+            m.Closed+=(s,e)=>{if(menu==m){menu=null;nowPlaying=null;}};m.IsOpen=true;
+        }
+        void PlayerPicker(bool tray){
+            var m=new System.Windows.Controls.ContextMenu{Placement=tray?PlacementMode.MousePoint:PlacementMode.Top,PlacementTarget=tray?null:this,
+                VerticalOffset=tray?0:-6,Style=(Style)FindResource("TrayPopup"),MinWidth=215,MaxWidth=320,
+                FontFamily=TextElement.GetFontFamily(this),UseLayoutRounding=true,SnapsToDevicePixels=true};
+            menu=m;
+            if(items.Length>0){
+                MenuItem(m,L.T("Активный плеер"),"\uE768",()=>Choose(null),preferred==null);
+                foreach(var track in items){
+                    string caption=track.App+(track.Playing?L.T("  ·  играет"):"");
+                    if(items.Count(t=>t.App==track.App)>1)caption+="  "+(Array.IndexOf(items,track)+1);
+                    MenuItem(m,caption,"\uE8D6",()=>Choose(track.Key),preferred==track.Key);
+                }
+                Divider(m);
+            }
+            Section(m,L.S("Если ничего не играет","When idle","空闲时打开"));
+            foreach(bool flag in new[]{true,false}){
+                if(MusicLaunch.Target(flag)==null)continue;
+                MenuItem(m,MusicLaunch.Name(flag),"\uE768",()=>{
+                    var match=items.FirstOrDefault(x=>flag?x.App=="Spotify":x.Key.IndexOf("ZuneMusic",StringComparison.OrdinalIgnoreCase)>=0);
+                    MusicLaunch.Save(flag);spotify=flag;
+                    Choose(match==null?null:match.Key);
+                    if(match==null)Launch(flag);
+                },spotify==flag);
+            }
+            m.Opened+=(s,e)=>{var h=PresentationSource.FromVisual(m) as HwndSource;if(h!=null&&widget){SetForegroundWindow(h.Handle);h.AddHook(MenuKey);}};
+            m.Closed+=(s,e)=>{if(menu==m){menu=null;nowPlaying=null;}};m.IsOpen=true;
         }
         IntPtr MenuKey(IntPtr hwnd,int message,IntPtr key,IntPtr data,ref bool handled){
             if(message==0x100&&key.ToInt32()==27&&menu!=null&&menu.IsOpen){handled=true;menu.IsOpen=false;}

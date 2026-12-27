@@ -29,6 +29,7 @@ namespace Clicknwin {
         const int QuickId=0x4917;
         int wheelRemainder,quickKey;
         bool wheel;
+        bool appVolume=Choices.Load("wheel-mode.txt").Contains("app");
         static readonly string[] Shortcuts={"","Ctrl + Alt + F","Ctrl + Alt + S","Ctrl + Alt + Space","Ctrl + Shift + F"};
         static readonly uint[] VirtualKeys={0,70,83,32,70};
         static string KeyFile{get{return Path.Combine(Platform.UserStore,"search-key.txt");}}
@@ -72,7 +73,8 @@ namespace Clicknwin {
             if(cls.ToString()!="Shell_TrayWnd"&&cls.ToString()!="Shell_SecondaryTrayWnd"){wheelRemainder=0;return;}
             wheelRemainder+=mouse.Delta;
             int steps=Math.Min(Math.Abs(wheelRemainder)/120,5);
-            for(int i=0;i<steps;i++)PostMessage(h,0x319,h,new IntPtr((wheelRemainder>0?10:9)<<16));
+            if(appVolume&&steps>0)TaskbarAudio.Queue(point.X,point.Y,wheelRemainder>0?steps:-steps);
+            else for(int i=0;i<steps;i++)PostMessage(h,0x319,h,new IntPtr((wheelRemainder>0?10:9)<<16));
             wheelRemainder%=120;
         }
         void DesktopBindings(){
@@ -83,25 +85,46 @@ namespace Clicknwin {
         static string KeyHeading{get{return L.S("Сочетание для поиска файлов","File search shortcut","文件搜索快捷键");}}
         static string WheelLabel{get{return L.S("Громкость колёсиком над панелью задач","Scroll on taskbar to change volume","在任务栏滚动以调整音量");}}
         string KeyLabel(int i){return i==0?L.S("Выключено","Off","关闭"):Shortcuts[i];}
-        void ShortcutSettings(){
-            var panel=new StackPanel();
-            var volume=V.Grid(-1,0);volume.Margin=V.M(0,10);
-            string hint=L.S("Работает, пока Click’n’Win открыт или в трее.","Works while Click’n’Win is open or in the tray.","需要打开 Click’n’Win 或将其保留在托盘。");
-            V.At(volume,V.Stack(V.Text(WheelLabel,14,"Ink",true),V.Text(hint,12,"Muted")));
-            V.At(volume,Toggle("wheel-volume",WheelLabel,hint,wheel,on=>{try{EnableWheel(on,true);}catch(Exception e){Error(WheelLabel,e);}Render(true);}),1);
-            panel.Children.Add(volume);panel.Children.Add(V.Rule());
-            var keys=V.Grid(-1,0);keys.Margin=V.M(10,0);V.At(keys,V.Text(KeyHeading,14,"Ink",true));
+        Button SearchKeyButton(){
             Button dropdown=null;
-            dropdown=V.Btn(KeyLabel(quickKey)+"   ⌄",()=>{
+            string label=L.S("Задать клавиши","Set shortcut","设置快捷键");
+            dropdown=V.Btn(quickKey==0?label:KeyLabel(quickKey),()=>{
                 var m=SpaceView.Menu(dropdown);
                 for(int i=0;i<Shortcuts.Length;i++){
-                    int k=i;SpaceView.Command(m,"key-"+i,(i==quickKey?"✓   ":"")+KeyLabel(i),()=>{
-                        try{BindSearch(k,true);}catch(Exception e){Error(KeyHeading,e);}Render(true);
-                    });
+                    int k=i;SpaceView.Command(m,"key-"+i,KeyLabel(i),()=>{
+                        try{BindSearch(k,true);dropdown.Content=k==0?label:KeyLabel(k);}
+                        catch(Exception e){Error(label,e);}
+                    },i!=quickKey);
                 }
                 m.IsOpen=true;
             });
-            dropdown.ToolTip=hint;V.Name(dropdown,"file-hotkey",KeyHeading);V.At(keys,dropdown,1);panel.Children.Add(keys);
+            dropdown.ToolTip=L.S("Выберите сочетание для отдельной строки поиска.","Choose a shortcut for the floating search bar.","设置独立搜索栏快捷键。");
+            V.Name(dropdown,"file-hotkey",label);return dropdown;
+        }
+        void ShortcutSettings(){
+            var panel=new StackPanel();
+            var volume=V.Grid(-1,0);volume.Margin=V.M(0,10);
+            string hint=appVolume?L.S("Windows 11 · Наведите на значок играющего приложения. Если источник не найден, громкость не изменится.","Windows 11 · Scroll on a playing app. If no session matches, volume stays unchanged.","Windows 11 · 在播放应用的图标上滚动，未找到时不调整音量。"):
+                L.S("Прокрутите на панели задач, чтобы изменить общую громкость Windows.","Scroll anywhere on the taskbar to adjust Windows volume.","在任务栏滚动以调整系统音量。");
+            V.At(volume,V.Stack(V.Text(WheelLabel,14,"Ink",true),V.Text(hint,12,"Muted")));
+            V.At(volume,Toggle("wheel-volume",WheelLabel,hint,wheel,on=>{try{EnableWheel(on,true);}catch(Exception e){Error(WheelLabel,e);}Render(true);}),1);
+            panel.Children.Add(volume);
+            if(wheel&&Platform.Build>=22000){
+                var apps=Choice(L.S("Только приложение под указателем","Only the app under the pointer","仅调整指针下的应用"),appVolume);
+                apps.Margin=V.M(0,12);V.Name(apps,"wheel-app",WheelLabel);
+                V.OnCheck(apps,()=>{
+                    bool on=Marked(apps);
+                    try{
+                        var mode=new System.Collections.Generic.HashSet<string>();if(on)mode.Add("app");
+                        Choices.Save("wheel-mode.txt",mode);appVolume=on;wheelRemainder=0;
+                    }catch(Exception e){Error(WheelLabel,e);}
+                    Render(true);
+                });
+                panel.Children.Add(apps);
+            }
+            panel.Children.Add(V.Rule());
+            var keys=V.Grid(-1,0);keys.Margin=V.M(10,0);V.At(keys,V.Text(KeyHeading,14,"Ink",true));
+            V.At(keys,SearchKeyButton(),1);panel.Children.Add(keys);
             var card=V.Box(panel,"Card",10,14);card.Margin=V.M(0,9);body.Children.Add(card);
         }
     }

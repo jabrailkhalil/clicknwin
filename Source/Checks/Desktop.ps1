@@ -18,6 +18,15 @@ function RedirectTestField($type,$name,$value){
     $field.SetValue($null,$value)
 }
 try{
+    $path=$base+'\Toolbar'
+    $end=$a.GetType('Clicknwin.Catalog').GetMethod('EndTask',$st).Invoke($null,@([string]$path))
+    if($end.Read.Invoke()){throw 'Unexpected initial End Task setting'}
+    foreach($wanted in $true,$false){
+        $end.Write.Invoke($wanted)
+        if($end.Read.Invoke() -ne $wanted -or [Microsoft.Win32.Registry]::GetValue("HKEY_CURRENT_USER\$path",'TaskbarEndTask',-1) -ne [int]$wanted){throw 'End Task mismatch'}
+    }
+    [void]$a.GetType('Clicknwin.Catalog').GetField('All',$st).GetValue($null).Remove($end)
+    'PASS End Task on/off with isolated registry path'
     $vis=$a.GetType('Clicknwin.VisibilityTools')
     RedirectTestField $vis 'User' $key
     RedirectTestField $vis 'Classes' $classes
@@ -130,7 +139,10 @@ try{
         if($ver.ProductVersion -ne $adapter.GetField('Version',$st).GetRawConstantValue()){throw 'Softbeam embedded version'}
         [IO.File]::WriteAllText($duplicate,'text')
         if($adapter.GetMethod('CopyName',$st).Invoke($null,@([string]$duplicate))){throw 'False duplicate detection'}
-        if($a.GetType('Clicknwin.ShortcutArt').GetMethod('CanColor',$st).Invoke($null,@('beam'))){throw 'Softbeam must own the tray icon'}
+        foreach($name in 'beam','find','translate','firefox'){
+            if(!$a.GetType('Clicknwin.ShortcutArt').GetMethod('CanColor',$st).Invoke($null,@($name))){throw "Missing shortcut style: $name"}
+        }
+        if($adapter.GetMethod('Command',$st).GetParameters().Length -ne 2){throw 'Softbeam launch contract changed'}
         'PASS Softbeam version, duplicate file name, unrelated file, independent tray icon'
     }finally{[IO.File]::Delete($duplicate)}
     'PASS embedded Softbeam digest'

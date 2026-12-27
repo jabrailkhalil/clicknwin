@@ -13,21 +13,21 @@ namespace Clicknwin {
             dynamic shell=null,apps=null,items=null;
             try{
                 shell=Activator.CreateInstance(Type.GetTypeFromProgID("Shell.Application"));
-                apps=shell.NameSpace("shell:AppsFolder");if(apps==null)return;
+                apps=shell.NameSpace("shell:AppsFolder");if((object)apps==null)return;
                 items=apps.Items();
                 int count=items.Count;
                 for(int i=0;i<count;i++){
                     dynamic item=null;
                     try{
-                        item=items.Item(i);if(item==null)continue;
+                        item=items.Item(i);if((object)item==null)continue;
                         string id=(string)item.Path??"";
                         int split=id.IndexOf('!');if(split<1)continue;
                         string family=id.Substring(0,split);
                         var row=rows.FirstOrDefault(x=>x.PackageImage==null&&x.Family==family);
                         if(row!=null)row.PackageImage=PackageIcon(id);
-                    }catch(COMException){}catch(ArgumentException){}catch(InvalidOperationException){}finally{Release(item);}
+                    }catch(COMException){}catch(ArgumentException){}catch(InvalidOperationException){}finally{Release((object)item);}
                 }
-            }finally{Release(items);Release(apps);Release(shell);}
+            }finally{Release((object)items);Release((object)apps);Release((object)shell);}
         }
     }
 }

@@ -68,6 +68,26 @@ try{
         [IO.File]::WriteAllText((Join-Path $path 'music-launch.txt'),'unknown.exe')
         if($choice.Invoke($null,$null)){throw 'Invalid preference'}
         'PASS music launcher preference and unknown value fallback'
+        if(!('ClickNWinTransportFixture' -as [type])){
+            Add-Type -TypeDefinition @"
+using System;
+using System.Threading.Tasks;
+public static class ClickNWinTransportFixture {
+    static TaskCompletionSource<bool> slow = new TaskCompletionSource<bool>();
+    public static Func<Task<bool>> Stalled = () => slow.Task;
+    public static Func<Task<bool>> Ready = () => Task.FromResult(true);
+    public static void Finish() { slow.TrySetResult(true); slow = new TaskCompletionSource<bool>(); }
+}
+"@
+        }
+        $command=$asm.GetType('Clicknwin.MusicStrip').GetMethod('SendWithTimeout',$flags)
+        try{
+            $slow=$command.Invoke($null,@([ClickNWinTransportFixture]::Stalled))
+            if(!$slow.Wait(6000) -or $slow.Result){throw 'Stalled transport did not time out'}
+            $again=$command.Invoke($null,@([ClickNWinTransportFixture]::Ready))
+            if(!$again.Wait(2000) -or !$again.Result){throw 'Player did not accept next command'}
+        }finally{[ClickNWinTransportFixture]::Finish()}
+        'PASS stalled transport times out and next command succeeds'
         $look=$asm.GetType('Clicknwin.MusicLook')
         $look.GetMethod('Move',$flags).Invoke($null,@(120))
         $look.GetMethod('Fade',$flags).Invoke($null,@(-10))

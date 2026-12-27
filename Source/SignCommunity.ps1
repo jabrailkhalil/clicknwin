@@ -8,7 +8,7 @@ $cert=Get-Item -LiteralPath "Cert:\CurrentUser\My\$thumb"
 if(!$cert.HasPrivateKey -or $cert.NotBefore -gt (Get-Date) -or $cert.NotAfter -le (Get-Date) -or
    $cert.Subject -ne $cert.Issuer -or $cert.EnhancedKeyUsageList.ObjectId -notcontains '1.3.6.1.5.5.7.3.3'){throw 'Missing or expired project code-signing key.'}
 $folder=[IO.Path]::GetFullPath($Directory)
-$productName=if($Mode -eq 'Search'){"Click’n’Win Search"}else{"Click’n’Win"}
+$productName=if($Mode -eq 'Search'){"Search"}else{"Click’n’Win"}
 $binaryName=if($Mode -eq 'Search'){'ClickNWin.Search.exe'}else{'clicknwin.exe'}
 $exe=Join-Path $folder $binaryName
 function Assert-CommunityBuild{

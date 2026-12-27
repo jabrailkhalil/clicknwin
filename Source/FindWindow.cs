@@ -2,6 +2,8 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
@@ -9,23 +11,128 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 
 namespace Clicknwin {
+    // Explorer's command line and File.Exists can both reject a valid long
+    // name. Resolve an absolute Shell item on a worker and verify its path
+    // before asking the desktop to reveal it. Some volumes return 8.3 aliases.
+    internal static class FindShell {
+        [DllImport("kernel32.dll",CharSet=CharSet.Unicode,ExactSpelling=true)]
+        static extern uint GetFileAttributesW(string path);
+        [DllImport("kernel32.dll",CharSet=CharSet.Unicode,ExactSpelling=true)]
+        static extern uint GetLongPathNameW(string path,StringBuilder result,uint capacity);
+        [DllImport("kernel32.dll",CharSet=CharSet.Unicode,ExactSpelling=true)]
+        static extern uint GetShortPathNameW(string path,StringBuilder result,uint capacity);
+        [DllImport("shell32.dll",CharSet=CharSet.Unicode,ExactSpelling=true)]
+        static extern int SHParseDisplayName(string name,IntPtr context,out IntPtr item,uint attributes,IntPtr result);
+        [DllImport("shell32.dll",CharSet=CharSet.Unicode,ExactSpelling=true)]
+        static extern bool SHGetPathFromIDListEx(IntPtr item,StringBuilder result,uint capacity,uint flags);
+        [DllImport("shell32.dll",ExactSpelling=true)]
+        static extern int SHOpenFolderAndSelectItems(IntPtr item,uint count,IntPtr children,uint flags);
+        internal static bool Exists(string path){
+            return !String.IsNullOrEmpty(path)&&path.Length>=3&&path[1]==':'&&path[2]=='\\'&&
+                GetFileAttributesW(@"\\?\"+path)!=UInt32.MaxValue;
+        }
+        static IntPtr Parse(string name,string path,StringBuilder buffer){
+            IntPtr item;
+            int hr=SHParseDisplayName(name,IntPtr.Zero,out item,0,IntPtr.Zero);
+            try{
+                if(hr<0||item==IntPtr.Zero||!SHGetPathFromIDListEx(item,buffer,(uint)buffer.Capacity,0))return IntPtr.Zero;
+                string actual=buffer.ToString();
+                if(!String.Equals(actual,path,StringComparison.OrdinalIgnoreCase)){
+                    if(!actual.StartsWith(@"\\?\",StringComparison.Ordinal))actual=@"\\?\"+actual;
+                    uint n=GetLongPathNameW(actual,buffer,(uint)buffer.Capacity);
+                    if(n==0||n>=buffer.Capacity||!String.Equals(buffer.ToString(),@"\\?\"+path,StringComparison.OrdinalIgnoreCase))return IntPtr.Zero;
+                }
+                IntPtr result=item;item=IntPtr.Zero;return result;
+            }finally{if(item!=IntPtr.Zero)Marshal.FreeCoTaskMem(item);}
+        }
+        internal static IntPtr Resolve(string path){
+            if(!Exists(path))return IntPtr.Zero;
+            var buffer=new StringBuilder(32768);
+            var item=Parse(path,path,buffer);
+            if(item!=IntPtr.Zero)return item;
+            uint size=GetShortPathNameW(@"\\?\"+path,buffer,(uint)buffer.Capacity);
+            if(size<=4||size>=buffer.Capacity)return IntPtr.Zero;
+            string alias=buffer.ToString(4,(int)size-4);
+            return alias==path?IntPtr.Zero:Parse(alias,path,buffer);
+        }
+        internal static bool Reveal(IntPtr item){
+            // A zero child count selects the item itself in its parent.
+            return item!=IntPtr.Zero&&SHOpenFolderAndSelectItems(item,0,IntPtr.Zero,0)>=0;
+        }
+    }
+
     internal sealed class FindWindow:Window {
         internal static string DesktopLabel {get{return FindView.DesktopLabel;}}
         internal static string Created {get{return FindView.Created;}}
         internal static void DesktopShortcut(){FindView.DesktopShortcut();}
+        // Draw the rounded shell in the alpha channel. No binary region or
+        // captured desktop image: the edge stays smooth at fractional scales.
+        const double BarHeight=90;
+        double targetHeight;
         readonly FindView view;
-        internal FindWindow(SpaceScan scan){
+        internal FindWindow(SpaceScan scan):this(scan,null){}
+        internal FindWindow(SpaceScan scan,FindView resident){
             Title=Brand.SearchName;Icon=SpaceArt.SearchIcon;Language=L.Tag;
-            WindowStartupLocation=WindowStartupLocation.CenterScreen;UseLayoutRounding=true;
-            Width=Math.Min(700,SystemParameters.WorkArea.Width-36);Height=Math.Min(492,SystemParameters.WorkArea.Height-48);
-            MinWidth=Math.Min(560,Width);MinHeight=Math.Min(390,Height);
+            WindowStyle=WindowStyle.None;AllowsTransparency=true;ResizeMode=ResizeMode.CanMinimize;
+            WindowStartupLocation=WindowStartupLocation.Manual;UseLayoutRounding=true;
+            ShowInTaskbar=true;SnapsToDevicePixels=true;
+            var area=SystemParameters.WorkArea;
+            Width=Math.Min(686,Math.Max(280,area.Width-12));Height=BarHeight;
+            Left=area.Left+(area.Width-Width)/2;
+            Top=area.Top+Math.Max(0,Math.Min(area.Height*.29,area.Height-510));
             FontFamily=new FontFamily("Segoe UI Variable Text, Segoe UI");FontSize=14;
-            SetResourceReference(BackgroundProperty,"Canvas");SetResourceReference(ForegroundProperty,"Ink");
-            Content=view=new FindView(scan,false);
-            SourceInitialized+=(s,e)=>Skin.Chrome(this);Closed+=(s,e)=>view.Stop();
+            Background=Brushes.Transparent;SetResourceReference(ForegroundProperty,"Ink");
+            Content=view=resident??new FindView(scan);
+            view.VerticalAlignment=VerticalAlignment.Top;
+            view.BeginAnimation(HeightProperty,null);
+            view.Height=Height=BarHeight+view.PanelHeight;
+            V.Name(this,"find-window",Title);
+            SourceInitialized+=(s,e)=>FindLink.IdentifyWindow(this);
+            Loaded+=(s,e)=>Fit(view.PanelHeight,false);
+            DpiChanged+=(s,e)=>Dispatcher.BeginInvoke(new Action(()=>{if(IsVisible)Fit(view.PanelHeight,false);}));
+            StateChanged+=(s,e)=>{if(WindowState==WindowState.Normal)Fit(view.PanelHeight,false);};
+            Closed+=(s,e)=>{Content=null;if(resident==null)view.Stop();else view.ResetBar();};
         }
+        [StructLayout(LayoutKind.Sequential)]struct Bounds {internal int X,Y,Right,Bottom;}
+        [DllImport("user32.dll")]static extern bool GetWindowRect(IntPtr window,out Bounds rect);
+        internal void Fit(double extra,bool animate=true){
+            double next=BarHeight+extra;
+            var handle=new WindowInteropHelper(this).Handle;
+            var source=PresentationSource.FromVisual(this);
+            if(source==null||source.CompositionTarget==null||handle==IntPtr.Zero||WindowState==WindowState.Minimized)return;
+            Bounds box;
+            if(GetWindowRect(handle,out box)){
+                var dpi=source.CompositionTarget.TransformToDevice;
+                var area=System.Windows.Forms.Screen.FromHandle(handle).WorkingArea;
+                next=Math.Min(next,area.Height/dpi.M22);
+                if(Width>area.Width/dpi.M11)Width=area.Width/dpi.M11;
+                // Use a pixel delta, not the global screen origin in DIPs.
+                double right=area.Right-Math.Ceiling(Width*dpi.M11);
+                double bottom=area.Bottom-Math.Ceiling(next*dpi.M22);
+                if(box.X<area.Left||box.X>right)Left+=(Math.Max(area.Left,Math.Min(box.X,right))-box.X)/dpi.M11;
+                if(box.Y<area.Top||box.Y>bottom)Top+=(Math.Max(area.Top,Math.Min(box.Y,bottom))-box.Y)/dpi.M22;
+            }
+            if(targetHeight==next&&(animate||view.HasAnimatedProperties||Height==next))return;
+            targetHeight=next;
+            // The HWND needs its final bounds before the panel grows. Animate
+            // only the WPF surface; changing the native size on each frame
+            // would restart layout and snap the edge on some display drivers.
+            double current=view.Height;
+            if(!animate||!IsVisible||!SystemParameters.ClientAreaAnimation||SystemParameters.HighContrast||Math.Abs(next-current)<1){
+                view.BeginAnimation(HeightProperty,null);
+                view.Height=Height=next;return;
+            }
+            var glide=new DoubleAnimation(current,next,TimeSpan.FromMilliseconds(next>current?175:135)){
+                EasingFunction=new QuadraticEase{EasingMode=EasingMode.EaseOut},FillBehavior=FillBehavior.Stop};
+            if(next>Height)Height=next;
+            glide.Completed+=(s,e)=>{if(targetHeight==next&&Content==view&&IsVisible)Height=next;};
+            view.BeginAnimation(HeightProperty,glide);
+            view.Height=next;
+        }
+        internal void PinSearch(){BringForward();view.Shortcut(true);}
         internal void BringForward(){if(WindowState==WindowState.Minimized)WindowState=WindowState.Normal;Activate();view.FocusSearch();}
     }
 
@@ -46,7 +153,7 @@ namespace Clicknwin {
         internal static void DesktopShortcut(){
             string dir=Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
             if(String.IsNullOrEmpty(dir))throw new DirectoryNotFoundException();
-            FindLink.Create(dir,typeof(Program).Assembly.Location,Platform.UserStore);
+            FindLink.Create(dir,FindLink.Target,Platform.UserStore);
         }
         readonly Dictionary<string,FindIndex> volumes=new Dictionary<string,FindIndex>(StringComparer.OrdinalIgnoreCase);
         readonly List<FindIndex> sources=new List<FindIndex>();
@@ -67,55 +174,254 @@ namespace Clicknwin {
             var t=V.Text(text,size,color,bold);t.TextWrapping=TextWrapping.NoWrap;t.TextTrimming=TextTrimming.CharacterEllipsis;return t;
         }
         bool started;
-        readonly bool inline;
-        internal FindView(SpaceScan scan,bool embedded){
-            inline=embedded;
+        internal static string PinLabel {get{return L.S("Закрепить на панели задач","Pin to taskbar","固定到任务栏");}}
+        internal static string ActionsLabel {get{return L.S("Действия поиска","Search actions","搜索操作");}}
+        internal static void MenuItem(System.Windows.Controls.ContextMenu menu,string id,string glyph,string label,Action handler){
+            var row=V.Grid(23,-1);
+            V.At(row,V.Icon(glyph,16,"Muted"));
+            var title=V.Text(label,13);title.Margin=new Thickness(7,0,6,0);V.At(row,title,1);
+            var item=new MenuItem{Header=row,Style=(Style)Application.Current.FindResource("TrayCommand")};
+            V.Name(item,id,label);
+            item.Click+=(s,e)=>{menu.IsOpen=false;menu.Dispatcher.BeginInvoke(handler);};
+            menu.Items.Add(item);
+        }
+        internal static void ShortcutMenu(System.Windows.Controls.ContextMenu menu,Action desktop,Action pin){
+            MenuItem(menu,"find-desktop-action","\uE7F4",DesktopLabel,desktop);
+            MenuItem(menu,"find-pin-action","\uE718",PinLabel,pin);
+        }
+        readonly Border glass;
+        readonly Grid details,toolbar;
+        readonly Button toggle,pin;
+        // Topmost belongs to this window, not the resident view or a shell shortcut.
+        void ShowPinState(bool active){
+            var label=active?L.S("Снять закрепление окна","Stop keeping on top","取消窗口置顶"):
+                L.S("Поверх всех окон","Keep above other windows","窗口置顶");
+            var glyph=V.Icon("\uE718",16,active?"Accent":"Muted");
+            if(active)glyph.LayoutTransform=new RotateTransform(FlowDirection==FlowDirection.RightToLeft?45:-45);
+            var mark=new Border{Child=glyph,CornerRadius=new CornerRadius(7),Width=30,Height=30,
+                HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center};
+            if(active)mark.SetResourceReference(Border.BackgroundProperty,"Selected");
+            pin.Content=mark;
+            V.Name(pin,"find-pin",label);
+            pin.ToolTip=label+" · Ctrl+T";
+        }
+        void ToggleOnTop(){
+            var host=Window.GetWindow(this);
+            if(host==null)return;
+            host.Topmost=!host.Topmost;
+            ShowPinState(host.Topmost);
+            query.Focus();
+        }
+        readonly TextBlock modeText,modeGlyph;
+        bool examples,compact;
+        double toolbarHeight=47,exampleHeight=188;
+        internal double PanelHeight{get;private set;}
+        static string ModeFile{get{return Path.Combine(Platform.UserStore,"search-layout.txt");}}
+        static bool ReadCompact(){
+            try{
+                var file=new FileInfo(ModeFile);
+                if(file.Exists&&file.Length<=16){
+                    Platform.EnsureNormal(file.FullName);
+                    return File.ReadAllText(file.FullName).Trim()=="compact";
+                }
+            }catch(IOException){}catch(UnauthorizedAccessException){}
+            return false;
+        }
+        void ToggleMode(){
+            compact=!compact;
+            SetMode();
+            if(String.IsNullOrWhiteSpace(query.Text)){
+                if(compact)examples=false;
+                Search(false);
+            }
+            query.Focus();
+            // The one-line preference belongs to this user or portable copy.
+            // A read-only folder must not disable the switch for this session.
+            try{Platform.AtomicWrite(ModeFile,Encoding.ASCII.GetBytes(compact?"compact":"full"));}
+            catch(Exception e){Feedback(e.GetBaseException().Message);}
+        }
+        void ShowFilterGlyph(){
+            bool iconOnly=modeText.Visibility==Visibility.Collapsed;
+            modeGlyph.FontSize=iconOnly?16:11;
+            modeGlyph.Text=iconOnly?"\uE71C":compact?"\uE70D":"\uE70E";
+        }
+        void SetMode(){
+            toolbar.Visibility=compact?Visibility.Collapsed:Visibility.Visible;
+            SyncToggle();
+            Expand(paneHeight);
+        }
+        void SyncToggle(){
+            string label=compact?L.S("Показать фильтры","Show filters","显示筛选条件"):
+                L.S("Скрыть фильтры","Hide filters","隐藏筛选条件");
+            string context=compact&&kind>0?Convert.ToString(kinds[kind].Content):"";
+            modeText.Text=context!=""?context:L.S("Фильтры","Filters","筛选");
+            if(compact&&kind!=3&&folder!=null)context+=(context==""?"":" · ")+folder;
+            V.Name(toggle,"find-filters",label+(context==""?"":" · "+context));
+            toggle.ToolTip=label+" · Ctrl+Shift+F"+(context==""?"":"\n"+context);
+            ShowFilterGlyph();
+            modeText.SetResourceReference(TextBlock.ForegroundProperty,compact?"Ink":"Accent");
+            modeGlyph.SetResourceReference(TextBlock.ForegroundProperty,compact?"Ink":"Accent");
+        }
+        static Color Tone(string hex){return ((SolidColorBrush)Skin.Brush(hex)).Color;}
+        void PaintGlass(){
+            // The text always sits on a dense core. Let the desktop tint only
+            // the polished perimeter; never read pixels from other windows.
+            bool dark=Skin.Dark;
+            bool solid=SystemParameters.HighContrast||SystemParameters.IsRemoteSession;
+            try{solid|=Platform.Dword(Platform.Personalize,"EnableTransparency",1)==0;}
+            catch(Exception){solid=true;}
+            if(solid){
+                glass.Background=V.B("Canvas");
+                glass.BorderBrush=V.B(SystemParameters.HighContrast?"Ink":"Muted");
+                intro.SetResourceReference(TextBlock.ForegroundProperty,"Ink");
+                return;
+            }
+            intro.Foreground=Skin.Brush(dark?"#CBD9EB":"#46566C");
+            var tint=new LinearGradientBrush{StartPoint=new Point(0,0),EndPoint=new Point(0,1)};
+            tint.GradientStops.Add(new GradientStop(Tone(dark?"#E02B3F5B":"#F5FFFFFF"),0));
+            tint.GradientStops.Add(new GradientStop(Tone(dark?"#F51F3046":"#F9F5FAFF"),.045));
+            tint.GradientStops.Add(new GradientStop(Tone(dark?"#FA1A2638":"#FCFAFCFF"),.32));
+            tint.GradientStops.Add(new GradientStop(Tone(dark?"#FA172132":"#FBF1F6FE"),.86));
+            tint.GradientStops.Add(new GradientStop(Tone(dark?"#F21F2A40":"#F6E7F1FF"),1));
+            tint.Freeze();glass.Background=tint;
+            var edge=new LinearGradientBrush{StartPoint=new Point(0,0),EndPoint=new Point(.9,1)};
+            edge.GradientStops.Add(new GradientStop(Tone(dark?"#E2EBF8FF":"#FFFFFFFF"),0));
+            edge.GradientStops.Add(new GradientStop(Tone(dark?"#739AC4F6":"#C5ADCAEA"),.28));
+            edge.GradientStops.Add(new GradientStop(Tone(dark?"#4D85A5C9":"#B0A3B4CB"),.75));
+            edge.GradientStops.Add(new GradientStop(Tone(dark?"#B8699FDB":"#E1B9D2F2"),1));
+            edge.Freeze();glass.BorderBrush=edge;
+        }
+        double Extra(double height){
+            return height+(compact?0:toolbarHeight)+(feedback.Visibility==Visibility.Visible?Math.Ceiling(feedback.DesiredSize.Height):0);
+        }
+        void Expand(double height){
+            bool opening=height>0&&paneHeight==0;
+            paneHeight=height;
+            PanelHeight=Extra(height);
+            details.Visibility=height>0?Visibility.Visible:Visibility.Collapsed;
+            var host=Window.GetWindow(this) as FindWindow;
+            if(host==null)return;
+            host.Fit(PanelHeight);
+            if(opening&&IsVisible&&SystemParameters.ClientAreaAnimation&&!SystemParameters.HighContrast){
+                var ease=new QuadraticEase{EasingMode=EasingMode.EaseOut};
+                var duration=TimeSpan.FromMilliseconds(185);
+                var rise=new TranslateTransform();
+                details.RenderTransform=rise;
+                rise.BeginAnimation(TranslateTransform.YProperty,new DoubleAnimation(9,0,duration){EasingFunction=ease,FillBehavior=FillBehavior.Stop});
+                details.BeginAnimation(OpacityProperty,new DoubleAnimation(0,1,duration){EasingFunction=ease,FillBehavior=FillBehavior.Stop});
+            }
+        }
+        internal void ResetBar(){
+            Dismiss();examples=false;kind=0;
+            if(query.Text.Length>0)query.Clear();
+            else {Highlight();Search(false);}
+            Expand(0);
+        }
+        void ShowExamples(){
+            examples=true;kind=0;Highlight();
+            query.Clear();Search(false);query.Focus();
+        }
+        internal FindView(SpaceScan scan){
             Language=L.Tag;UseLayoutRounding=true;
             HorizontalContentAlignment=HorizontalAlignment.Stretch;VerticalContentAlignment=VerticalAlignment.Stretch;
-            var root=V.Grid(-1);V.Rows(root,0,0,0,-1,0);root.Margin=inline?new Thickness(0):new Thickness(14,14,14,10);
-            var surface=new Border{Child=root};surface.SetResourceReference(Border.BackgroundProperty,"Surface");Content=surface;
-            string optionsLabel=L.S("Ярлыки и закрепление","Shortcuts and pinning","快捷方式与固定");
-            var more=V.IconButton("\uE712",optionsLabel,()=>{});
-            more.Click+=(s,e)=>ShortcutMenu(more);V.Name(more,"find-more",optionsLabel);
+            compact=ReadCompact();
+            var card=V.Grid(-1);card.Margin=new Thickness(13);
+            var shadow=new Border{BorderBrush=Skin.Brush("#9608172C"),BorderThickness=new Thickness(2),CornerRadius=new CornerRadius(19),IsHitTestVisible=false};
+            if(!SystemParameters.HighContrast)shadow.Effect=new System.Windows.Media.Effects.DropShadowEffect{BlurRadius=11,ShadowDepth=2,Opacity=.42,Color=Tone("#071325")};
+            V.At(card,shadow);
+            var layout=V.Grid(-1);V.Rows(layout,62,0,0,-1);layout.ClipToBounds=true;
+            glass=new Border{CornerRadius=new CornerRadius(19),BorderThickness=new Thickness(1),Child=layout};
+            V.At(card,glass);Content=card;
+            details=V.Grid(-1);V.Rows(details,-1,0);details.Margin=new Thickness(10,0,10,7);details.ClipToBounds=true;
+            details.Visibility=Visibility.Collapsed;V.At(layout,details,0,3);
+            feedback=V.Text("",13,"Ink");feedback.Visibility=Visibility.Collapsed;
+            feedback.Margin=new Thickness(21,0,21,13);
+            V.At(layout,feedback,0,1);
+            dismiss.Tick+=(s,e)=>Dismiss();
+            Unloaded+=(s,e)=>Dismiss();
             string prompt=L.S("Файл, папка или программа","File, folder or app","搜索文件、文件夹或应用");
-            var line=V.Grid(46,-1,38,38,38);line.Height=50;
-            query=new TextBox{FontSize=16,Padding=new Thickness(1,5,0,5),BorderThickness=new Thickness(0),Background=Brushes.Transparent,ToolTip=prompt,MaxLength=512};
+            var line=V.Grid(51,-1,0,0,0,34,37);line.Margin=new Thickness(4,0,9,0);
+            line.Background=Brushes.Transparent;
+            line.MouseLeftButtonDown+=(s,e)=>{
+                var host=Window.GetWindow(this);
+                if(host==null||e.ButtonState!=MouseButtonState.Pressed||query.IsMouseOver)return;
+                host.DragMove();e.Handled=true;
+            };
+            V.At(layout,line);
+            query=new TextBox{FontSize=19,Padding=new Thickness(0,3,0,3),BorderThickness=new Thickness(0),Background=Brushes.Transparent,
+                MaxLength=32767,FlowDirection=FlowDirection.LeftToRight,VerticalAlignment=VerticalAlignment.Center,Height=46};
             V.Name(query,"find-query",prompt);V.At(line,query,1);
-            var loupe=SpaceArt.Icon("search",23);loupe.IsHitTestVisible=false;V.At(line,loupe);
-            intro=One(prompt,15,"Muted");intro.IsHitTestVisible=false;V.At(line,intro,1);
-            var clear=V.IconButton("\uE711",L.S("Очистить запрос","Clear query","清除搜索内容"),()=>{query.Clear();query.Focus();});
-            clear.Visibility=Visibility.Hidden;V.At(line,clear,2);
+            var loupe=V.Icon("\uE721",22,"Accent");loupe.IsHitTestVisible=false;V.At(line,loupe);
+            intro=One(prompt,18,"Muted");PaintGlass();intro.FlowDirection=query.FlowDirection;intro.Padding=new Thickness(6,0,0,0);intro.IsHitTestVisible=false;V.At(line,intro,1);
+            var clear=V.IconButton("\uE894",L.S("Очистить запрос","Clear query","清除搜索内容"),()=>{query.Clear();query.Focus();});
+            var clearMark=new Border{Width=17,Height=17,CornerRadius=new CornerRadius(8.5),Child=V.Icon("\uE711",9,"Canvas")};
+            clearMark.SetResourceReference(Border.BackgroundProperty,"Muted");
+            clear.Content=clearMark;
+            clear.Width=32;clear.Visibility=Visibility.Collapsed;V.At(line,clear,2);V.Name(clear,"find-clear",clear.ToolTip.ToString());
             query.TextChanged+=(s,e)=>{
-                clear.Visibility=query.Text.Length==0?Visibility.Hidden:Visibility.Visible;
+                Dismiss();
+                if(query.Text.Length>0)examples=false;
+                else if(!examples){kind=0;Highlight();}
+                clear.Visibility=query.Text.Length==0?Visibility.Collapsed:Visibility.Visible;
                 intro.Visibility=query.Text.Length==0?Visibility.Visible:Visibility.Collapsed;
                 Search(true);
             };
-            var box=V.Box(line,"Card",11);box.Margin=V.M(0,6);
-            query.GotKeyboardFocus+=(s,e)=>box.SetResourceReference(Border.BorderBrushProperty,"Accent");
-            query.LostKeyboardFocus+=(s,e)=>box.SetResourceReference(Border.BorderBrushProperty,"Line");
-            V.At(root,box,0,1);
-            V.At(line,more,4);
-            var options=V.Grid(0,-1);options.Margin=V.M(1,9);
+            var switcher=V.Grid(0,22);switcher.Margin=new Thickness(7,0,4,0);
+            modeText=One(L.S("Фильтры","Filters","筛选"),13,"Ink",true);
+            modeText.Margin=new Thickness(0,0,3,0);
+            modeGlyph=V.Icon("\uE70D",11);
+            V.At(switcher,modeText);V.At(switcher,modeGlyph,1);
+            toggle=V.Flat(switcher,ToggleMode,modeText.Text);
+            toggle.Height=34;toggle.Margin=new Thickness(2,0,4,0);
+            ToolTipService.SetShowsToolTipOnKeyboardFocus(toggle,true);V.At(line,toggle,3);
+            pin=V.Flat(null,ToggleOnTop,"Search");pin.Width=34;pin.Height=36;
+            ShowPinState(false);
+            ToolTipService.SetShowsToolTipOnKeyboardFocus(pin,true);V.At(line,pin,4);
+            var quit=V.IconButton("\uE711",L.T("Закрыть")+" · Esc",()=>Window.GetWindow(this).Close());
+            quit.Content=V.Icon("\uE711",15);quit.Width=32;V.Name(quit,"find-close",L.T("Закрыть"));V.At(line,quit,6);
+            toolbar=V.Grid(-1);V.Rows(toolbar,1,0);V.At(layout,toolbar,0,2);
+            var separator=V.Rule();separator.Margin=new Thickness(14,0,14,0);V.At(toolbar,separator);
+            var options=V.Grid(0,-1);V.Rows(options,0,0);
+            options.Margin=new Thickness(12,6,12,8);V.At(toolbar,options,0,1);
             var tabs=new StackPanel{Orientation=Orientation.Horizontal};
             string[] filters={L.S("Всё","All","全部"),L.S("Файлы","Files","文件"),L.S("Папки","Folders","文件夹"),AppsLabel};
             for(int i=0;i<filters.Length;i++){
                 int k=i;
-                var b=V.Btn(filters[i],()=>{kind=k;Highlight();Search(false);query.Focus();});
+                var b=V.Btn(filters[i],()=>{kind=k;examples=query.Text.Trim().Length==0&&k==1;Highlight();Search(false);query.Focus();});
                 b.Margin=new Thickness(0,0,4,0);b.Padding=new Thickness(10,6,10,6);b.MinHeight=31;b.FontSize=13;
                 b.BorderThickness=new Thickness(0);b.ToolTip=filters[i];
                 V.Name(b,"find-kind-"+i,filters[i]);kinds[i]=b;tabs.Children.Add(b);
             }
             V.At(options,tabs);
-            scopeText=One("",12,"Ink",true);
-            var source=V.Grid(28,-1,22);V.At(source,SpaceArt.Icon("disk",20));V.At(source,scopeText,1);V.At(source,V.Icon("\uE70D",11),2);
+            scopeText=One("",13,"Ink",true);
+            var source=V.Grid(28,-1,22);V.At(source,V.Icon("\uEDA2",16,"Muted"));V.At(source,scopeText,1);V.At(source,V.Icon("\uE70D",11),2);
             scope=V.Flat(source,LocationMenu,All);scope.Padding=new Thickness(4,3,4,3);
-            scope.MaxWidth=240;scope.HorizontalAlignment=HorizontalAlignment.Right;
+            scope.MaxWidth=210;scope.HorizontalAlignment=HorizontalAlignment.Right;
             scope.Margin=new Thickness(4,0,0,0);V.At(options,scope,1);
             refresh=V.IconButton("\uE72C",Reload,()=>{if(building!=null)building.Cancel();else RefreshIndex();});
-            V.Name(refresh,"find-refresh",Reload);V.At(line,refresh,3);
-            if(inline)line.ColumnDefinitions[3].Width=new GridLength(0);
-            refresh.Visibility=inline?Visibility.Collapsed:Visibility.Visible;
-            Highlight();V.At(root,options,0,2);
+            refresh.Width=refresh.Height=32;V.Name(refresh,"find-refresh",Reload);
+            Button more=null;
+            Action showMore=()=>{
+                var menu=SpaceView.Menu(more);
+                if(query.Text.Length==0){
+                    MenuItem(menu,"find-menu-examples","\uE8A5",L.S("Тип файла","File type","文件类型"),ShowExamples);
+                    if(folder!=null)MenuItem(menu,"find-menu-all","\uEEDA",All,()=>ChangeScope(null));
+                }
+                MenuItem(menu,"find-menu-folder","\uE8B7",L.T("Выбрать папку"),PickFolder);
+                var hit=results.SelectedItem as FindIndex.Hit;
+                if(hit!=null){
+                    MenuItem(menu,"find-menu-open","\uE8A7",hit.App?LaunchText:Reveal,()=>Action(hit,false));
+                    MenuItem(menu,"find-menu-copy","\uE8C8",Copy,()=>Action(hit,true));
+                }
+                menu.Items.Add(new Separator{Style=(Style)FindResource("TrayLine")});
+                if(query.Text.Length==0)MenuItem(menu,"find-menu-reload",building==null?"\uE72C":"\uE71A",building==null?Reload:L.T("Остановить"),()=>{if(building!=null)building.Cancel();else RefreshIndex();});
+                ShortcutMenu(menu,()=>Shortcut(false),()=>Shortcut(true));
+                more.ContextMenu=menu;menu.IsOpen=true;
+            };
+            more=V.IconButton("\uE712",ActionsLabel,showMore);
+            more.PreviewMouseRightButtonUp+=(s,e)=>{e.Handled=true;showMore();};
+            V.Name(more,"find-more",ActionsLabel);more.Width=32;more.Height=32;
+            V.At(line,more,5);
             results=new ListBox{BorderThickness=new Thickness(0),Background=Brushes.Transparent,Padding=new Thickness(4),
                 HorizontalContentAlignment=HorizontalAlignment.Stretch};
             ScrollViewer.SetHorizontalScrollBarVisibility(results,ScrollBarVisibility.Disabled);
@@ -126,49 +432,115 @@ namespace Clicknwin {
             var center=V.Grid(-1);
             V.At(center,results);
             empty=V.Text("",14,"Muted",true);empty.TextAlignment=TextAlignment.Center;
-            suggestions=V.Grid(-1,8,-1,8,-1,8,-1);suggestions.Margin=V.M(9,16);
+            suggestions=V.Grid(-1,8,-1,8,-1,8,-1);suggestions.Margin=V.M(6,14);
             int position=0;
             foreach(string ext in new[]{"pdf","docx","jpg","zip"}){
                 string pattern="*."+ext;
-                var tile=V.Grid(0,-1);tile.Margin=new Thickness(10,12,7,12);
-                var art=SpaceArt.Item(pattern,false,27);art.Margin=new Thickness(0,0,9,0);V.At(tile,art);
-                V.At(tile,One(ext.ToUpperInvariant(),13,"Ink",true),1);
+                var tile=V.Grid(0,-1);tile.Margin=new Thickness(9,8,6,8);
+                var art=SpaceArt.Item(pattern,false,21);art.Margin=new Thickness(0,0,9,0);V.At(tile,art);
+                var format=One(ext.ToUpperInvariant(),13,"Ink",true);
+                V.At(tile,format,1);
                 var choice=V.Flat(tile,()=>{kind=1;Highlight();query.Text=pattern;query.Focus();query.CaretIndex=pattern.Length;},pattern);
+                choice.SizeChanged+=(s0,e0)=>{
+                    if(!e0.WidthChanged)return;
+                    bool tight=e0.NewSize.Width<100;
+                    art.Visibility=tight?Visibility.Collapsed:Visibility.Visible;
+                    format.HorizontalAlignment=tight?HorizontalAlignment.Center:HorizontalAlignment.Left;
+                    format.FontSize=e0.NewSize.Width<50?11:13;
+                    tile.Margin=tight?new Thickness(2,8,2,8):new Thickness(9,8,6,8);
+                };
                 choice.ToolTip=L.S("Найти файлы ","Find files ","搜索文件 ")+pattern;
                 V.Name(choice,"find-example-"+ext,choice.ToolTip.ToString());V.At(suggestions,V.Box(choice,"Card",10),position++*2);
             }
-            var dirs=V.Grid(-1,8,-1,8,-1);dirs.Margin=V.M(9,10);
+            var dirs=V.Grid(-1,8,-1,8,-1);V.Rows(dirs,0,0,0);dirs.Margin=V.M(6,6);
             Action<int,string,string,string> jump=(i,name,path,glyph)=>{
                 if(!Directory.Exists(path))return;
-                var tile=V.Grid(28,-1);tile.Margin=new Thickness(8,11,6,11);
+                var tile=V.Grid(21,-1);tile.Margin=new Thickness(3,6,3,6);
                 V.At(tile,V.Icon(glyph,17,"Accent"));
                 var label=One(name,13,"Ink",true);label.Margin=new Thickness(4,0,0,0);V.At(tile,label,1);
                 var btn=V.Flat(tile,()=>{kind=0;Highlight();ChangeScope(path);query.Focus();},name);
-                V.Name(btn,"find-place-"+i,name);btn.ToolTip=path;
-                V.At(dirs,V.Box(btn,"Card",10),i*2);
+                V.Name(btn,"find-place-"+i,name);btn.Tag=i;btn.ToolTip=path;
+                V.At(dirs,btn,i*2);
             };
             jump(0,L.S("Рабочий стол","Desktop","桌面"),Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),"\uE7F4");
             jump(1,L.S("Документы","Documents","文档"),Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),"\uE8A5");
             jump(2,L.S("Изображения","Pictures","图片"),Environment.GetFolderPath(Environment.SpecialFolder.MyPictures),"\uEB9F");
             var help=V.Stack(V.Text(L.S("Тип файла","File type","文件类型"),14,"Ink",true),suggestions,
                 V.Text(L.S("Искать в папке","Search in a folder","在文件夹中搜索"),14,"Ink",true),dirs);
-            help.Margin=V.M(12,0);
+            help.Margin=new Thickness(3,10,3,0);
             welcome=V.Scroll(help);
+            welcome.SizeChanged+=(s,e)=>{
+                bool small=e.NewSize.Height<138;
+                help.Margin=new Thickness(3,small?0:8,3,0);
+                suggestions.Margin=small?V.M(3,5):V.M(4,8);
+                dirs.Margin=small?V.M(1,0):V.M(3,5);
+            };
             V.At(center,empty);
-            V.At(root,V.Box(center,"Card",11),0,3);
-            var shortcuts=new Border{Child=welcome};shortcuts.SetResourceReference(Border.BackgroundProperty,"Surface");
+            var resultsPane=new Border{Child=center,CornerRadius=new CornerRadius(10)};
+            resultsPane.SetResourceReference(Border.BackgroundProperty,"Card");
+            V.At(details,resultsPane);
+            var shortcuts=new Border{Child=welcome,CornerRadius=new CornerRadius(10),Padding=new Thickness(9,0,9,3)};
+            shortcuts.SetResourceReference(Border.BackgroundProperty,"Card");
             shortcuts.SetBinding(VisibilityProperty,new System.Windows.Data.Binding("Visibility"){Source=welcome});
-            V.At(root,shortcuts,0,3);
-            var bottom=V.Grid(-.48,-.52);bottom.Margin=V.M(8,0);
-            notice=One("",12,"Muted",false);info=One("",12,"Muted");info.HorizontalAlignment=HorizontalAlignment.Right;
-            V.At(bottom,notice);V.At(bottom,info,1);V.At(root,bottom,0,4);
+            V.At(details,shortcuts);
+            var bottom=V.Grid(-1,-1.4,32,32);bottom.Margin=new Thickness(6,4,0,0);
+            notice=One("",12,"Muted");info=One("",12,"Muted");info.TextAlignment=TextAlignment.Right;info.Margin=new Thickness(6,0,9,0);
+            V.At(bottom,notice);V.At(bottom,info,1);
+            var desktop=V.IconButton("\uE7F4",DesktopLabel,()=>Shortcut(false));desktop.Width=desktop.Height=32;
+            V.Name(desktop,"find-shortcut",DesktopLabel);
+            V.At(bottom,desktop,2);V.At(bottom,refresh,3);V.At(details,bottom,0,1);
+            // On narrow screens the drive moves underneath the type tabs.
+            // Keep names visible instead of hiding choices behind icon menus.
+            SizeChanged+=(s,e)=>{
+                if(!e.WidthChanged)return;
+                double available=e.NewSize.Width;
+                bool narrow=available<570;
+                foreach(var b in kinds){
+                    double x=available<365?3:narrow?6:11;
+                    b.Padding=new Thickness(x,5,x,5);b.FontSize=available<410?12:13;
+                }
+                line.ColumnDefinitions[0].Width=new GridLength(available<390?33:51);
+                intro.FontSize=available<450?15:18;
+                modeText.Visibility=available<535?Visibility.Collapsed:Visibility.Visible;
+                ShowFilterGlyph();
+                if(available<345)line.ColumnDefinitions[0].Width=new GridLength(9);
+                loupe.Visibility=available<345?Visibility.Collapsed:Visibility.Visible;
+                tabs.Measure(new Size(Double.PositiveInfinity,Double.PositiveInfinity));
+                bool stacked=available<tabs.DesiredSize.Width+194;
+                Grid.SetColumn(scope,stacked?0:1);Grid.SetColumnSpan(scope,stacked?2:1);
+                Grid.SetRow(scope,stacked?1:0);
+                scope.HorizontalAlignment=stacked?HorizontalAlignment.Left:HorizontalAlignment.Right;
+                scope.Margin=stacked?new Thickness(0,4,0,0):new Thickness(4,0,0,0);
+                scope.MaxWidth=stacked?Math.Max(100,available-64):210;
+                bool vertical=available<490;
+                foreach(Button btn in dirs.Children){
+                    int pos=(int)btn.Tag;
+                    Grid.SetRow(btn,vertical?pos:0);
+                    Grid.SetColumn(btn,vertical?0:pos*2);
+                    Grid.SetColumnSpan(btn,vertical?5:1);
+                }
+                exampleHeight=vertical?254:188;
+                if(examples&&welcome.IsVisible)Expand(exampleHeight);
+                bool hideInfo=available<425;
+                info.Visibility=hideInfo?Visibility.Collapsed:Visibility.Visible;
+                bottom.ColumnDefinitions[1].Width=hideInfo?new GridLength(0):new GridLength(1.4,GridUnitType.Star);
+                if(feedback.Visibility==Visibility.Visible)FitFeedback();
+            };
+            toolbar.SizeChanged+=(s,e)=>{
+                if(!e.HeightChanged||e.NewSize.Height<1)return;
+                double h=Math.Ceiling(e.NewSize.Height);
+                if(h!=toolbarHeight){toolbarHeight=h;Expand(paneHeight);}
+            };
+            SetMode();
             Skin.PaletteChanged+=Palette;
             PreviewKeyDown+=OnFindKey;
-            folder=scan==null?null:scan.Root.Name;
+            folder=scan==null?null:scan.Root.Name;Highlight();
             timer.Tick+=Tick;
             Loaded+=(s,e)=>{
                 if(closed)return;
+                ShowPinState(Window.GetWindow(this)!=null&&Window.GetWindow(this).Topmost);
                 if(!started){BeginIndex(scan);scan=null;}
+                else if(pendingUpdate&&searching==null)RefreshMatches();
                 if(IsVisible)query.Focus();
             };
             IsVisibleChanged+=(s,e)=>AdjustPolling();
@@ -188,10 +560,10 @@ namespace Clicknwin {
         }
         internal void Stop(){
             if(closed)return;
-            closed=true;timer.Stop();timer.Tick-=Tick;lifetime.Cancel();lifetime.Dispose();Release(true);
+            closed=true;dismiss.Stop();timer.Stop();timer.Tick-=Tick;lifetime.Cancel();lifetime.Dispose();Release(true);
             Skin.PaletteChanged-=Palette;if(building!=null)building.Cancel();if(searching!=null)searching.Cancel();
         }
-        void Palette(){if(!inline&&Window.GetWindow(this)!=null)Skin.Chrome(Window.GetWindow(this));Highlight();results.Items.Refresh();}
+        void Palette(){PaintGlass();Highlight();}
         async void ReadApps(){
             if(loadingApps||closed)return;
             loadingApps=true;
@@ -203,9 +575,12 @@ namespace Clicknwin {
             finally{loadingApps=false;if(!closed&&(kind==3||kind==0&&query.Text.Length>0))Search(false);}
         }
         void Highlight(){
+            SyncToggle();
             scope.Visibility=kind==3?Visibility.Collapsed:Visibility.Visible;
-            if(kind==3)scopeText.Text=AppsLabel;
-            else scopeText.Text=folder==null?L.S("Все диски","All drives","全部磁盘"):folder.Length<=26?folder:folder.Substring(0,3)+"…\\"+Path.GetFileName(folder);
+            scopeText.Text=folder==null?L.S("Все диски","All drives","全部磁盘"):folder.Length<=26?folder:folder.Substring(0,3)+"…\\"+Path.GetFileName(folder);
+            scopeText.FlowDirection=folder==null?FlowDirection:FlowDirection.LeftToRight;
+            scope.ToolTip=folder??All;
+            V.Name(scope,"find-scope",scopeText.Text);
             for(int i=0;i<kinds.Length;i++){
                 var b=kinds[i];
                 b.FontWeight=i==kind?FontWeights.SemiBold:FontWeights.Normal;
@@ -214,10 +589,16 @@ namespace Clicknwin {
             }
         }
         void OnFindKey(object sender,KeyEventArgs e){
-            if(e.Key==System.Windows.Input.Key.F&&Keyboard.Modifiers==ModifierKeys.Control){FocusSearch();}
+            if(e.Key==System.Windows.Input.Key.F&&Keyboard.Modifiers==(ModifierKeys.Control|ModifierKeys.Shift)){ToggleMode();}
+            else if(e.Key==System.Windows.Input.Key.T&&Keyboard.Modifiers==ModifierKeys.Control){
+                if(!e.IsRepeat)ToggleOnTop();
+            }
+            else if(e.Key==System.Windows.Input.Key.F&&Keyboard.Modifiers==ModifierKeys.Control){FocusSearch();}
             else if(e.Key==System.Windows.Input.Key.Escape&&query.Text.Length>0){query.Clear();query.Focus();}
             else if(e.Key==System.Windows.Input.Key.F5){RefreshIndex();}
-            else if(e.Key==System.Windows.Input.Key.Escape){if(query.Text.Length>0)query.Clear();else if(!inline)Window.GetWindow(this).Close();}
+            else if(e.Key==System.Windows.Input.Key.Escape&&feedback.Visibility==Visibility.Visible)Dismiss();
+            else if(e.Key==System.Windows.Input.Key.Escape&&(examples||kind!=0)){ResetBar();query.Focus();}
+            else if(e.Key==System.Windows.Input.Key.Escape)Window.GetWindow(this).Close();
             else if(e.Key==System.Windows.Input.Key.Down||e.Key==System.Windows.Input.Key.Up){
                 if(results.Items.Count>0){
                     results.SelectedIndex=Math.Min(results.Items.Count-1,Math.Max(0,results.SelectedIndex+(e.Key==System.Windows.Input.Key.Down?1:-1)));
@@ -240,31 +621,72 @@ namespace Clicknwin {
             try{drives=Fixed();}catch(Exception e){Message(e.Message);return;}
             foreach(var path in drives){
                 string drive=path;
-                SpaceView.Command(menu,"find-"+drive[0],drive,()=>ChangeScope(drive));
+                SpaceView.Command(menu,"find-"+drive[0],drive,()=>ChangeScope(drive),path:true);
             }
-            SpaceView.Command(menu,"find-pick",L.T("Выбрать папку"),()=>{
-                try{
-                    var selected=Pick.Folder(SpaceView.FindTitle,new WindowInteropHelper(Window.GetWindow(this)).Handle);
-                    if(selected!=null)ChangeScope(selected);
-                }catch(Exception e){Message(e.Message);}
-            });
+            SpaceView.Command(menu,"find-pick",L.T("Выбрать папку"),PickFolder);
             menu.IsOpen=true;
         }
-        void ShortcutMenu(Button button){
-            var menu=SpaceView.Menu(button);
-            SpaceView.Command(menu,"find-shortcut",L.S("На рабочем столе","Desktop","桌面"),()=>Shortcut(false));
-            SpaceView.Command(menu,"find-pin",L.S("В «Пуск» и закрепить на панели…","Start menu and pin to taskbar…","开始菜单和固定到任务栏…"),()=>Shortcut(true));
-            menu.IsOpen=true;
-        }
-        void Shortcut(bool pin){
+        void PickFolder(){
             try{
-                if(!pin){DesktopShortcut();Message(Created);return;}
-                string directory=Environment.GetFolderPath(Environment.SpecialFolder.Programs);
-                if(String.IsNullOrEmpty(directory))throw new DirectoryNotFoundException();
-                string path=FindLink.Create(directory,typeof(Program).Assembly.Location,Platform.UserStore);
-                Message(L.S("Нажмите правой кнопкой на ярлык → Закрепить на панели задач.","Right-click the shortcut and choose Pin to taskbar.","右键单击快捷方式并选择固定到任务栏。"));
-                Platform.Open(Path.Combine(Platform.Win,"explorer.exe"),"/select,"+Platform.Quote(path));
-            }catch(Exception e){Message(e.GetBaseException().Message);}
+                var selected=Pick.Folder(SpaceView.FindTitle,new WindowInteropHelper(Window.GetWindow(this)).Handle);
+                if(selected!=null)ChangeScope(selected);
+            }catch(Exception e){Message(e.Message);}
+        }
+        readonly TextBlock feedback;
+        double paneHeight;
+        readonly System.Windows.Threading.DispatcherTimer dismiss=new System.Windows.Threading.DispatcherTimer{Interval=TimeSpan.FromSeconds(9)};
+        static string PinHelp{
+            get{
+                switch(L.Code){
+                    case "de":return "Klicke in der Taskleiste mit der rechten Maustaste auf Search und wähle „An Taskleiste anheften“.";
+                    case "es":return "Haz clic derecho en el icono de Search en la barra de tareas y elige «Anclar a la barra de tareas».";
+                    case "fr":return "Faites un clic droit sur l’icône Search dans la barre des tâches et choisissez « Épingler à la barre des tâches ».";
+                    default:return L.S("Нажмите правой кнопкой на значок Search на панели задач и выберите «Закрепить на панели задач».",
+                        "Right-click the Search icon on the taskbar and choose Pin to taskbar.",
+                        "右键单击任务栏上的 Search 图标，选择“固定到任务栏”。");
+                }
+            }
+        }
+        void FitFeedback(){
+            feedback.Measure(new Size(Math.Max(180,ActualWidth-28),Double.PositiveInfinity));
+            PanelHeight=Extra(paneHeight);
+            var host=Window.GetWindow(this) as FindWindow;
+            if(host!=null)host.Fit(PanelHeight);
+        }
+        void Dismiss(){
+            dismiss.Stop();
+            if(feedback.Visibility==Visibility.Visible){
+                feedback.Visibility=Visibility.Collapsed;FitFeedback();
+            }
+        }
+        void Feedback(string text){
+            if(closed||!IsVisible)return;
+            feedback.Text=text;V.Name(feedback,"find-feedback",text);feedback.Visibility=Visibility.Visible;
+            FitFeedback();dismiss.Stop();dismiss.Start();
+        }
+        bool pinning;
+        internal async void Shortcut(bool pin){
+            if(pinning)return;
+            pinning=pin;
+            try{
+                if(!pin){DesktopShortcut();Feedback(Created);return;}
+                // TaskbarManager acts on the current process. The background
+                // owner is Click’n’Win, not the standalone Search executable.
+                var owner=Window.GetWindow(this);
+                if(owner!=null&&Application.Current.MainWindow==owner){
+                    string directory=Environment.GetFolderPath(Environment.SpecialFolder.Programs);
+                    if(!String.IsNullOrEmpty(directory)){
+                        FindLink.Create(directory,FindLink.Target,Platform.UserStore);
+                        bool? result=await FindLink.TryPin();
+                        if(result.HasValue){
+                            Feedback(result.Value?L.S("Поиск закреплён","Search is pinned","搜索已固定"):L.S("Закрепление отменено","Pinning canceled","已取消固定"));
+                            return;
+                        }
+                    }
+                }
+                Feedback(PinHelp);
+            }catch(Exception e){Feedback(pin?PinHelp:e.GetBaseException().Message);}
+            finally{pinning=false;}
         }
         void Message(string text){notice.Text=text;notice.ToolTip=text;}
         void Detail(string text){
@@ -281,7 +703,7 @@ namespace Clicknwin {
             sources.Clear();pendingUpdate=false;
         }
         void Summary(){
-            string summary=sources.Sum(x=>(long)x.Count).ToString("N0")+L.S(" объектов"," items"," 项");
+            string summary=L.S("В индексе","Indexed","已索引")+" · "+sources.Sum(x=>(long)x.Count).ToString("N0");
             if(sources.Count!=0){
                 string live=L.S("Автообновление","Live updates","实时更新");
                 if(sources.All(x=>x.JournalActive))live+=" · USN";
@@ -322,13 +744,14 @@ namespace Clicknwin {
                     Load(null,true);return;
                 }
                 if(changed){Summary();pendingUpdate=true;}
-                if(pendingUpdate&&searching==null){
-                    pendingUpdate=false;
-                    if(!String.IsNullOrWhiteSpace(query.Text))Search(false,true);
-                }
+                if(pendingUpdate&&searching==null&&IsVisible)RefreshMatches();
             }catch(OperationCanceledException){}
             catch(Exception ex){if(!closed&&generation==version)Detail(ex.GetBaseException().Message);}
             finally{syncing=false;}
+        }
+        void RefreshMatches(){
+            pendingUpdate=false;
+            if(kind!=3&&!String.IsNullOrWhiteSpace(query.Text))Search(false,true);
         }
         bool SameRows(List<FindIndex.Hit> hits){
             if(results.Items.Count!=hits.Count)return false;
@@ -340,16 +763,16 @@ namespace Clicknwin {
         }
         void ChangeScope(string path){
             if(building!=null)building.Cancel();
-            folder=path;Load(null,true);
+            folder=path;if(kind==3)kind=0;
+            examples=false;Highlight();Load(null,true);
         }
         async void Load(SpaceScan scan,bool reuse=false){
             if(closed)return;
             Release(!reuse);
             if(!reuse){fallback.Clear();manual.Clear();}
             var source=new CancellationTokenSource();building=source;var ct=source.Token;
-            scopeText.Text=folder==null?L.S("Все диски","All drives","全部磁盘"):folder.Length<=26?folder:folder.Substring(0,3)+"…\\"+Path.GetFileName(folder);scope.ToolTip=folder??All;
-            V.Name(scope,"find-scope",scopeText.Text);
-            refresh.Content=V.Icon("\uE71A",14,"Accent");refresh.Padding=new Thickness(0);refresh.Visibility=Visibility.Visible;((Grid)refresh.Parent).ColumnDefinitions[3].Width=new GridLength(38);refresh.ToolTip=L.T("Остановить");V.Name(refresh,"find-refresh",refresh.ToolTip.ToString());
+            Highlight();
+            refresh.Content=V.Icon("\uE71A",14,"Accent");refresh.ToolTip=L.T("Остановить");V.Name(refresh,"find-refresh",refresh.ToolTip.ToString());
             warning=null;
             Search(false);
             try{
@@ -379,7 +802,7 @@ namespace Clicknwin {
             finally{
                 source.Dispose();
                 if(!closed&&building==source){
-                    building=null;if(inline){refresh.Visibility=Visibility.Collapsed;((Grid)refresh.Parent).ColumnDefinitions[3].Width=new GridLength(0);}refresh.Padding=new Thickness(0);refresh.Content=V.Icon("\uE72C");refresh.ToolTip=Reload;V.Name(refresh,"find-refresh",Reload);
+                    building=null;refresh.Padding=new Thickness(0);refresh.Content=V.Icon("\uE72C");refresh.ToolTip=Reload;V.Name(refresh,"find-refresh",Reload);
                     Summary();Search(false);
                 }
             }
@@ -388,19 +811,25 @@ namespace Clicknwin {
             if(searching!=null){searching.Cancel();searching=null;}
             if(!live){results.ItemsSource=null;empty.Visibility=Visibility.Visible;}
             string term=query.Text.Trim();
-            welcome.Visibility=term.Length==0&&kind!=3?Visibility.Visible:Visibility.Collapsed;
+            bool blank=term.Length==0&&(kind!=3||compact);
+            welcome.Visibility=blank&&examples?Visibility.Visible:Visibility.Collapsed;
+            if(blank)Expand(examples?exampleHeight:0);
+            else if(paneHeight==0)Expand(129);
             bool appsOnly=kind==3;
             if(appsOnly)Detail(AppsLabel);
             else if(building==null&&info.Text.StartsWith(AppsLabel+" · "))Summary();
             bool useApps=appsOnly||kind==0&&folder==null&&term.Length>0&&term.IndexOfAny(new[]{'*','?','\\',':','/'})<0;
-            var appMatches=useApps?programs.Where(p=>term.Split(new[]{' '},StringSplitOptions.RemoveEmptyEntries).All(t=>p.Name.IndexOf(t,StringComparison.CurrentCultureIgnoreCase)>=0))
+            var words=useApps?FindIndex.Terms(term):null;
+            var appMatches=useApps?programs.Where(p=>words.All(t=>
+                    (p.Name.IndexOf(t.Text,StringComparison.CurrentCultureIgnoreCase)>=0)!=t.Exclude))
                 .OrderByDescending(p=>p.Name.Equals(term,StringComparison.CurrentCultureIgnoreCase)).ThenByDescending(p=>p.Name.StartsWith(term,StringComparison.CurrentCultureIgnoreCase)).ToList():new List<FindIndex.Hit>();
             if(sources.Count==0&&!appsOnly&&appMatches.Count==0){
                 empty.Text=building==null?warning??L.S("Нет доступных дисков","No drives available","没有可用驱动器"):
                     L.S("Готовим список файлов…\nМожно ввести запрос уже сейчас.","Collecting names…\nYou can start typing now.","正在收集名称…\n现在就可以输入搜索词。");
+                if(!blank)Expand(129);
                 Message(building!=null?L.S("Можно вводить запрос","Start typing to search","可开始输入搜索词"):empty.Text);return;
             }
-            if(term.Length==0&&!appsOnly){
+            if(blank){
                 empty.Text=L.S("Быстрый поиск по формату","Find by file type","按类型快速查找");
                 Message(L.S("Пример  ext:pdf;docx  !черновик","Example  ext:pdf;docx  !draft","示例  ext:pdf;docx  !草稿"));return;
             }
@@ -408,12 +837,20 @@ namespace Clicknwin {
             var token=task.Token;var data=sources.ToArray();int mode=kind;
             if(!live){empty.Text="";Message(L.S("Поиск…","Searching…","搜索中…"));}
             try{
-                if(delay)await Task.Delay(100,token);
+                if(delay)await Task.Delay(58,token);
                 var found=appsOnly?new FindIndex.Matches():await Task.Run(()=>FindIndex.Search(data,term,mode,token));
                 if(appMatches.Count>0){
                     found.Total+=appMatches.Count;
-                    found.Results.InsertRange(0,appsOnly?appMatches:appMatches.Take(5));
-                    if(!appsOnly&&found.Results.Count>FindIndex.Matches.Limit)found.Results.RemoveRange(FindIndex.Matches.Limit,found.Results.Count-FindIndex.Matches.Limit);
+                    if(appsOnly)found.Results.AddRange(appMatches);
+                    else{
+                        // Reserve the first five slots for apps. Fill otherwise
+                        // empty slots too, so no matches vanish from short lists.
+                        int first=Math.Min(5,appMatches.Count);
+                        found.Results.InsertRange(0,appMatches.Take(first));
+                        int spare=FindIndex.Matches.Limit-found.Results.Count;
+                        if(spare<0)found.Results.RemoveRange(FindIndex.Matches.Limit,-spare);
+                        else if(spare>0)found.Results.AddRange(appMatches.Skip(first).Take(spare));
+                    }
                 }
                 if(closed||searching!=task)return;
                 if(!live||!SameRows(found.Results)){
@@ -429,6 +866,7 @@ namespace Clicknwin {
                         empty.Visibility=Visibility.Visible;
                     }
                 }
+                Expand(found.Results.Count==0?109:55+Math.Min(6,found.Results.Count)*46);
                 string text=L.S("Найдено ","Matches ","匹配 ")+found.Total.ToString("N0");
                 if(found.Total>found.Results.Count)text+=L.S("   ·   Показано ","   ·   Showing ","   ·   显示 ")+found.Results.Count;
                 Message(text);if(found.Total>0)notice.ToolTip="Enter — "+(found.Results[0].App?LaunchText:Reveal)+"\nCtrl+C — "+Copy;
@@ -436,11 +874,19 @@ namespace Clicknwin {
             catch(Exception e){if(searching==task&&!closed)Message(e.GetBaseException().Message);}
             finally{if(searching==task)searching=null;task.Dispose();}
         }
-        void Action(FindIndex.Hit hit,bool copy){
+        async void Action(FindIndex.Hit hit,bool copy){
             try{
                 if(copy){Clipboard.SetText(hit.Path);Message(L.S("Путь скопирован","Path copied","已复制路径"));return;}
                 if(hit.App){FindApps.Launch(hit);return;}
-                if(!File.Exists(hit.Path)&&!Directory.Exists(hit.Path))throw new IOException(L.S("Объект недоступен. Обновите список клавишей F5.","Item unavailable. Press F5 to refresh.","项目不可用。按 F5 刷新。"));
+                if(!FindShell.Exists(hit.Path))throw new IOException(L.S("Объект недоступен. Обновите список клавишей F5.","Item unavailable. Press F5 to refresh.","项目不可用。按 F5 刷新。"));
+                if(hit.Path.Length>=260){
+                    var item=await Task.Run(()=>FindShell.Resolve(hit.Path));
+                    try{
+                        if(!closed&&!FindShell.Reveal(item))
+                            Message(L.S("Проводник не может показать этот длинный путь. Нажмите Ctrl+C, чтобы скопировать его.","File Explorer cannot show this long path. Press Ctrl+C to copy it.","文件资源管理器无法显示此长路径。按 Ctrl+C 复制路径。"));
+                    }finally{if(item!=IntPtr.Zero)Marshal.FreeCoTaskMem(item);}
+                    return;
+                }
                 Platform.Open(Path.Combine(Platform.Win,"explorer.exe"),"/select,"+Platform.Quote(hit.Path));
             }catch(Exception e){Message(e.GetBaseException().Message);}
         }
@@ -457,7 +903,7 @@ namespace Clicknwin {
                 DataContextChanged+=(s,e)=>{
                     var hit=e.NewValue as FindIndex.Hit;
                     if(hit==null){Child=null;return;}
-                    var row=V.Grid(44,-1,77,36,36);row.Margin=new Thickness(4,4,4,4);
+                    var row=V.Grid(44,-1,77,36,36);row.Height=46;row.Margin=new Thickness(4,0,4,0);
                     var art=hit.App?FindApps.Icon(hit):null;
                     if(art!=null)V.At(row,new Image{Source=art,Width=27,Height=27});
                     else if(hit.App)V.At(row,V.IconTile("\uE71D","#48A7FF",28));
@@ -469,17 +915,31 @@ namespace Clicknwin {
                         dir=dir.Substring(hit.Root.LastIndexOf('\\')+1);
                     if(dir.Length>46){
                         int cut=dir.IndexOf('\\',dir.Length-42);
-                        dir=dir.Substring(0,Math.Min(3,dir.Length))+"…\\"+dir.Substring(cut>=0?cut+1:dir.Length-39);
+                        int tail=cut>=0?cut+1:dir.Length-39;
+                        if(Char.IsSurrogatePair(dir,tail-1))tail--;
+                        dir=dir.Substring(0,Char.IsSurrogatePair(dir,2)?4:3)+"…\\"+dir.Substring(tail);
                     }
                     var pathLabel=One(dir,12,"Muted");pathLabel.Margin=V.M(2,0);
                     var body=V.Stack(One(hit.Name,14,"Ink",true),pathLabel);
+                    body.VerticalAlignment=VerticalAlignment.Center;
                     var open=V.Flat(body,()=>{var view=OwnerView();if(view==null)return;var list=ItemsControl.ContainerFromElement(view.results,this) as ListBoxItem;if(list!=null)list.IsSelected=true;},hit.Name);
                     open.MouseDoubleClick+=(sender,a)=>{if(a.ChangedButton==MouseButton.Left){a.Handled=true;Act(hit,false);}};
-                    open.ToolTip=hit.Path+"\n"+L.S("Двойной щелчок — ","Double-click to ","双击以")+verb;V.At(row,open,1);
+                    open.ToolTip=hit.Path+"\n"+(hit.App?
+                        L.S("Дважды щёлкните, чтобы запустить приложение.","Double-click to launch the app.","双击启动应用。"):
+                        L.S("Дважды щёлкните, чтобы показать в Проводнике.","Double-click to show in File Explorer.","双击在文件资源管理器中显示。"));
+                    V.At(row,open,1);
                     var bytes=One(hit.App?LaunchText:hit.Folder?"":Platform.Size(hit.Size),12,"Muted");bytes.HorizontalAlignment=HorizontalAlignment.Right;bytes.Margin=new Thickness(0,0,10,0);if(hit.App){
-                        var go=V.Btn(LaunchText,()=>Act(hit,false));go.FontSize=12;go.Padding=new Thickness(4);go.MinHeight=26;go.ToolTip=LaunchText+" · "+hit.Name;
+                        var go=V.Btn(LaunchText,()=>Act(hit,false));go.FontSize=12;go.Padding=new Thickness(4);go.MinHeight=26;go.Height=29;go.VerticalAlignment=VerticalAlignment.Center;go.ToolTip=LaunchText+" · "+hit.Name;
                         V.At(row,go,2);
-                    }else V.At(row,bytes,2);
+                    }else{
+                        V.At(row,bytes,2);
+                        row.SizeChanged+=(s0,e0)=>{
+                            if(!e0.WidthChanged)return;
+                            bool tight=e0.NewSize.Width<354;
+                            bytes.Visibility=tight?Visibility.Collapsed:Visibility.Visible;
+                            row.ColumnDefinitions[2].Width=new GridLength(tight?0:77);
+                        };
+                    }
                     V.At(row,V.IconButton("\uE8C8",Copy,()=>Act(hit,true)),3);
                     if(!hit.App)V.At(row,V.IconButton("\uE838",verb,()=>Act(hit,false)),4);
                     else row.ColumnDefinitions[4].Width=new GridLength(0);

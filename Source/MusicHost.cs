@@ -35,7 +35,6 @@ namespace Clicknwin {
         static Mutex ownerLock;
         static EventWaitHandle exit,readyFlag,altFlag;
         internal static bool Hosted{get{return widget!=null;}}
-        internal static void OpenMenu(){if(widget!=null)widget.ControlsMenu();}
         internal static void EndHosted(){
             if(ownerLock==null)return;
             var old=widget;widget=null;

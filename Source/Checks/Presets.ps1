@@ -37,7 +37,7 @@ try{
     $gpu=Join-Path $local 'NVIDIA\DXCache';[void][IO.Directory]::CreateDirectory($gpu)
     $open=Join-Path $gpu 'in-use.bin';$free=Join-Path $gpu 'free.bin';$fresh=Join-Path $gpu 'new.bin'
     foreach($item in $open,$free,$fresh){[IO.File]::WriteAllBytes($item,[byte[]]@(1,2,3,4))}
-    foreach($item in $open,$free){[IO.File]::SetLastWriteTimeUtc($item,[DateTime]::UtcNow.AddDays(-2))}
+    foreach($item in $open,$free){[IO.File]::SetCreationTimeUtc($item,[DateTime]::UtcNow.AddDays(-2));[IO.File]::SetLastWriteTimeUtc($item,[DateTime]::UtcNow.AddDays(-2))}
     $cache=$asm.GetType('Clicknwin.CacheSweep')
     $guard=[IO.File]::Open($open,'Open','Read','None')
     try{

@@ -11,14 +11,13 @@ namespace Clicknwin {
     internal partial class Shell {
         StartupRow[] startups;
         readonly Stack<KeyValuePair<string,string>> removedEntries=new Stack<KeyValuePair<string,string>>();
-        string startupSearch="";bool onlyOn;
+        string startupSearch="";int startupFilter;
         void StartupMenu(Button owner){
             var menu=new System.Windows.Controls.ContextMenu{PlacementTarget=owner,Placement=System.Windows.Controls.Primitives.PlacementMode.Bottom,
                 Style=(Style)FindResource("TrayPopup"),FlowDirection=FlowDirection,FontFamily=FontFamily,UseLayoutRounding=true,SnapsToDevicePixels=true};
             Action<string,string,string,Action> add=(id,label,icon,action)=>{
                 AddTrayItem(menu,label,icon,action);V.Name((MenuItem)menu.Items[menu.Items.Count-1],"startup-"+id,label);
             };
-            add("enabled",onlyOn?L.T("Показать все"):L.T("Только включённые"),"\uE71C",()=>{onlyOn=!onlyOn;Render();});
             add("export",L.T("Сохранить профиль…"),"\uE898",()=>StartupProfileDialog(false));
             add("import",L.T("Загрузить профиль…"),"\uE8B5",()=>StartupProfileDialog(true));
             var removable=startups.Where(StartupList.CanRemove).ToArray();
@@ -40,48 +39,6 @@ namespace Clicknwin {
                 default:return 4;
             }
         }
-        static bool SuggestedLogin(StartupRow item){
-            return new[]{"beam","translate","ear","quicklook","monitor","bin"}.Contains(item.TrayId)||
-                TrayApp.All.Any(t=>t.Family!=null&&t.Family==item.Family);
-        }
-        void LoginSuggestions(){
-            var candidates=startups.Where(SuggestedLogin).OrderByDescending(x=>x.TrayId=="beam"||x.TrayId=="translate").ToArray();
-            if(candidates.Length==0){SetStatus(L.T("Сначала установите программы из раздела «Программы»."));return;}
-            var w=new Sheet(this,L.T("Рекомендуемая автозагрузка"),L.T("Выберите, что запускать при входе в Windows. Уже включённые программы сохранятся. Другие записи останутся без изменений."),true);
-            var choices=new Dictionary<StartupRow,CheckBox>();
-            var selected=new HashSet<string>();
-            foreach(var row in candidates){
-                string id=row.TrayId??row.Family;
-                bool can=row.Editable&&!row.On&&!row.Missing&&!row.NeedsAdmin&&!candidates.Any(x=>x.On&&id==(x.TrayId??x.Family))&&selected.Add(id);
-                bool suggest=row.TrayId=="beam"||row.TrayId=="translate";
-                var check=Choice(row.Name+(row.On?L.T("  ·  Уже включено"):!can?L.T("  ·  Настраивается отдельно"):""),row.On||can&&suggest);
-                check.IsEnabled=can;check.ToolTip=row.DisplayPath??row.Path??row.Source??row.Name;
-                check.Margin=V.M(10,10);w.Body.Children.Add(V.Rule());w.Body.Children.Add(check);
-                if(can)choices.Add(row,check);
-            }
-            if(choices.Count==0){
-                w.ActionButton(L.T("Закрыть"),false,false).IsCancel=true;w.ShowDialog();return;
-            }
-            w.ActionButton(L.T("Отмена"),false,false).IsCancel=true;
-            var apply=w.ActionButton(L.T("Включить выбранные"),true,true);V.Name(apply,"startup-accept-recommended",L.T("Включить выбранные программы при входе"));
-            Action update=()=>apply.IsEnabled=choices.Values.Any(Marked);
-            foreach(var check in choices.Values)V.OnCheck(check,update);update();
-            if(w.ShowDialog()!=true)return;
-            var add=choices.Where(x=>Marked(x.Value)).Select(x=>x.Key).ToArray();
-            RunAction(L.T("Рекомендуемая автозагрузка"),async()=>{
-                int done=0;var report=new List<string>();
-                foreach(var row in add){
-                    try{
-                        string result=await Sta(()=>StartupList.Change(row,true));
-                        var actual=await Sta(StartupList.ForDisplay);
-                        if(!actual.Any(x=>x.On&&(row.TrayId!=null?row.TrayId==x.TrayId:row.Family!=null&&row.Family==x.Family)))
-                            throw new IOException(L.T("Windows не подтвердила запуск."));
-                        report.Add(result);done++;
-                    }catch(Exception e){report.Add(row.Name+" · "+e.Message);}
-                }
-                startups=null;return new Outcome(String.Join("\r\n",report),L.T("Включено ")+done+L.T(" из ")+add.Length,done!=add.Length){Partial=done!=add.Length};
-            });
-        }
         bool preparingStartup;
         void DrawStartup(){
             Heading(L.T("Автозагрузка"),null);
@@ -97,29 +54,33 @@ namespace Clicknwin {
             },true);add.Margin=new Thickness(10,0,6,0);add.ToolTip=L.T("Выберите программу или перетащите EXE и ярлыки в список.");
             V.Name(add,"startup-add",L.T("Добавить в автозагрузку"));V.At(bar,add,1);
             Button more=null;
-            more=V.IconButton("\uE712",L.T("Фильтр, профили, удаление и службы"),()=>StartupMenu(more));V.Name(more,"startup-more",L.T("Другие действия"));V.At(bar,more,3);
+            more=V.IconButton("\uE712",L.S("Профили и другие действия","Profiles and more actions","配置及其他操作"),()=>StartupMenu(more));V.Name(more,"startup-more",L.T("Другие действия"));V.At(bar,more,3);
             var folder=V.IconButton("\uE8B7",L.T("Открыть папку автозагрузки"),()=>{
                 try{Platform.Open("shell:startup");}catch(Exception ex){Error(L.T("Папка автозагрузки"),ex);}
             });
             V.Name(folder,"startup-folder",L.T("Открыть папку автозагрузки"));V.At(bar,folder,2);
             shelf.Children.Add(bar);
-            var guidance=V.Grid(-1,0);guidance.Margin=V.M(1,13);
-            var usage=V.Text(L.T("Перетащите ярлык или EXE сюда либо на «Автозагрузку» слева. Подтвердите запуск при входе в Windows."),13,"Muted");usage.Margin=new Thickness(0,0,14,0);
-            V.At(guidance,usage);
-            V.At(guidance,Preset("startup",L.T("Выбрать программы для входа в Windows. Изменения потребуют подтверждения."),LoginSuggestions),1);shelf.Children.Add(guidance);
-            BackgroundSettings();
+            Action draw=null;
+            var line=V.Grid(-1,0);line.Margin=V.M(0,8);
+            var count=OneLine("",13,"Muted");count.Margin=new Thickness(10,0,2,0);
+            var tabs=FilterStrip("startup-filter",new[]{L.S("Все","All","全部"),L.S("Включены","Enabled","已启用"),L.S("Выключены","Disabled","已禁用")},
+                startupFilter,n=>{startupFilter=n;draw();scroll.ScrollToTop();});
+            V.At(line,tabs);V.At(line,count,1);shelf.Children.Add(line);
+            line.SizeChanged+=(s,e)=>count.Visibility=e.NewSize.Width<475?Visibility.Collapsed:Visibility.Visible;
+            startupDropTip=V.Text(L.S("Перетащите сюда ярлык или EXE, чтобы добавить программу.","Drop a shortcut or EXE here to add an app.","拖入快捷方式或 EXE 即可添加应用。"),12,"Muted");
+            startupDropTip.Margin=V.M(1,11);shelf.Children.Add(startupDropTip);
             var list=new StackPanel{Background=System.Windows.Media.Brushes.Transparent,MinHeight=240};
             var drop=new Border{Child=list,Background=System.Windows.Media.Brushes.Transparent};
             V.Name(drop,"startup-drop",L.T("Перетащите сюда ярлыки или EXE"));body.Children.Add(drop);
             string[] headings={L.T("Реестр"),L.T("Папка автозагрузки"),L.T("Планировщик"),L.T("Приложения Windows"),L.T("Другие программы"),L.T("Управляет Windows")};
-            Action draw=()=>{
-                list.Children.Clear();placeholder.Visibility=field.Text==""?Visibility.Visible:Visibility.Collapsed;
+            draw=()=>{
+                list.Children.Clear();placeholder.Visibility=!field.IsKeyboardFocusWithin&&field.Text==""?Visibility.Visible:Visibility.Collapsed;
                 startupSearch=field.Text;
-                var visible=startups.Where(x=>!(x.Group=="StartupFolder"&&x.ShortcutArguments==TrayCommand&&String.Equals(x.Path,Platform.Exe,StringComparison.OrdinalIgnoreCase))&&(!onlyOn||x.On)&&(x.Name+" "+x.Source+" "+x.Path+" "+x.Entry).IndexOf(startupSearch.Trim(),StringComparison.CurrentCultureIgnoreCase)>=0).ToArray();
-                if(onlyOn){
-                    var reset=V.Flat(V.Text(L.T("Только включённые   ×"),13,"Accent"),()=>{onlyOn=false;Render();},L.T("Сбросить фильтр"));
-                    reset.HorizontalAlignment=HorizontalAlignment.Left;reset.Padding=new Thickness(6,4,6,4);list.Children.Add(reset);
-                }
+                var visible=startups.Where(x=>!(x.Group=="StartupFolder"&&x.ShortcutArguments==TrayCommand&&String.Equals(x.Path,Platform.Exe,StringComparison.OrdinalIgnoreCase))&&(startupFilter==0||x.On==(startupFilter==1))&&(x.Name+" "+x.Source+" "+x.Path+" "+x.Entry).IndexOf(startupSearch.Trim(),StringComparison.CurrentCultureIgnoreCase)>=0).ToArray();
+                bool own=(startupFilter==0||ServiceLogin.Enabled==(startupFilter==1))&&
+                    (Brand.DisplayName+" clicknwin").IndexOf(startupSearch.Trim(),StringComparison.CurrentCultureIgnoreCase)>=0;
+                count.Text=L.S("Найдено · ","Found · ","找到 · ")+(visible.Length+(own?1:0));
+                if(own)list.Children.Add(LoginRow());
                 int index=0;
                 foreach(var group in visible.GroupBy(StartupGroup).OrderBy(g=>g.Key)){
                     var head=V.Text(headings[group.Key],15,"Ink",true);head.Margin=V.M(2,8);list.Children.Add(head);
@@ -130,10 +91,13 @@ namespace Clicknwin {
                     }
                     var card=V.Box(items);card.Margin=V.M(0,14);list.Children.Add(card);
                 }
-                if(visible.Length==0){var empty=V.Text(L.T("Нет подходящих записей."),14,"Muted");empty.Margin=new Thickness(15);list.Children.Add(empty);}
+                if(visible.Length==0&&!own){var empty=V.Text(L.T("Нет подходящих записей."),14,"Muted");empty.Margin=new Thickness(15);list.Children.Add(empty);}
             };
+            field.GotKeyboardFocus+=(s,e)=>placeholder.Visibility=Visibility.Collapsed;
+            field.LostKeyboardFocus+=(s,e)=>placeholder.Visibility=field.Text==""?Visibility.Visible:Visibility.Collapsed;
             field.TextChanged+=(s,e)=>{draw();scroll.ScrollToTop();};draw();
         }
+        TextBlock startupDropTip;
         Grid StartupLine(StartupRow item,int index){
             var row=V.Grid(42,-1,0,38);row.Margin=new Thickness(14,7,7,7);
             var app=TrayApp.All.FirstOrDefault(x=>x.Id==item.TrayId || x.Family!=null&&x.Family==item.Family || x.Name==item.Name);

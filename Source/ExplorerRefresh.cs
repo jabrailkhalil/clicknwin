@@ -145,7 +145,12 @@ namespace Clicknwin {
                 bool entered;
                 try{entered=gate.WaitOne(0);}catch(AbandonedMutexException){entered=true;}
                 if(!entered)throw new IOException(L.T("Проводник уже обновляется."));
-                try{return RebuildLocked(iconsOnly);}finally{gate.ReleaseMutex();}
+                try{return RebuildLocked(iconsOnly);}
+                finally{
+                    gate.ReleaseMutex();
+                    // Wake the resident session immediately after the shell comes back.
+                    TaskbarEngine.RefreshStyle();
+                }
             }
         }
         static string RebuildLocked(bool iconsOnly){

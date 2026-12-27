@@ -27,9 +27,15 @@ namespace Clicknwin {
             void Queue(string file){
                 int end=file.LastIndexOf('\\');
                 lock(paths){
-                    if(end<2||paths.Count>=4096)overflow=true;
-                    if(!overflow)paths.Add(file.Substring(0,Math.Max(3,end)));
+                    if(end<2)overflow=true;
+                    else Add(file.Substring(0,Math.Max(3,end)));
                 }
+            }
+            void Add(string directory){
+                if(!overflow&&paths.Add(directory)&&paths.Count>4096)overflow=true;
+            }
+            internal void Restore(string[] batch){
+                lock(paths)foreach(string path in batch)Add(path);
             }
             internal string[] Take(){
                 lock(paths){
@@ -41,6 +47,7 @@ namespace Clicknwin {
         }
 
         Feed feed;
+        bool unreported;
         volatile bool disposed;
         internal bool JournalActive {get{return foldersById!=null;}}
         internal bool Live {get{return JournalActive||feed!=null;}}
@@ -84,7 +91,8 @@ namespace Clicknwin {
             cancel.ThrowIfCancellationRequested();
             if(disposed||!Live)return false;
             var target=cursor;
-            bool changed=false;
+            // Preserve a partial merge if a cancelled batch is replayed.
+            // On replay, the already-merged folders can compare equal.
             if(JournalActive){
                 var ids=new HashSet<long>();
                 using(var disk=new NtfsVolume(Root))target=disk.Changes(cursor,ids,cancel);
@@ -92,22 +100,33 @@ namespace Clicknwin {
                     int id;
                     cancel.ThrowIfCancellationRequested();
                     if(disposed)break;
-                    if(foldersById.TryGetValue(identity,out id))changed|=Refresh(id,Location(id),cancel);
+                    if(foldersById.TryGetValue(identity,out id))unreported|=Refresh(id,Location(id),cancel);
                 }
             }else{
-                var paths=new HashSet<string>(StringComparer.Ordinal);
-                foreach(var path in feed.Take()){
-                    int id=Closest(path);
-                    if(id>=0)paths.Add(Location(id));
-                }
-                foreach(string path in paths){
-                    cancel.ThrowIfCancellationRequested();
-                    if(disposed)break;
-                    int parent=Closest(path);
-                    if(parent>=0&&Location(parent)==path)changed|=Refresh(parent,path,cancel);
+                var batch=feed.Take();
+                try{
+                    var paths=new HashSet<string>(StringComparer.Ordinal);
+                    foreach(var path in batch){
+                        cancel.ThrowIfCancellationRequested();
+                        int id=Closest(path);
+                        if(id>=0)paths.Add(Location(id));
+                    }
+                    foreach(string path in paths){
+                        cancel.ThrowIfCancellationRequested();
+                        if(disposed)break;
+                        int parent=Closest(path);
+                        if(parent>=0&&Location(parent)==path)unreported|=Refresh(parent,path,cancel);
+                    }
+                }catch(OperationCanceledException){
+                    // Refresh is idempotent. Replay this snapshot alongside any
+                    // newer notifications, including changes already merged.
+                    feed.Restore(batch);
+                    throw;
                 }
             }
             cursor=target;
+            bool changed=unreported;
+            unreported=false;
             return changed;
         }
         bool Refresh(int parent,string path,CancellationToken cancel){

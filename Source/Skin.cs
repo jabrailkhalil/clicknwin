@@ -14,24 +14,50 @@ namespace Clicknwin {
         internal static Brush Brush(string hex){
             var b=new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex));b.Freeze();return b;
         }
+        static string ModeFile{get{return System.IO.Path.Combine(Platform.UserStore,"theme.txt");}}
+        internal static string ReadMode(){
+            if(Platform.Portable)try{
+                var file=new System.IO.FileInfo(ModeFile);
+                if(file.Exists&&file.Length<=16){
+                    Platform.EnsureNormal(file.FullName);
+                    string value=System.IO.File.ReadAllText(file.FullName).Trim();
+                    if(value=="system"||value=="dark"||value=="light")return value;
+                }
+            }catch(System.IO.IOException){}catch(UnauthorizedAccessException){}
+            return Registry.GetValue(@"HKEY_CURRENT_USER\Software\clicknwin","Theme","system") as string??"system";
+        }
         internal static void Apply(){
-            Mode=Registry.GetValue(@"HKEY_CURRENT_USER\Software\clicknwin","Theme","system") as string??"system";
+            Mode=ReadMode();
             Dark=Mode=="dark" || (Mode!="light"&&Platform.Dword(Platform.Personalize,"AppsUseLightTheme",1)==0);
             Paint();
         }
         internal static void Paint(){
             var col=Dark?Night:Day;
-            for(int i=0;i<Names.Length;i++)Application.Current.Resources[Names[i]]=Brush(col[i]);
+            // Preserve brush identity. Replacing resource keys invalidates every dynamic
+            // lookup in the visual tree, especially expensive with an open search list.
+            var resources=Application.Current.Resources;
+            for(int i=0;i<Names.Length;i++){
+                var brush=resources[Names[i]] as SolidColorBrush;
+                var color=(Color)ColorConverter.ConvertFromString(col[i]);
+                if(brush==null||brush.IsFrozen)resources[Names[i]]=new SolidColorBrush(color);
+                else if(brush.Color!=color)brush.Color=color;
+            }
             var glow=new LinearGradientBrush{StartPoint=new Point(0,0),EndPoint=new Point(1,1)};
             glow.GradientStops.Add(new GradientStop(((SolidColorBrush)Brush(Dark?"#151D2C":"#E3EFFD")).Color,0));
             glow.GradientStops.Add(new GradientStop(((SolidColorBrush)Brush(Dark?"#121925":"#F3F5F8")).Color,.48));
             glow.GradientStops.Add(new GradientStop(((SolidColorBrush)Brush(Dark?"#111620":"#F6F8FC")).Color,1));
-            glow.Freeze();Application.Current.Resources["Surface"]=glow;
+            var old=resources["Surface"] as LinearGradientBrush;
+            if(old==null||old.IsFrozen)resources["Surface"]=glow;
+            else old.GradientStops=glow.GradientStops;
             if(PaletteChanged!=null)PaletteChanged();
         }
         internal static void Cycle(){
-            string next=Mode=="system"?"light":Mode=="light"?"dark":"system";
-            Registry.SetValue(@"HKEY_CURRENT_USER\Software\clicknwin","Theme",next);Apply();
+            SetMode(Dark?"light":"dark");
+        }
+        internal static void SetMode(string next){
+            if(Platform.Portable)Platform.AtomicWrite(ModeFile,System.Text.Encoding.ASCII.GetBytes(next));
+            else Registry.SetValue(@"HKEY_CURRENT_USER\Software\clicknwin","Theme",next);
+            Apply();
         }
         [DllImport("dwmapi.dll")]static extern int DwmSetWindowAttribute(IntPtr hwnd,int attr,ref int value,int size);
         internal static void Chrome(Window w){

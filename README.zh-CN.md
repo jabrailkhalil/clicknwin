@@ -39,11 +39,13 @@
 .\Source\VerifyDownload.ps1 -File .\clicknwin-setup.msi
 ```
 
-## 从 249 款应用中选择
+## Store 中有 261 个条目
 
-按类别筛选，检查来源，通过 WinGet 批量安装。安装前请查看包类型，可能是普通安装程序、商店应用或便携压缩包。
+按类别选择浏览器、聊天软件、游戏和实用工具，一次安装所选应用。目录列出每款应用的来源。Xynapse 和 Xynapse Light 分别从 GitHub 获取各自的版本。
 
-![WinGet 目录](docs/programs-zh.png)
+在主页点击“保存设置”即可将支持的 Windows 设置写入 JSON 文件。“完整配置”还可添加应用，导入前可预览更改。
+
+![Store 中按类别显示的推荐应用](docs/programs-zh.png)
 
 ### 卸载程序
 

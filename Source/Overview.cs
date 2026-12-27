@@ -54,6 +54,7 @@ namespace Clicknwin {
                 };
                 w.Actions.Children.Add(button);
             }
+            if(category.Nvidia!=null)w.Actions.Children.Add(DriverLocation(w,category.Nvidia));
             prev.Click+=(s,e)=>{offset=Math.Max(0,offset-100);redraw();};next.Click+=(s,e)=>{if(offset+100<files.Length)offset+=100;redraw();};
             redraw();w.ActionButton(L.T("Закрыть"),false,true).IsCancel=true;w.ShowDialog();
         }

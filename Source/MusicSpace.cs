@@ -60,6 +60,14 @@ namespace Clicknwin {
             if(tray==IntPtr.Zero||!IsWindowVisible(tray)||!GetWindowRect(tray,out r))return Rect.Empty;
             return r.Rect;
         }
+        [DllImport("user32.dll")]static extern IntPtr WindowFromPoint(System.Drawing.Point point);
+        [DllImport("user32.dll")]static extern IntPtr GetAncestor(IntPtr h,uint flags);
+        internal static bool CoveredByTaskbar(IntPtr tray,Rect space){
+            if(tray==IntPtr.Zero||space.IsEmpty)return false;
+            var point=new System.Drawing.Point(space.Left+space.Width/2,space.Top+space.Height/2);
+            var hit=WindowFromPoint(point);
+            return hit==tray||hit!=IntPtr.Zero&&GetAncestor(hit,2)==tray;
+        }
         internal static bool Visible(Rect band){
             if(band.IsEmpty)return false;
             Rect screen=Screen.FromRectangle(band).Bounds;
@@ -115,9 +123,9 @@ namespace Clicknwin {
                     if(cls.StartsWith("Taskbar.TaskListButton",StringComparison.Ordinal))tasks=true;
                     buttons.Add(rect);
                 }
-                if(!frame||!tasks||buttons.Count<2)return new MusicSlots();
+                if(!frame||!tasks||buttons.Count<2)return null;
                 return Slots(band,buttons.ToArray(),GetDpiForWindow(tray)/96.0);
-            }catch{return new MusicSlots();}
+            }catch{return null;}
         }
     }
 }

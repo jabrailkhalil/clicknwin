@@ -22,7 +22,8 @@ namespace Clicknwin {
         internal bool Machine,X86,Msi,History,AutoClean;
         internal long Size;
         internal bool Store {get{return Package!=null;}}
-        internal string Source {get{return Store?"Microsoft Store / MSIX":(Msi?"MSI":"Win32")+"  ·  "+
+        internal bool WebApp {get{return UninstallWebApp.IsEntry(this);}}
+        internal string Source {get{return Store?"Microsoft Store / MSIX":WebApp?UninstallWebApp.Label:(Msi?"MSI":"Win32")+"  ·  "+
             (Machine?L.S("Все пользователи","All users","所有用户"):L.S("Мой профиль","My account","当前用户"))+(X86?"  ·  x86":"");}}
         internal string Key {get{return Store?Package:(Machine?"HKLM":"HKCU")+(X86?"32":"64")+"\\"+Id;}}
         internal bool Same(InstalledApp other){
@@ -121,6 +122,12 @@ namespace Clicknwin {
         // Never feed UninstallString to a shell, script interpreter or command-line splitter that probes partial paths.
         internal static ProcessStartInfo Plan(InstalledApp app){
             if(app.Store)return null;
+            // Do not let a malformed browser registration reach the legacy
+            // executable handler, even if its file name contains "setup".
+            if(app.WebApp){
+                try{return UninstallWebApp.Plan(app);}
+                catch(Exception){return null;}
+            }
             if(app.Msi){
                 Guid code;if(!Guid.TryParseExact(app.Id,"B",out code))return null;
                 return new ProcessStartInfo(Path.Combine(Environment.SystemDirectory,"msiexec.exe"),"/x "+code.ToString("B")+" /passive /norestart"){UseShellExecute=true};
@@ -154,6 +161,7 @@ namespace Clicknwin {
                 if(!app.Same(now))throw Changed();
                 var fresh=Plan(now);
                 if(fresh==null||command==null||fresh.FileName!=command.FileName||fresh.Arguments!=command.Arguments)throw Changed();
+                if(now.WebApp)return await UninstallWebApp.Remove(now,fresh);
                 app.Footprint=MsiFootprint.Capture(app);
                 RemovalTraces.Capture(app);
                 using(var p=Process.Start(fresh)){

@@ -33,9 +33,9 @@ namespace Clicknwin {
                 return true;
             }catch(COMException){if(change.HasValue)throw;return false;}
             finally{
-                if(task!=null)Marshal.FinalReleaseComObject(task);
-                if(folder!=null)Marshal.FinalReleaseComObject(folder);
-                if(scheduler!=null)Marshal.FinalReleaseComObject(scheduler);
+                if((object)task!=null)Marshal.ReleaseComObject((object)task);
+                if((object)folder!=null)Marshal.ReleaseComObject((object)folder);
+                if((object)scheduler!=null)Marshal.ReleaseComObject((object)scheduler);
             }
         }
         static void ScanPrograms(Action action){
@@ -80,30 +80,26 @@ namespace Clicknwin {
             return results;
         }
         static void ReadLinks(TrayInfo[] data){
-            dynamic shell=Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
-            try{
-                foreach(string dir in new[]{Folder,Environment.GetFolderPath(Environment.SpecialFolder.CommonStartup)}){
-                    if(!Directory.Exists(dir))continue;
-                    foreach(string file in Directory.GetFiles(dir,"*.lnk")){
-                        dynamic link=null;
-                        try{
-                            link=shell.CreateShortcut(file);string target=link.TargetPath;
-                            string command=link.Arguments;
-                            bool approved=Approved("StartupFolder",Path.GetFileName(file));
-                            foreach(var item in data){
-                                if(String.Equals(file,Link(item.App),StringComparison.OrdinalIgnoreCase) && command==Args(item.App)
-                                    && String.Equals(Path.GetFileName(target),"clicknwin.exe",StringComparison.OrdinalIgnoreCase)){
-                                    item.ExistingLink=file;
-                                    if(approved && File.Exists(target) && item.Startup==null)item.Startup=Managed;
-                                }else if(item.App.Accepts(target)){
-                                    if(item.Path==null)item.Path=item.App.NormalPath(target);
-                                    if(approved&&(item.App.Id!="everything"||String.Equals(item.Path,target,StringComparison.OrdinalIgnoreCase)))item.Startup=Windows;
-                                }
+            foreach(string dir in new[]{Folder,Environment.GetFolderPath(Environment.SpecialFolder.CommonStartup)}){
+                if(!Directory.Exists(dir))continue;
+                foreach(string file in Directory.GetFiles(dir,"*.lnk")){
+                    try{
+                        string target,command;
+                        StartupList.ReadLink(file,out target,out command,false);
+                        bool approved=Approved("StartupFolder",Path.GetFileName(file));
+                        foreach(var item in data){
+                            if(String.Equals(file,Link(item.App),StringComparison.OrdinalIgnoreCase) && command==Args(item.App)
+                                && String.Equals(Path.GetFileName(target),"clicknwin.exe",StringComparison.OrdinalIgnoreCase)){
+                                item.ExistingLink=file;
+                                if(approved && File.Exists(target) && item.Startup==null)item.Startup=Managed;
+                            }else if(item.App.Accepts(target)){
+                                if(item.Path==null)item.Path=item.App.NormalPath(target);
+                                if(approved&&(item.App.Id!="everything"||String.Equals(item.Path,target,StringComparison.OrdinalIgnoreCase)))item.Startup=Windows;
                             }
-                        }catch(COMException){}finally{if(link!=null)Marshal.FinalReleaseComObject(link);}
-                    }
+                        }
+                    }catch(COMException){}catch(IOException){}catch(UnauthorizedAccessException){}catch(ArgumentException){}
                 }
-            }finally{Marshal.FinalReleaseComObject(shell);}
+            }
         }
         internal static bool Unified(TrayInfo item){return item.Startup==Managed && item.ExistingLink==null;}
         internal static bool External(TrayInfo item){return item.Startup==Windows;}

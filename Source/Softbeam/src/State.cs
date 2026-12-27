@@ -77,7 +77,7 @@ namespace Softbeam
         public string Edit = All;
         public string Target { get { return Display==All ? Edit:Display; } }
         public bool English = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName != "ru";
-        public bool Exclude = true, Keys = true;
+        public bool Exclude, Keys = true;
         public bool Reminders = true;
         public string IconTone;
         public CloseAction OnClose = CloseAction.Ask;
@@ -161,7 +161,7 @@ namespace Softbeam
                     if (key.Length==64 && key.All(Uri.IsHexDigit) && option!=null) s.backlights[key]=option;
                 }
                 s.Keys = get("keys",1) != 0;
-                s.Exclude = get("exclude",1) != 0;
+                s.Exclude = get("exclude",0) != 0;
                 s.ClearTaskbar = get("clearTaskbar",1) != 0;
                 s.Follow = get("follow",1) != 0;
                 s.Radius = Clamp(get("radius",110),50,200);

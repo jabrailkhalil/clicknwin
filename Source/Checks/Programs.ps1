@@ -6,7 +6,7 @@ $st=[Reflection.BindingFlags]'Static,NonPublic'
 $ins=[Reflection.BindingFlags]'Instance,NonPublic'
 $profile=$a.GetType('Clicknwin.ProgramProfiles')
 $readProfile=$profile.GetMethod('Read',$st)
-$ids=[string[]]@('chrome','beam','firefox','translate','find')
+$ids=[string[]]@('chrome','beam','firefox','translate','find','Xynapse','XynapseLight','catalog:Valve.Steam','catalog:msstore:9NKSQGP7F2NH','catalog:zed.rainxch.githubstore')
 $f=[IO.Path]::Combine([IO.Path]::GetTempPath(),('clicknwin-'+[Guid]::NewGuid().ToString('N')+'.json'))
 try{
     $profile.GetMethod('Save',$st).Invoke($null,@($f,$ids))

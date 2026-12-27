@@ -68,7 +68,7 @@ namespace Clicknwin {
             var style=PanelStyle.Read();
             if(style.Effect==2)service.SetTaskbarBlur(taskbar,style.Color,style.Radius/3f);
             else service.SetTaskbarAppearance(taskbar,style.Effect==3?0:1,style.Color);
-            service.SetTaskbarBorderVisibility(taskbar,style.Line);
+            service.SetTaskbarBorderVisibility(taskbar,false);
         }
         public void Dispose(){
             if(service!=null){

@@ -53,7 +53,7 @@ namespace Clicknwin {
         T WithCancel<T>(string title,string hint,Func<CancellationToken,T> work,bool sta=false){
             using(var cancel=new CancellationTokenSource()){
                 var dialog=new Sheet(this,title,hint);
-                var progressBar=new ProgressBar{IsIndeterminate=true,Height=4};progressBar.SetResourceReference(Control.ForegroundProperty,"Accent");
+                var progressBar=V.Meter();
                 dialog.Body.Children.Add(progressBar);
                 var stop=V.Btn(L.T("Отмена"),()=>dialog.Close());dialog.Actions.Children.Add(stop);
                 bool done=false;T result=default(T);Exception error=null;

@@ -50,7 +50,7 @@ if ($Mode -eq 'Check') { return }
 $target = Get-Item -LiteralPath $File
 $name = if ($Product -eq 'ClickNWin') { 'clicknwin.exe' } else { 'Softbeam.exe' }
 $project = if ($Product -eq 'ClickNWin') { 'https://github.com/jabrailkhalil/clicknwin' } else { 'https://softbeam.clickn.dev/' }
-$displayName = if ($Product -eq 'ClickNWin') { "Click'n'Win" } else { $Product }
+$displayName = if ($Product -eq 'ClickNWin') { "Click’n’Win" } else { $Product }
 if ($target.Name -cne $name -or $target.VersionInfo.ProductName -cne $displayName -or
     ($target.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
     throw "Expected the actual $name build."
@@ -61,7 +61,7 @@ if ($Mode -eq 'Sign') {
     }
     # /sha1 selects the certificate by thumbprint. Both cryptographic digests are SHA-256.
     $options = @('sign','/s','My','/sha1',$Thumbprint,'/fd','SHA256','/tr','http://timestamp.digicert.com',
-        '/td','SHA256','/d',$Product,'/du',$project)
+        '/td','SHA256','/d',$displayName,'/du',$project)
     if ($Store -eq 'LocalMachine') { $options += '/sm' }
     & $tool.FullName @options $target.FullName
     if ($LASTEXITCODE -ne 0) { throw 'Signing or timestamping failed. Packaging stopped.' }

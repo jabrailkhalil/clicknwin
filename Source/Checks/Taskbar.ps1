@@ -44,6 +44,43 @@ try{
     $set.Invoke($component,@($path,$false))
     if([IO.File]::Exists($path)){throw 'Login link left behind'}
     $link=$asm.GetType('Clicknwin.FindLink')
+    $target=$link.GetProperty('Target',$flags).GetValue($null,$null)
+    $sibling=Join-Path ([IO.Path]::GetDirectoryName($asm.Location)) 'ClickNWin.Search.exe'
+    $expected=$asm.Location
+    if([IO.File]::Exists($sibling)){
+        $other=[Reflection.AssemblyName]::GetAssemblyName($sibling)
+        if($other.Name -eq 'ClickNWin.Search' -and $other.Version -eq $asm.GetName().Version){$expected=$sibling}
+    }
+    if($target -ne $expected){throw 'Search launcher mismatch'}
+    $search=$link.GetMethod('Create',$flags).Invoke($null,@($temp,$target,$temp))
+    $search2=$link.GetMethod('Create',$flags).Invoke($null,@($temp,$target,$temp))
+    $short=(New-Object -ComObject WScript.Shell).CreateShortcut($search)
+    $known=$link.GetMethod('OurShortcut',$flags)
+    if($short.Arguments -ne '--find' -or $short.TargetPath -ne $target -or $search -ne $search2 -or !$known.Invoke($null,@($search,'--find','ClicknWin.Search.Desktop'))){throw 'Search identity'}
+    if($target -eq $sibling -and $short.IconLocation -ne ($target+',0')){throw 'The Search shortcut must use the launcher icon'}
+    # Recreate an earlier owned link with an identical executable and icon.
+    # It must migrate in place, even when only the shell identity changed.
+    $rawLink=[Activator]::CreateInstance($asm.GetType('Clicknwin.StartupList+ShellLink'))
+    $persist=[Runtime.InteropServices.ComTypes.IPersistFile]
+    try{
+        $persist.GetMethod('Load').Invoke($rawLink,@($search,2))
+        $link.GetMethod('SetIdentity',$flags).Invoke($null,@($rawLink,'ClicknWin.Tools.FileSearch'))
+        $persist.GetMethod('Save').Invoke($rawLink,@($search,$true))
+    }finally{[void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($rawLink)}
+    if(!$known.Invoke($null,@($search,'--find','ClicknWin.Tools.FileSearch'))){throw 'No legacy fixture'}
+    $current=$link.GetMethod('Create',$flags).Invoke($null,@($temp,$target,$temp))
+    if($current -ne $search -or !$known.Invoke($null,@($search,'--find','ClicknWin.Search.Desktop')) -or
+       $known.Invoke($null,@($search,'--find','ClicknWin.Tools.FileSearch'))){throw 'Search identity migration'}
+    'PASS previous Search identity migrated in place'
+    [IO.File]::Delete($search)
+    $foreign=(New-Object -ComObject WScript.Shell).CreateShortcut($search)
+    $foreign.TargetPath=$asm.Location;$foreign.Arguments='--uninstall';$foreign.Save()
+    $original=(Get-FileHash -LiteralPath $search).Hash
+    $alternate=$link.GetMethod('Create',$flags).Invoke($null,@($temp,$asm.Location,$temp))
+    if($alternate -eq $search -or $original -ne (Get-FileHash -LiteralPath $search).Hash){throw 'Unrelated shortcut overwritten'}
+    [IO.File]::Delete($alternate);[IO.File]::Delete($search)
+    [IO.File]::Delete((Join-Path $temp 'Icons\FileSearch-v3.ico'))
+    'PASS Search shortcut identity, repeat creation, unrelated shortcut preserved'
     $file=$link.GetMethod('CreateTool',$flags).Invoke($null,@($temp,$asm.Location,$temp,$true))
     $copy=$link.GetMethod('CreateTool',$flags).Invoke($null,@($temp,$asm.Location,$temp,$true))
     $shortcut=(New-Object -ComObject WScript.Shell).CreateShortcut($file)

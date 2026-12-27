@@ -45,14 +45,41 @@ namespace Clicknwin {
         static bool Within(string file,string directory){
             return Same(file,directory)||file.StartsWith(directory+"\\",StringComparison.OrdinalIgnoreCase);
         }
-        static bool References(RegistryKey key,string folder){
-            if(String.IsNullOrEmpty(folder))return false;
-            foreach(string name in new[]{"","Path","Directory","InstallDir","InstallLocation","InstallPath","ApplicationPath","ExePath","AppPath"}){
+        static readonly HashSet<string> OwnerPaths=new HashSet<string>(new[]{
+            "Path","Directory","InstallDir","InstallLocation","InstallPath","ApplicationPath","ExePath","AppPath","Executable","ExecutablePath"
+        },StringComparer.OrdinalIgnoreCase);
+        // A recursive delete must not take another copy's settings with it.
+        // Children can veto a candidate, but cannot establish ownership of
+        // their parent without a verified before/after installation record.
+        static bool CheckOwner(RegistryKey key,string folder,string product,bool captured,int depth,ref int count,ref bool linked){
+            if(key==null||depth>32||++count>1500||key.ValueCount>2000)return false;
+            foreach(string name in key.GetValueNames()){
+                if(Same(name,"ProductName")||Same(name,"DisplayName")){
+                    if(Fold(Product(key.GetValue(name) as string))!=product)return false;
+                    continue;
+                }
+                if(name.Length!=0&&!OwnerPaths.Contains(name))continue;
                 string raw=key.GetValue(name) as string;
-                if(String.IsNullOrWhiteSpace(raw))continue;
+                if(String.IsNullOrWhiteSpace(raw)){if(name.Length==0)continue;return false;}
                 string file=raw.Trim().Trim('"').TrimEnd('\\');
-                if(UninstallCatalog.ValidLocal(file)&&Within(file,folder))return true;
+                if(name.Length==0&&!Path.IsPathRooted(file))continue;
+                if(!UninstallCatalog.ValidLocal(file)||!Within(file,folder))return false;
+                Platform.EnsureNormal(file);
+                if(depth==0||captured)linked=true;
             }
+            foreach(string child in key.GetSubKeyNames()){
+                if(!Segment(child))return false;
+                using(var part=key.OpenSubKey(child))
+                    if(!CheckOwner(part,folder,product,captured,depth+1,ref count,ref linked))return false;
+            }
+            return true;
+        }
+        static bool OwnedSettings(RegistryKey key,InstalledApp app,bool captured){
+            try{
+                int count=0;bool linked=false;
+                return CheckOwner(key,app.Folder,Fold(Product(app.Name)),captured,0,ref count,ref linked)&&linked;
+            }catch(IOException){}catch(UnauthorizedAccessException){}catch(System.Security.SecurityException){}
+            catch(ArgumentException){}catch(NotSupportedException){}
             return false;
         }
         static bool OwnFolder(InstalledApp app,IEnumerable<InstalledApp> others){
@@ -79,7 +106,7 @@ namespace Clicknwin {
             return new InstalledApp{Name=name,History=true,Id="history",Vendor="",Folder="",Icon="",Command=""};
         }
         internal static void InferInstallFolder(InstalledApp app){
-            if(app.Store||!String.IsNullOrEmpty(app.Folder))return;
+            if(app.Store||app.WebApp||!String.IsNullOrEmpty(app.Folder))return;
             try{
                 int resource;string exe=UninstallIcons.Parse(app.Icon,out resource);
                 if(String.IsNullOrWhiteSpace(exe)||!exe.EndsWith(".exe",StringComparison.OrdinalIgnoreCase)||!File.Exists(exe)){
@@ -135,7 +162,7 @@ namespace Clicknwin {
         }
         internal static List<RemovalTrace> Scan(InstalledApp app){
             var list=new List<RemovalTrace>();
-            if(app.Store||(!app.History&&UninstallCatalog.Present(app)))return list;
+            if(app.Store||app.WebApp||(!app.History&&UninstallCatalog.Present(app)))return list;
             if(app.History&&Product(app.Name)!="PowerToys")return list;
             var inventory=UninstallCatalog.Desktop(CancellationToken.None);
             if(inventory.Partial||!Eligible(app,inventory.Apps))return list;
@@ -163,11 +190,8 @@ namespace Clicknwin {
                                 if(key==null)continue;
                                 if(key.SubKeyCount>150||key.ValueCount>1000)continue;
                                 bool named=vendorValid&&Same(path,branch+vendor+"\\"+product);
-                                bool linked=folder&&References(key,app.Folder);
-                                bool label=(named||path.Split('\\').Length>2)&&Same(key.GetValue("ProductName") as string,app.Name);
                                 bool empty=named&&key.SubKeyCount==0&&key.ValueCount==0;
-                                if(!linked&&!label&&!empty&&!(named&&folder))continue;
-                                if(key.GetValue("ProductName") is string&&Fold(Product((string)key.GetValue("ProductName")))!=Fold(product))continue;
+                                if(!empty&&(!folder||!OwnedSettings(key,app,false)))continue;
                                 list.Add(new RemovalTrace(machine,path));
                             }}catch(UnauthorizedAccessException){}catch(System.Security.SecurityException){}
                         }
@@ -194,7 +218,22 @@ namespace Clicknwin {
                     }
                 }
             }
-            if(folder){ResidualBindings(app,list);ResidualRun(app,list);ResidualProfiles(app,list);}
+            if(folder){
+                ResidualBindings(app,list);ResidualRun(app,list);ResidualProfiles(app,list);
+                if(app.Profiles!=null&&app.Profiles.Count>0){
+                    // Preserve exact journal-backed profiles (including a nested
+                    // executable path) only after the same conflict checks.
+                    var captured=new HashSet<string>(app.Profiles.Select(p=>p.Trace.Location),StringComparer.OrdinalIgnoreCase);
+                    list.RemoveAll(trace=>{
+                        if(!captured.Contains(trace.Location))return false;
+                        try{
+                            using(var root=UninstallCatalog.Hive(trace.Machine,false))
+                            using(var key=root.OpenSubKey(trace.Path))return !OwnedSettings(key,app,true);
+                        }catch(IOException){}catch(UnauthorizedAccessException){}catch(System.Security.SecurityException){}
+                        return true;
+                    });
+                }
+            }
             return list;
         }
         static void ValidateTree(RegistryKey key,int depth,ref int count){

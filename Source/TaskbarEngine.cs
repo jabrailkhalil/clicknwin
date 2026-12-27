@@ -20,7 +20,7 @@ namespace Clicknwin {
             if(!EventWaitHandle.TryOpenExisting(Prefix+name,out ev))return false;
             using(ev)return set?ev.Set():ev.WaitOne(0);
         }
-        internal static void RefreshStyle(){Signal("Update",true);}
+        internal static void RefreshStyle(){try{Signal("Update",true);}catch(UnauthorizedAccessException){}}
         internal static bool Active {get{return Signal("Ready",false);}}
         static LoginComponent GlassLogin {get{return new LoginComponent(LoginFile,GlassCommand,Brand.DisplayName+" · "+Title);}}
         internal static bool GlassActive {get{return Signal("Glass",false);}}
@@ -88,7 +88,7 @@ namespace Clicknwin {
             return L.S("Не удалось изменить фон. ","Unable to change the background. ","无法更改背景。")+issue.Message;
         }
         static readonly object transitions=new object();
-        internal static void Resume(bool glass){lock(transitions)if(!Active)StartMode(glass);}
+        internal static void Resume(bool glass){lock(transitions)if(!Active&&(session==null||session.Done))StartMode(glass);}
         internal static void EndHosted(){
             var current=session;
             if(current!=null&&!current.Done){
@@ -109,10 +109,13 @@ namespace Clicknwin {
                 if(!TaskbarWindows.Modern)throw new PlatformNotSupportedException();
                 using(TaskbarGlass.VerifiedLibrary()){}
             }
-            bool switching=Active&&GlassActive!=glass,started=false;
+            bool switching=(Active||session!=null&&!session.Done)&&GlassActive!=glass,started=false;
             try{
                 if(switching)StopCurrent();
-                if(!Active){if(switching)Thread.Sleep(170);StartMode(glass);started=true;}
+                if(!Active){
+                    if(session!=null&&!session.Done)StopCurrent();
+                    if(switching)Thread.Sleep(170);StartMode(glass);started=true;
+                }
                 ServiceLogin.Change(glass?"glass":"soft",true);
                 if(!ServiceLogin.Enabled)return L.S("Прозрачность включена до выхода. Автозагрузка выключена.","Effect enabled for this session. Startup is off.","本次会话已启用效果，自动启动已关闭。");
                 return L.S("Прозрачность включена. Запуск при входе настроен.","Taskbar transparency enabled at login.","已启用任务栏透明度并设置为登录时启动。");
@@ -133,18 +136,22 @@ namespace Clicknwin {
                 using(var desktop=new TaskbarWindows(glass)){
                     stop.Reset();ready.Reset();if(glass)mode.Set();else mode.Reset();
                     try{
-                        int absent=0;
+                        int absent=0;bool running=false;
                         while(!stop.WaitOne(0)){
                             bool applied;
                             try{applied=desktop.Sync();}
-                            catch(COMException ex){
-                                // During an Explorer restart the existing taskbar service can disconnect first.
-                                if(ex.ErrorCode!=unchecked((int)0x80010108)&&ex.ErrorCode!=unchecked((int)0x800706BA))throw;
+                            catch(Exception ex){
+                                // Retain a working session across Explorer restart, log prolonged disconnects once.
+                                // Library integrity and access errors are not recoverable by reconnecting.
+                                bool stale=ex is COMException||ex is IOException&&!(ex is FileNotFoundException)&&!(ex is DirectoryNotFoundException)
+                                    ||ex is ArgumentException||ex is System.ComponentModel.Win32Exception;
+                                if(!stale||!running&&absent>=10)throw;
+                                if(absent==6)Shell.HostError(Title,ex);
                                 desktop.Dispose();applied=false;
                             }
-                            if(applied){absent=0;ready.Set();}
-                            else {ready.Reset();if(++absent>=40)return 1;}
-                            if(WaitHandle.WaitAny(new WaitHandle[]{stop,update},applied?1900:450)==0)break;
+                            if(applied){running=true;absent=0;ready.Set();}
+                            else {ready.Reset();if(++absent>=40&&!running)return 1;}
+                            if(WaitHandle.WaitAny(new WaitHandle[]{stop,update},applied?1900:absent<10?450:3000)==0)break;
                         }
                         return 0;
                     }finally{desktop.Dispose();mode.Reset();ready.Reset();}

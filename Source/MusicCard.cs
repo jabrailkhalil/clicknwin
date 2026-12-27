@@ -22,7 +22,7 @@ namespace Clicknwin {
         void HideCard(){if(flyout!=null)flyout.IsOpen=false;}
         void ShowCard(){
             if(Expanded){HideCard();return;}
-            if(Current==null){Launch(MusicLaunch.Preferred(),false);return;}
+            if(Current==null){Launch(spotify);return;}
             var panel=new StackPanel();
             var card=V.Box(panel,"Card",14,16);card.Width=348;var frame=new Border{Child=card,Padding=new Thickness(2)};
             card.UseLayoutRounding=true;TextElement.SetFontFamily(card,TextElement.GetFontFamily(this));
@@ -109,8 +109,8 @@ namespace Clicknwin {
         }
         async void SeekTo(MusicTrack t,double position){
             if(t!=Current||sending||t.Seek==null)return;
-            sending=true;bool ok=false;
-            try{ok=await Task.Run(()=>t.Seek(position));if(ok){t.Sample=DateTime.UtcNow;t.Position=position;}}
+            sending=true;Update(items,null);bool ok=false;
+            try{ok=await SendWithTimeout(()=>t.Seek(position));if(ok){t.Sample=DateTime.UtcNow;t.Position=position;}}
             catch(Exception){ok=false;}
             finally{sending=false;}
             if(!ok)Failure(L.T("Плеер отклонил команду"));

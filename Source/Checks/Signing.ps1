@@ -1,4 +1,4 @@
-# Run separately under Windows PowerShell. No signing key is needed for these checks.
+﻿# Run separately under Windows PowerShell. No signing key is needed for these checks.
 [CmdletBinding()]
 param([Parameter(Mandatory=$true)][string]$SignToolPath)
 $ErrorActionPreference='Stop'
@@ -43,6 +43,15 @@ try {
     if ((Get-FileHash -LiteralPath $build).Hash -cne $initial) { throw 'Verification changed the input.' }
     'PASS rejects missing identity, wrong product, invalid tool and unsigned release'
 } finally {
-    if ([IO.File]::Exists($build)) { [IO.File]::Delete($build) }
-    [IO.Directory]::Delete($temp.FullName)
+    # The build also copies the taskbar module, its sources and license notices.
+    # Only remove the known build outputs under this run's private directory.
+    if ($temp.Name -cmatch '^cnw-test-[a-f0-9]{32}$' -and
+        $temp.Parent.FullName -eq [IO.Path]::GetTempPath().TrimEnd('\') -and
+        [IO.Directory]::Exists($temp.FullName) -and
+        !([IO.File]::GetAttributes($temp.FullName) -band [IO.FileAttributes]::ReparsePoint)) {
+        foreach ($name in 'clicknwin.exe','ExplorerTAP.dll','ExplorerTAP-LICENSE.md','ExplorerTAP-2026.4-source.zip','Jepri-Cursors-LICENSE.txt') {
+            [IO.File]::Delete([IO.Path]::Combine($temp.FullName,$name))
+        }
+        [IO.Directory]::Delete($temp.FullName)
+    }
 }

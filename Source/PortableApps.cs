@@ -32,11 +32,9 @@ namespace Clicknwin {
                 path.IndexOfAny(Path.GetInvalidPathChars())<0&&File.Exists(path);
         }
         static string ReadTarget(string file){
-            dynamic shell=Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
-            try{
-                dynamic link=shell.CreateShortcut(file);
-                try{return (string)link.TargetPath;}finally{Marshal.FinalReleaseComObject(link);}
-            }finally{Marshal.FinalReleaseComObject(shell);}
+            string target,args;
+            StartupList.ReadLink(file,out target,out args,false);
+            return target;
         }
         internal static string Find(TrayApp app){
             if(app.Id=="beam"||app.Id=="cent"||app.Id=="chrome")return null;

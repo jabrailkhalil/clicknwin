@@ -35,6 +35,8 @@ namespace Clicknwin {
         };
         internal static bool IsCommand(string id){return Commands.ContainsKey(id)||id=="drivers-export"||id=="drivers-install"||id=="drivers-folder"||id=="ultimate"||id=="device-issues";}
         internal static string Run(string id){
+            if(System.Text.RegularExpressions.Regex.IsMatch(id,@"\Anvidia-extracted-[0-9A-F]{64}\z"))
+                return NvidiaCleanup.CleanVerified(id.Substring(NvidiaCleanup.Id.Length+1));
             if(id=="device-issues")return DeviceIssues.Report();
             if(id=="arrows-hide"||id=="arrows-reset"||id=="arrows-standard")return ExplorerOptions.SaveArrows(id=="arrows-hide",id=="arrows-standard");
             if(id.StartsWith("volume-",StringComparison.Ordinal))return DiskMaintenance.Execute(id);

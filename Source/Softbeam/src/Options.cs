@@ -84,8 +84,8 @@ namespace Softbeam
                 (s.Exclude && captureFailed) ?
                     T("Windows не удалось скрыть подсветку. Проверь предпросмотр записи.",
                         "Windows could not exclude the light. Check your recording preview.") :
-                    T("Работает в совместимых приложениях. Перед показом экрана проверь результат.",
-                        "Works in compatible apps. Check the preview before sharing your screen."),
+                    T("Если NVIDIA блокирует запись, выключи эту опцию. Свет попадёт в кадр.",
+                        "If NVIDIA blocks recording, turn this off. The light will be visible."),
                 s.Exclude,delegate { s.Exclude=!s.Exclude; Changed(); Build(); });
         }
 

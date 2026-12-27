@@ -90,19 +90,17 @@ namespace Clicknwin {
     internal partial class Shell {
         void EnableStartupDrop(FrameworkElement area,bool tab){
             area.AllowDrop=tab;
-            Border highlight=null;
-            if(!tab){
-                highlight=V.Box(null,"Selected",10,0);
-                highlight.IsHitTestVisible=false;highlight.Visibility=Visibility.Collapsed;
-                highlight.BorderThickness=new Thickness(2);highlight.Margin=new Thickness(12);
-                highlight.SetResourceReference(Border.BorderBrushProperty,"Accent");
-                Grid.SetRowSpan(highlight,3);Panel.SetZIndex(highlight,5);V.At(main,highlight);
-            }
+            bool highlighted=false;
             Action<bool> draw=on=>{
-                if(tab){
-                    if(on)((Button)area).SetResourceReference(Control.BackgroundProperty,"Selected");
-                    else UpdateNav();
-                }else highlight.Visibility=on?Visibility.Visible:Visibility.Collapsed;
+                if(on==highlighted)return;
+                highlighted=on;
+                var target=tab?(Button)area:navButtons["startup"];
+                if(on)target.SetResourceReference(Control.BackgroundProperty,"Selected");
+                else UpdateNav();
+                if(!tab&&startupDropTip!=null){
+                    startupDropTip.SetResourceReference(TextBlock.ForegroundProperty,on?"Accent":"Muted");
+                    startupDropTip.FontWeight=on?FontWeights.SemiBold:FontWeights.Normal;
+                }
             };
             DragEventHandler preview=(s,e)=>{
                 if(!tab&&SpaceVisible)return;
@@ -181,7 +179,7 @@ namespace Clicknwin {
                     try{notes.Add(await Sta(()=>StartupList.ConfirmStartup(request,target,latest)));done++;}
                     catch(Exception ex){errors.Add(request.App.FileName+" · "+ex.GetBaseException().Message);}
                 }
-                onlyOn=false;startupSearch="";scroll.ScrollToTop();
+                startupFilter=0;startupSearch="";scroll.ScrollToTop();
                 var status=done==1 && errors.Count==0?notes.Last():L.T("Включено ")+done+L.T(" из ")+selected.Length;
                 return new Outcome(String.Join("\r\n",notes.Concat(errors)),status,errors.Count!=0){Partial=errors.Count!=0};
             });

@@ -3,13 +3,25 @@
        inside the hit area, including at the edges of a ScrollViewer. -->
   <Style x:Key="ControlFocus" TargetType="Control">
     <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Control">
-      <Border IsHitTestVisible="False" BorderBrush="{DynamicResource Ink}" BorderThickness="1.5" CornerRadius="6"/>
+      <Border IsHitTestVisible="False" BorderBrush="{DynamicResource Accent}" BorderThickness="1" CornerRadius="6"/>
     </ControlTemplate></Setter.Value></Setter>
   </Style>
+  <ControlTemplate x:Key="ActivityMeter" TargetType="ProgressBar">
+    <Grid x:Name="PART_Track" ClipToBounds="True">
+      <Border Background="{TemplateBinding Background}" CornerRadius="2"/>
+      <Border x:Name="PART_Indicator" Background="{TemplateBinding Foreground}" HorizontalAlignment="Left" CornerRadius="2"/>
+    </Grid>
+  </ControlTemplate>
   <Style x:Key="TrayPopup" TargetType="ContextMenu">
-    <Setter Property="MinWidth" Value="238"/><Setter Property="MaxWidth" Value="360"/>
+    <Setter Property="MinWidth" Value="216"/><Setter Property="MaxWidth" Value="356"/>
+    <Setter Property="HasDropShadow" Value="False"/>
+    <Setter Property="UseLayoutRounding" Value="True"/>
+    <Setter Property="SnapsToDevicePixels" Value="True"/>
+    <Setter Property="FontFamily" Value="Segoe UI Variable Text, Segoe UI"/>
+    <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+    <Setter Property="VerticalOffset" Value="4"/>
     <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ContextMenu">
-      <Border Background="{DynamicResource Card}" Padding="4" Margin="2" CornerRadius="9" BorderBrush="{DynamicResource Line}" BorderThickness="1">
+      <Border Background="{DynamicResource Card}" Padding="5" Margin="1" CornerRadius="11" BorderBrush="{DynamicResource Line}" BorderThickness="1">
         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><ItemsPresenter/></ScrollViewer>
       </Border>
     </ControlTemplate></Setter.Value></Setter>
@@ -17,10 +29,12 @@
   <Style x:Key="TrayCommand" TargetType="MenuItem">
     <Setter Property="MinHeight" Value="34"/>
     <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="MenuItem">
-      <Border x:Name="Row" Background="Transparent" CornerRadius="5" Padding="8,6">
+      <Border x:Name="Row" Background="Transparent" CornerRadius="7" Padding="10,7" Margin="0,1">
         <ContentPresenter ContentSource="Header" VerticalAlignment="Center"/>
       </Border>
       <ControlTemplate.Triggers>
+        <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Row" Property="Opacity" Value=".55"/></Trigger>
+        <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Row" Property="Background" Value="{DynamicResource Selected}"/></Trigger>
         <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="Row" Property="Background" Value="{DynamicResource Selected}"/></Trigger>
       </ControlTemplate.Triggers>
     </ControlTemplate></Setter.Value></Setter>
@@ -58,8 +72,14 @@
         <Border x:Name="Hover" CornerRadius="6" Background="{DynamicResource Ink}" Opacity="0" IsHitTestVisible="False"/>
         <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" RecognizesAccessKey="True"/>
       </Grid><ControlTemplate.Triggers>
-        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Hover" Property="Opacity" Value=".075"/></Trigger>
-        <Trigger Property="IsPressed" Value="True"><Setter TargetName="Hover" Property="Opacity" Value=".14"/></Trigger>
+        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Hover" Property="Opacity" Value=".046"/></Trigger>
+        <MultiTrigger><MultiTrigger.Conditions>
+          <Condition Property="IsMouseOver" Value="True"/><Condition Property="BorderThickness" Value="0"/>
+        </MultiTrigger.Conditions><Setter TargetName="Hover" Property="Opacity" Value="0"/><Setter Property="Opacity" Value=".82"/></MultiTrigger>
+        <Trigger Property="IsPressed" Value="True"><Setter TargetName="Hover" Property="Opacity" Value=".10"/></Trigger>
+        <MultiTrigger><MultiTrigger.Conditions>
+          <Condition Property="IsPressed" Value="True"/><Condition Property="BorderThickness" Value="0"/>
+        </MultiTrigger.Conditions><Setter TargetName="Hover" Property="Opacity" Value="0"/><Setter Property="Opacity" Value=".70"/></MultiTrigger>
         <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value=".62"/><Setter Property="Cursor" Value="Arrow"/></Trigger>
       </ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
   </Style>
@@ -79,7 +99,6 @@
                 Background="{DynamicResource Accent}" Visibility="Collapsed" IsHitTestVisible="False"/>
       </Grid>
       <ControlTemplate.Triggers>
-        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource Muted}"/></Trigger>
         <Trigger Property="IsKeyboardFocusWithin" Value="True">
           <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource Accent}"/>
           <Setter TargetName="FocusLine" Property="Visibility" Value="Visible"/>
@@ -99,8 +118,6 @@
     <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
     <Setter Property="VerticalContentAlignment" Value="Center"/>
     <Style.Triggers>
-      <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource Selected}"/></Trigger>
-      <Trigger Property="IsPressed" Value="True"><Setter Property="Background" Value="{DynamicResource Line}"/></Trigger>
       <Trigger Property="IsEnabled" Value="False">
         <Setter Property="Cursor" Value="Arrow"/><Setter Property="Background" Value="Transparent"/>
       </Trigger>

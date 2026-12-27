@@ -19,8 +19,8 @@ namespace Clicknwin {
             .ToDictionary(a=>a.Id,a=>Normalize(a.SearchText));
         static readonly string music=Normalize(Shell.MusicKeywords);
         static readonly string[] trayQueries={"托盘","启动","startup","tray","автозапуск","трей"};
-        static string Normalize(string value){
-            return value.ToLowerInvariant().Replace('ё','е').Replace("’","").Replace("'","").Replace('-',' ');
+        internal static string Normalize(string value){
+            return value.ToLowerInvariant().Replace('é','e').Replace('è','e').Replace('ê','e').Replace('à','a').Replace('á','a').Replace('í','i').Replace('ó','o').Replace('ú','u').Replace('ü','u').Replace('ö','o').Replace('ä','a').Replace('ё','е').Replace("’","").Replace("'","").Replace('-',' ');
         }
         static bool ContainsAll(string text,string[] terms,bool prefixes){
             foreach(string term in terms){
@@ -38,6 +38,11 @@ namespace Clicknwin {
         SearchResults Match(string input,bool prefixes=true){
             var results=new SearchResults();
             string query=Normalize(input);
+            if(query=="search"||query=="clicknwin search"||query=="click n win search"||
+                query=="поиск файлов"||query=="file search"||query=="find files"||query=="dateisuche"||
+                query=="buscar archivos"||query=="recherche de fichiers"||query=="文件搜索"){
+                results.Apps.Add("find");return results;
+            }
             var terms=query.Split((char[])null,StringSplitOptions.RemoveEmptyEntries);
             if(terms.Length==0)return results;
             bool tray=trayQueries.Contains(query);
@@ -46,19 +51,17 @@ namespace Clicknwin {
             }
             foreach(var pair in features)
                 if(ContainsAll(pair.Value,terms,prefixes))results.Features.Add(pair.Key);
-            results.Removal=ContainsAll("удаление программ удалить приложение деинсталлятор uninstaller remove programs uninstall apps registry leftovers остатки реестра 卸载软件 清除注册表",terms,prefixes);
-            results.Selection=ContainsAll("цвет выделение выделения рамка рабочий стол черный selection rectangle highlight black 选择框颜色",terms,prefixes);
-            results.Cursor=ContainsAll("bibata курсор курсоры указатель мышь черный белый темный jepri cursors pointer black white 指针 鼠标",terms,prefixes);
-            results.Background=ContainsAll("громкость колесо колёсиком панель задач сочетание клавиш горячие клавиши hotkey shortcut taskbar volume wheel 音量 快捷键 индекс файлов в фоне background index search работать в фоне фоновый режим автозапуск clicknwin background tray startup 背景 后台运行",terms,prefixes);
-            results.ClearBar=ContainsAll("прозрачная панель задач прозрачность панели taskbar transparency transparent translucent 透明任务栏",terms,prefixes);
+            results.Removal=ContainsAll("programme deinstallieren desinstaller des applications desinstalar programas удаление программ удалить приложение деинсталлятор uninstaller remove programs uninstall apps registry leftovers остатки реестра 卸载软件 清除注册表",terms,prefixes);
+            results.Selection=ContainsAll("auswahlfarbe farbe couleur de selection color de seleccion цвет выделение выделения рамка рабочий стол черный selection rectangle highlight black 选择框颜色",terms,prefixes);
+            results.Cursor=ContainsAll("mauszeiger pointeur curseur raton cursor курсор курсоры указатель мышь черный белый темный ink kite dart chester doc cursors pointer black white 指针 鼠标",terms,prefixes);
+            results.Background=ContainsAll("lautstarke mausrad hintergrund tastenkurzel molette raccourci clavier volumen rueda segundo plano atajo teclado громкость колесо колесиком панель задач сочетание клавиш горячие клавиши hotkey shortcut taskbar volume wheel 音量 快捷键 индекс файлов в фоне background index search работать в фоне фоновый режим автозапуск clicknwin background tray startup 背景 后台运行",terms,prefixes);
+            results.ClearBar=ContainsAll("transparenz taskleiste transparente barre des taches transparence barra de tareas transparencia прозрачная панель задач прозрачность панели taskbar transparency transparent translucent 透明任务栏",terms,prefixes);
             results.Music=ContainsAll(music,terms,prefixes);
             if(results.Count==0&&prefixes)return Match(input,false);
             return results;
         }
-        internal SearchResults Find(string input){
-            var original=Match(input);
-            if(original.Count>0||input.Length<3||input.Length>128)return original;
-            // Only retry a missed query. Never modify the text, keyboard layout or selected actions.
+        internal static string SwapLayout(string input){
+            if(String.IsNullOrEmpty(input)||input.Length<3||input.Length>128)return null;
             const string latin="qwertyuiop[]asdfghjkl;'zxcvbnm,.";
             const string russian="йцукенгшщзхъфывапролджэячсмитьбю";
             char[] chars=input.ToLowerInvariant().ToCharArray();
@@ -67,12 +70,19 @@ namespace Clicknwin {
                 int en=latin.IndexOf(chars[i]),ru=russian.IndexOf(chars[i]);
                 if(en<0&&ru<0)continue;
                 int next=en>=0?1:-1;
-                if(direction!=0&&direction!=next)return original;
+                if(direction!=0&&direction!=next)return null;
                 direction=next;
                 chars[i]=en>=0?russian[en]:latin[ru];
             }
-            if(direction==0)return original;
-            string corrected=new string(chars);
+            if(direction==0)return null;
+            return new string(chars);
+        }
+        internal SearchResults Find(string input){
+            var original=Match(input);
+            if(original.Count>0||input.Length<3||input.Length>128)return original;
+            // Only retry a missed query. Never modify the text, keyboard layout or selected actions.
+            string corrected=SwapLayout(input);
+            if(corrected==null)return original;
             var retry=Match(corrected);
             if(retry.Count==0)return original;
             retry.Correction=corrected;

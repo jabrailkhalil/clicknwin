@@ -15,10 +15,17 @@ namespace Clicknwin {
         internal const string ShellKey=Platform.Explorer+@"\Shell Icons";
         internal static readonly string LegacyRoot=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),"clicknwindows");
         static string Store(bool system){return system?Platform.MachineStore:Platform.UserStore;}
-        static string Asset(bool system,string id,string tone="blue"){
+        static string Asset(bool system,string id,string tone="blue",string mark=""){
+            return AssetPath(system,id,tone,mark,false);
+        }
+        static string AssetPath(bool system,string id,string tone,string mark,bool previous){
             string root=Path.Combine(Store(system),IconPalette.DirectoryName(tone));
             // Explorer caches an icon by path and index even after the file's contents change.
-            if(!system && id!="folder")root=Path.Combine(root,"v3");
+            if(!system && id!="folder")root=Path.Combine(root,previous?"v3":"v4");
+            if(mark!=""){
+                if(system||!FolderMarks.Ids.Contains(mark))throw new ArgumentException("mark");
+                return Path.Combine(root,previous?"Marks-v1":"Marks-v2",id+"-"+mark+".ico");
+            }
             return Path.Combine(root,id+".ico");
         }
         internal static List<FolderTarget> MachineFolders(){
@@ -43,7 +50,13 @@ namespace Clicknwin {
             return String.Equals(current.Replace("\"","").Trim(),file+",0",StringComparison.OrdinalIgnoreCase) && File.Exists(file);
         }
         internal static bool Owned(string current,bool machine,string id){
-            return IconPalette.Tones.Any(tone=>Matches(current,Asset(machine,id,tone)));
+            if(String.IsNullOrEmpty(current))return false;
+            // Preserve undo when the previous generation is still referenced.
+            bool oldMarks=current.IndexOf(@"\Marks-v1\",StringComparison.OrdinalIgnoreCase)>=0;
+            if(!machine&&(oldMarks||current.IndexOf(@"\Marks-v2\",StringComparison.OrdinalIgnoreCase)>=0))
+                return IconPalette.Tones.Any(tone=>FolderMarks.Ids.Skip(1).Any(mark=>Matches(current,AssetPath(false,id,tone,mark,oldMarks))));
+            return IconPalette.Tones.Any(tone=>Matches(current,Asset(machine,id,tone))||
+                (!machine&&id!="folder"&&Matches(current,AssetPath(false,id,tone,"",true))));
         }
         internal static bool Configured(FolderTarget t,bool machine,string tone){
             if(String.IsNullOrEmpty(t.Path)||!Directory.Exists(t.Path))return false;
@@ -75,9 +88,11 @@ namespace Clicknwin {
                 throw new IOException(L.T("Выберите локальную папку внутри диска."));
             Platform.EnsureNormal(dir);Platform.EnsureNormal(Ini(dir));
         }
-        static void InstallAsset(bool machine,string id,string tone){
-            string path=Asset(machine,id,tone);byte[] bytes=Platform.Resource(id+".ico");
-            if(id!="blank")bytes=IconPalette.Recolor(bytes,tone);
+        static void InstallAsset(bool machine,string id,string tone,string mark=""){
+            string path=Asset(machine,id,tone,mark);
+            string symbol=mark==""&&!machine&&FolderMarks.Personal(id)?id:mark;
+            byte[] bytes=symbol!=""?FolderMarks.Build(tone,symbol):Platform.Resource(id+".ico");
+            if(symbol==""&&id!="blank")bytes=IconPalette.Recolor(bytes,tone);
             Platform.EnsureNormal(path);
             if(!File.Exists(path)||!File.ReadAllBytes(path).SequenceEqual(bytes))Platform.AtomicWrite(path,bytes);
         }
@@ -143,7 +158,7 @@ namespace Clicknwin {
             return entry;
         }
         static void Save(string path,XElement xml){Platform.AtomicWrite(path,Encoding.UTF8.GetBytes(xml.ToString()));}
-        static string ProcessFolders(bool machine,bool undo,List<FolderTarget> targets,bool single,string tone){
+        static string ProcessFolders(bool machine,bool undo,List<FolderTarget> targets,bool single,string tone,string mark=""){
             string root=Store(machine);Platform.EnsureNormal(root);Directory.CreateDirectory(root);
             string journal=Path.Combine(root,single?"selected-folders.xml":"folder-theme.xml");
             Platform.EnsureNormal(journal);
@@ -156,7 +171,7 @@ namespace Clicknwin {
                     if(!single && (String.IsNullOrEmpty(t.Path)||!Directory.Exists(t.Path)))continue;
                     try{
                         ValidateFolder(t.Path);
-                        string current=Platform.IniGet(Ini(t.Path),"IconResource");string asset=Asset(machine,t.Id,tone);
+                        string current=Platform.IniGet(Ini(t.Path),"IconResource");string asset=Asset(machine,t.Id,tone,mark);
                         bool legacy=machine && Matches(current,Path.Combine(LegacyRoot,"BlueIcon",t.Id+".ico"));
                         bool previous=Owned(current,machine,t.Id)||!machine && !single && Matches(current,Path.Combine(root,"BlueIcon",t.Id+".ico"));
                         var entry=state.Elements("folder").FirstOrDefault(e=>String.Equals((string)e.Attribute("path"),t.Path,StringComparison.OrdinalIgnoreCase));
@@ -168,7 +183,7 @@ namespace Clicknwin {
                             if(entry.Parent!=null)entry.Remove();
                             Save(journal,state);
                         }else{
-                            InstallAsset(machine,t.Id,tone);
+                            InstallAsset(machine,t.Id,tone,mark);
                             if(entry==null || (!Matches(current,asset) && !legacy && !previous)){
                                 if(entry!=null)entry.Remove();
                                 entry=(legacy?LegacyFolder(old,t):null)??Baseline(t.Path);
@@ -246,11 +261,12 @@ namespace Clicknwin {
         internal static FolderTarget PersonalTarget(string dir){
             return PersonalFolders().FirstOrDefault(t=>t.Path!=null && String.Equals(t.Path.TrimEnd('\\'),dir.TrimEnd('\\'),StringComparison.OrdinalIgnoreCase));
         }
-        internal static string Selected(string dir,bool undo,string tone="blue"){
+        internal static string Selected(string dir,bool undo,string tone="blue"){return SelectMark(dir,undo,tone,"");}
+        internal static string SelectMark(string dir,bool undo,string tone,string mark){
             ValidateFolder(dir);
             var personal=PersonalTarget(dir);
-            if(personal!=null)return ProcessFolders(false,undo,new List<FolderTarget>{personal},false,tone);
-            return ProcessFolders(false,undo,new List<FolderTarget>{new FolderTarget("folder",Path.GetFileName(dir),dir)},true,tone);
+            if(personal!=null)return ProcessFolders(false,undo,new List<FolderTarget>{personal},false,tone,mark);
+            return ProcessFolders(false,undo,new List<FolderTarget>{new FolderTarget("folder",Path.GetFileName(dir),dir)},true,tone,mark);
         }
     }
 }

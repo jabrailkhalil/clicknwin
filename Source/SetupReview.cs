@@ -27,13 +27,23 @@ namespace Clicknwin {
             finally{busy=false;EnableControls(true);}
             if(result!=null){messageBar.Visibility=Visibility.Collapsed;Review(result);}
         }
-        void Review(SetupSet preset,bool edit=false){
-            var tray=preset.Programs.Length!=0||edit?DirectInstall.ReadPrograms():new TrayInfo[0];
-            ReviewAt(preset,edit,tray);
+        async void Review(SetupSet preset,bool edit=false){
+            if(busy)return;
+            var tray=new TrayInfo[0];
+            if(preset.Programs.Length!=0||edit){
+                try{
+                    busy=true;EnableControls(false);
+                    SetStatus(L.S("Сверяем программы и параметры…","Checking apps and settings…","正在核对应用和设置…"));
+                    tray=await Sta(()=>DirectInstall.ReadPrograms());
+                    messageBar.Visibility=Visibility.Collapsed;
+                }catch(Exception e){Error(L.T("Мой набор"),e);return;}
+                finally{busy=false;EnableControls(true);}
+            }
+            try{ReviewAt(preset,edit,tray);}catch(Exception e){Error(L.T("Мой набор"),e);}
         }
         void ReviewAt(SetupSet preset,bool edit,TrayInfo[] programs){
             var w=new Sheet(this,edit?L.T("Мой набор"):preset.Name,edit?
-                L.T("Отметьте настройки и программы для этого или другого компьютера. Сохранить набор можно без применения."):
+                L.T("Выберите программы и настройки. «Сохранить» запомнит список на этом ПК, «Экспорт» запишет его в файл. Обе команды оставят Windows без изменений."):
                 L.T("Оставьте галочки у нужных пунктов. Уже настроенные параметры и установленные программы будут пропущены."),true);
             var chosen=new Dictionary<string,CheckBox>();var apps=new Dictionary<string,CheckBox>();
             var changes=new Dictionary<Feature,CheckBox>();var installs=new Dictionary<TrayInfo,CheckBox>();

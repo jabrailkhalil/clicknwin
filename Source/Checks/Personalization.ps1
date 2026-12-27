@@ -38,7 +38,7 @@ try{
         $original=(Get-FileHash -LiteralPath $lnk).Hash
         $ini=Join-Path $roaming 'Everything.ico'
         if($id -eq 'everything'){[IO.File]::WriteAllBytes($ini,[byte[]]@(1,2,3))}
-        foreach($tone in 'blue','mint','violet','rose','amber','gray','white'){
+        foreach($tone in 'blue','mint','violet','rose','amber','gray','white','mono'){
             $result=$art.GetMethod('ApplyAt',$flags).Invoke($null,@($info,$tone,$false,$dirs,[string]$ini))
             $link=$shell.CreateShortcut($lnk)
             if($link.TargetPath -ne $source -or $link.Arguments -ne '--test-only' -or $link.IconLocation -notlike "*$tone.ico,*"){throw "Link: $result"}
@@ -57,7 +57,7 @@ try{
         if(!(Get-ChildItem -LiteralPath "$base\Start\Click’n’Win" -Filter '*.lnk')){throw 'No Start shortcut'}
         [void]$art.GetMethod('ApplyAt',$flags).Invoke($null,@($info,'blue',$true,$dirs,[string]$ini))
         if(Get-ChildItem -LiteralPath "$base\Start\Click’n’Win" -Filter '*.lnk'){throw 'Start shortcut not removed'}
-        "PASS $id, 6 colors and white outline, 10 ICO sizes, arguments preserved, exact restore and Start shortcut"
+        "PASS $id, 6 colors, white outline and filled monochrome, 10 ICO sizes, arguments preserved, exact restore and Start shortcut"
     }
     if($asm.GetManifestResourceNames() -contains 'Everything.zip'){throw 'Legacy search still embedded'}
     $catalog=$asm.GetType('Clicknwin.ProgramProfiles').GetMethod('CatalogApps',$flags).Invoke($null,$null)

@@ -11,6 +11,7 @@ namespace Clicknwin {
         static string ValueSlot(string id){return id.StartsWith("key:")?"key":id.StartsWith("color:")?"color":id.Split(':')[1];}
         static string TransferGroup(string item){
             if(item.StartsWith("remove:"))return L.S("Удаление приложений Windows","Remove Windows apps","删除 Windows 应用");
+            if(item.StartsWith("msstore:"))return "Microsoft Store";
             if(item.StartsWith("package:"))return "WinGet";
             if(item.StartsWith("app:"))return L.T("Программы");
             if(item.StartsWith("key:")||Transfer.Modules.Contains(ValueSlot(item))||TrayApp.All.Any(a=>a.Id==ValueSlot(item)))return L.T("Автозагрузка");
@@ -21,8 +22,9 @@ namespace Clicknwin {
             switch(parts[0]){
                 case "key":return KeyHeading+" · "+KeyLabel(Int32.Parse(id));
                 case "color":return SelectionColors.Title+" · "+SelectionColors.Label(Int32.Parse(id));
-                case "app":return id==PackageShelf.Ide?"Xynapse":ProgramProfiles.CatalogApps().Single(a=>a.Id==id).Name;
-                case "package":return id;
+                case "app":return id==PackageShelf.Light?"Xynapse Light":id==PackageShelf.Ide?"Xynapse":ProgramProfiles.CatalogApps().Single(a=>a.Id==id).Name;
+                case "msstore":return PackageShelf.ById(token).Name;
+                case "package":var product=PackageShelf.ById(id);return product==null?id:product.Name+"  ·  "+id;
                 case "remove":return L.T(WindowsTools.Builtins[id])+"  ·  "+id;
             }
             string text=Transfer.Tweaks.Contains(id)?Item(id).Title:id=="login"?Brand.DisplayName:id=="index"?ServiceLogin.IndexTitle:
@@ -31,17 +33,41 @@ namespace Clicknwin {
         }
         static string TransferInfo{get{return L.S("Профиль Windows","Windows profile","Windows 配置");}}
         void TransferBar(StackPanel parent){
-            var row=V.Grid(-1,0,0,0);row.Margin=new Thickness(16,10,16,10);
-            V.At(row,V.Text(Transfer.Title,14,"Ink",true));
-            var write=V.Btn(L.S("Экспорт","Export","导出"),()=>TransferDialog(null));
+            var row=new StackPanel{Margin=new Thickness(16,10,16,12)};
+            row.Children.Add(V.Text(Transfer.Title,14,"Ink",true));
+            row.Children.Add(V.Text(L.T("Сохраните поддерживаемые настройки Windows в файл. В полный профиль можно добавить список программ для установки."),12,"Muted"));
+            var actions=new WrapPanel{Margin=new Thickness(0,4,0,0)};
+            var settings=V.Btn(L.T("Сохранить настройки"),ExportSettings);
+            var write=V.Btn(L.T("Полный профиль…"),()=>TransferDialog(null));
             var read=V.Btn(L.S("Импорт","Import","导入"),()=>{
                 string path=FileChoice(Transfer.Title,L.T("Набор JSON|*.json"));if(path!=null)TransferDialog(path);
             });
             var last=V.IconButton("\uE7A7",L.S("Вернуть настройки до импорта","Review settings before last import","查看上次导入前的设置"),()=>TransferDialog(Transfer.Rollback));
             last.Visibility=File.Exists(Transfer.Rollback)?Visibility.Visible:Visibility.Collapsed;
             V.Name(read,"transfer-load",Transfer.Title);V.Name(write,"transfer-save",Transfer.Title);
-            write.Margin=new Thickness(6,0,7,0);V.At(row,write,1);V.At(row,read,2);V.At(row,last,3);
+            V.Name(settings,"transfer-settings",L.T("Сохранить настройки"));
+            foreach(var button in new[]{settings,write,read,last}){
+                button.Margin=new Thickness(0,5,7,0);actions.Children.Add(button);
+            }
+            row.Children.Add(actions);
             parent.Children.Add(V.Rule());parent.Children.Add(row);
+        }
+        async void ExportSettings(){
+            if(busy)return;
+            try{
+                var dlg=new Microsoft.Win32.SaveFileDialog{Title=Transfer.Title,Filter=L.T("Набор JSON|*.json"),FileName="ClicknWin-Settings.json",AddExtension=true};
+                if(dlg.ShowDialog(this)!=true)return;
+                string path=dlg.FileName;
+                busy=true;EnableControls(false);
+                var snap=await Sta(()=>{
+                    var current=new Transfer.Snapshot();
+                    current.ReadSettings();
+                    Transfer.Save(path,current.Values.Values.ToArray());
+                    return current;
+                });
+                SetStatus(L.T("Экспортировано")+" · "+snap.Values.Count+(snap.Notes.Count==0?"":" · "+L.S("Не удалось прочитать · ","Could not read · ","无法读取 · ")+String.Join(", ",snap.Notes.Take(6))));
+            }catch(Exception e){Error(Transfer.Title,e);}
+            finally{busy=false;EnableControls(true);}
         }
         async void TransferDialog(string path){
             if(busy)return;
@@ -50,7 +76,7 @@ namespace Clicknwin {
             try{
                 if(!save)requested=Transfer.Load(path);
                 busy=true;EnableControls(false);SetStatus(L.S("Сверяем программы и параметры…","Checking apps and settings…","正在核对应用和设置…"));
-                await Sta(()=>{snap.Read();return true;});
+                await Sta(()=>{snap.ReadProfile(requested);return true;});
                 messageBar.Visibility=Visibility.Collapsed;
             }catch(Exception e){Error(Transfer.Title,e);return;}finally{busy=false;EnableControls(true);}
             try{ReviewTransfer(snap,save?snap.Options.ToArray():requested,save);}
@@ -78,7 +104,7 @@ namespace Clicknwin {
                     });mark.Padding=new Thickness(8,3,8,3);V.At(line,mark,1);
                 }
                 foreach(string token in group){
-                    bool install=token.StartsWith("package:")||token.StartsWith("app:");
+                    bool install=TransferOrder(token)==0;
                     string id=ValueSlot(token),old=null;bool known=snap.Values.TryGetValue(id,out old);
                     if(!save&&(install?snap.Installed.Contains(token):remove?!snap.Removable.Contains(id):known&&old==token))continue;
                     bool available=save||install||remove||known||token.StartsWith("color:")||TrayApp.All.Any(a=>a.Id==id);

@@ -4,7 +4,7 @@ Use a fresh staging directory outside the source tree. Build the Windows x64 bin
 
 ```powershell
 $src = (Resolve-Path .\Source).Path
-$out = [IO.Directory]::CreateDirectory((Join-Path $PWD 'dist\0.21.0')).FullName
+$out = [IO.Directory]::CreateDirectory((Join-Path $PWD 'dist\0.22.0')).FullName
 .\Source\build.ps1 -Destination $out
 .\Source\Standalone\BuildSearch.ps1 -Destination $out
 $version = [Reflection.AssemblyName]::GetAssemblyName("$out\clicknwin.exe").Version.ToString(3)
@@ -29,7 +29,14 @@ Sign the MSI with the same project certificate as the executables. Use the Windo
 .\Source\Checks\Verify.ps1 -Exe "$out\clicknwin.exe"
 ```
 
-Attach the six entries listed in the manifest plus both manifest files to a draft release. Compare every uploaded digest with the local files, then publish the stable tag in the form `v0.21.0`. Verify the latest redirect, manual links and update from an earlier version before distributing further.
+Attach the six entries listed in the manifest plus both manifest files to a draft release. Compare every uploaded digest with the local files, then publish the stable tag in the form `v0.22.0`. Verify the latest redirect, manual links and update from an earlier version before distributing further.
+
+## Local validation of 0.22.0
+
+- Built and signed both x64 binaries, the per-user MSI and the release manifest. Tested verification from the portable archive, including a locked Search process, rollback and refusal of a changed payload, signature or version.
+- Verified all 252 WinGet IDs against the installed 2026.1227.2023.8 index. The three Microsoft Store entries use a separate allowlist. Six first-party entries include the two bundled tools.
+- Imported the six website language samples and a full set of 259 installable entries on Windows 11. No installer ran in the import check. Store checks cover branch-specific stable releases, changed asset names, pagination, cancellation and repeated inventory reads in parallel.
+- Checked Chrome and Edge web app commands without deleting live apps. Reviewed Store and Search in six interface languages and tested both themes, keyboard controls and narrow windows on Windows 11.
 
 ## Local validation of 0.21.0
 

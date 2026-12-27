@@ -1,5 +1,7 @@
 using System;
 using System.IO;
+using System.Diagnostics;
+using System.Threading.Tasks;
 using System.Text;
 using Microsoft.Win32;
 
@@ -32,6 +34,32 @@ namespace Clicknwin {
             catch(UnauthorizedAccessException){return null;}
             catch(IOException){return null;}
         }
+        static readonly object gate=new object();
+        static readonly Task[] launches=new Task[2];
+        // Never block the WPF dispatcher on activation of a Store app or a slow shell extension.
+        internal static async Task Start(bool spotify){
+            Task operation;int index=spotify?1:0;
+            lock(gate){
+                var pending=launches[index];
+                if(pending!=null&&!pending.IsCompleted)operation=pending;
+                else operation=launches[index]=Task.Run(()=>{
+                    string path=Target(spotify);
+                    if(path==null)throw new FileNotFoundException(Name(spotify));
+                    if(Path.IsPathRooted(path)){
+                        using(var child=Process.Start(new ProcessStartInfo(path){WorkingDirectory=Path.GetDirectoryName(path),UseShellExecute=false})){
+                            if(child==null)throw new IOException(Name(spotify));
+                        }
+                    }else Platform.Open(path);
+                });
+            }
+            if(await Task.WhenAny(operation,Task.Delay(5500))!=operation){
+                // Reuse a still-running activation on a retry instead of spawning duplicates.
+                Observe(operation);
+                throw new TimeoutException(Name(spotify));
+            }
+            await operation;
+        }
+        static async void Observe(Task task){try{await task.ConfigureAwait(false);}catch{}}
         static string Resolve(bool spotify){
             if(spotify){
                 var spotifyPath=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),"Spotify","Spotify.exe");

@@ -30,28 +30,37 @@ namespace Clicknwin {
                     SetUpdateSetting("latest-release",availableRelease.ToString());
                     SetUpdateSetting("update-day",day);
                 }
-                if(Newer(availableRelease)&&!busy&&page=="home"&&IsVisible)Render(true);
+                if(Newer(availableRelease)&&!busy&&IsVisible&&
+                   (page=="home"||page=="tray"&&programSection==2&&!showIgnored&&String.IsNullOrWhiteSpace(search.Text)))
+                    ScheduleRender();
             }catch(Exception){/* Never block startup or show a dialog for failed background checks. */}
         }
         void DrawSelfUpdate(){
             var row=V.Grid(43,-1,0);row.Margin=new Thickness(12,9,12,9);
             V.At(row,Brand.Mark(30));
-            string version=AppRelease.Current.ToString(3)+(Newer(availableRelease)?"   →   "+availableRelease.ToString(3):"");
+            string version=AppRelease.DisplayVersion+(Newer(availableRelease)?"   →   "+availableRelease.ToString(3):"");
             var label=V.Stack(OneLine(Brand.DisplayName,14,"Ink",true),OneLine(version,12,"Muted"));
             V.At(row,label,1);
-            var button=V.Btn(Newer(availableRelease)?L.T("Обновить"):L.S("Проверить","Check","检查"),OpenUpdates,Newer(availableRelease));
+            var offered=availableRelease;
+            bool canUpdate=Newer(offered);
+            var button=V.Btn(canUpdate?L.T("Обновить"):L.S("Проверить","Check","检查"),()=>{
+                if(canUpdate&&Newer(offered))ApplyOwnUpdate(offered);
+                else OpenUpdates();
+            },canUpdate);
             V.Name(button,"update-own-app",UpdateTitle);V.At(row,button,2);
             var block=V.Box(row);block.Margin=V.M(0,10);body.Children.Add(block);
         }
-        async void OpenUpdates(){
+        void OpenUpdates(){
             if(busy)return;
             string mode=Platform.Portable?"Portable":AppRelease.Installed?"Windows Installer":"EXE";
-            var dialog=new Sheet(this,UpdateTitle,mode+"   ·   "+AppRelease.Current.ToString(3)+"   ·   GitHub",true);
+            var dialog=new Sheet(this,UpdateTitle,mode+"   ·   "+AppRelease.DisplayVersion+"   ·   GitHub",true);
             var status=V.Text(L.S("Проверяем последний выпуск…","Checking the latest release…","正在检查最新版本…"),15,"Ink",true);
             dialog.Body.Children.Add(status);
             var hint=V.Text(L.S("Установим после подтверждения. Проверим подпись и SHA-256. Программа перезапустится с сохранением настроек.",
                 "Confirm before installing. The app verifies the signature and SHA-256, then restarts with your settings.",
                 "安装前需确认。应用会验证签名和 SHA-256，然后保留设置并重新启动。"),13,"Muted");hint.Margin=V.M(6,14);dialog.Body.Children.Add(hint);
+            var components=V.Text(L.S("Один пакет обновляет Click’n’Win, Search и удаление программ.","Click’n’Win, Search and Uninstaller update together.","Click’n’Win、搜索和卸载程序将一起更新。"),13,"Ink",true);
+            components.Margin=V.M(0,9);dialog.Body.Children.Add(components);
             var auto=Choice(L.S("Проверять GitHub при запуске раз в день","Check GitHub at startup once a day","每天启动时检查一次 GitHub"),UpdateSetting("update-check")!="0");
             V.Name(auto,"updates-auto",UpdateTitle);
             V.OnCheck(auto,()=>SetUpdateSetting("update-check",Marked(auto)?"1":"0"));dialog.Body.Children.Add(auto);
@@ -86,6 +95,10 @@ namespace Clicknwin {
                 }catch(Exception){status.Text=L.S("GitHub недоступен. Попробуйте позже или скачайте вручную.","GitHub is unavailable. Try again later or download manually.","无法连接 GitHub。请稍后重试或手动下载。");}
             };
             if(dialog.ShowDialog()!=true||target==null){Render(true);return;}
+            ApplyOwnUpdate(target);
+        }
+        async void ApplyOwnUpdate(Version target){
+            if(busy||target==null||target<=AppRelease.Current)return;
             busy=true;EnableControls(false);
             try{
                 SetStatus(L.S("Скачиваем и проверяем обновление…","Downloading and verifying the update…","正在下载并验证更新…"));

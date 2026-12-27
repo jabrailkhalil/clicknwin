@@ -51,6 +51,7 @@ namespace Clicknwin {
             // Discard cached display text and in-flight inspections, keeping selections by ID.
             CancelInspection();inspectionError=null;caches=null;startups=null;pc=null;driverEntries=null;packageNames=null;
             InvalidatePrograms();
+            if(quickWindow!=null)quickWindow.Close();
             if(fileSearch!=null){fileSearch.Stop();fileSearch=null;}
             navButtons.Clear();
             Build();

@@ -14,11 +14,51 @@ namespace Clicknwin {
     internal partial class Shell {
         SpaceView spaceView;
         FindView fileSearch;
-        Border fileHost;
-        bool SearchingFiles {get{return page=="find"&&String.IsNullOrWhiteSpace(search.Text);}}
-        void OpenSearch(){
-            Go("find");
-            if(fileSearch!=null)fileSearch.FocusSearch();
+        FindWindow quickWindow;
+        FindLink.Session searchHost;
+        bool ClaimSearch(bool pin,bool notify){
+            if(searchHost!=null)return true;
+            var session=new FindLink.Session(Application.Current,pin,ShowSearch,notify);
+            if(!session.First){session.Dispose();return false;}
+            searchHost=session;
+            CancelSearchTakeover();
+            return true;
+        }
+        void ReleaseSearch(){
+            CancelSearchTakeover();
+            if(searchHost!=null){searchHost.Dispose();searchHost=null;}
+            if(fileSearch!=null){fileSearch.Stop();fileSearch=null;}
+        }
+        void EnsureFindView(){
+            if(fileSearch==null)fileSearch=new FindView(null);
+        }
+        void OpenQuickSearch(){OpenSearch();}
+        void OpenSearch(){ShowSearch(false);}
+        void ShowSearch(bool pin){
+            try{
+                if(quickWindow!=null){
+                    if(pin)quickWindow.PinSearch();else quickWindow.BringForward();
+                    return;
+                }
+                // Outside resident mode the search process can outlive the main window.
+                if(!searchResident){
+                    if(!FindLink.Session.Wake(pin))Platform.Open(FindLink.Target,pin?"--pin-search":"--find");
+                    return;
+                }
+                if(!ClaimSearch(pin,true))return;
+                try{
+                    EnsureFindView();
+                    fileSearch.KeepIndex(true);
+                    var win=new FindWindow(null,fileSearch);
+                    quickWindow=win;
+                    win.Closed+=(s,e)=>{
+                        quickWindow=null;
+                        if(!searchResident)ReleaseSearch();
+                    };
+                    win.Show();
+                    if(pin)win.PinSearch();else win.BringForward();
+                }catch{if(quickWindow!=null)quickWindow.Close();ReleaseSearch();throw;}
+            }catch(Exception e){Error(SpaceView.FindTitle,e);}
         }
         void EnableSpaceDrop(Button button){
             button.AllowDrop=true;
@@ -60,15 +100,6 @@ namespace Clicknwin {
         bool locations=true;
         TextBlock counts,location;
         SpaceProgress recent;
-        FindWindow finder;
-        internal void OpenFinder(){ShowFinder(result);}
-        internal void ShowFinder(SpaceScan scan){
-            if(finder==null){
-                finder=new FindWindow(scan){Owner=owner,WindowStartupLocation=WindowStartupLocation.CenterOwner};
-                finder.Closed+=(s,e)=>finder=null;
-                finder.Show();
-            }else finder.BringForward();
-        }
         internal SpaceView(Window parent){owner=parent;}
         internal void Attach(Border target){
             if(host!=target){
@@ -205,13 +236,9 @@ namespace Clicknwin {
             CancelFilter();filter=null;list=null;address=null;
             var area=V.Grid(-1);V.Rows(area,0,-1);
             var header=V.Grid(-1,0,0,0,0);header.Margin=V.M(0,12);
-            var heading=Short(locations?L.S("Что занимает место?","What’s taking up space?","哪些内容占用了磁盘空间？"):L.T("Анализ диска"),19,"Ink",true);
+            var heading=Short(locations?L.S("Диски и папки","Drives and folders","磁盘和文件夹"):L.T("Анализ диска"),19,"Ink",true);
             heading.ToolTip=heading.Text;V.At(header,heading);
             if(job==null){
-                var find=Button("space-find",FindTitle,OpenFinder);
-                find.Margin=new Thickness(0,0,8,0);
-                var caption=V.Grid(26,0);V.At(caption,SpaceArt.Icon("search",21));V.At(caption,Short(FindTitle,13,"Ink",true),1);
-                find.Content=caption;V.At(header,find,1);
                 if(!locations){
                     var options=Glyph("space-more","\uE712",L.S("Отчёты и действия","Reports and actions","报告与操作"),()=>{});
                     options.Click+=(s,e)=>More(options);options.Margin=new Thickness(0,0,6,0);V.At(header,options,2);
@@ -234,7 +261,7 @@ namespace Clicknwin {
                 var panel=new StackPanel{Margin=new Thickness(20,19,20,20)};
                 panel.Children.Add(V.Text(operation??(Paused?L.S("Приостановлено","Paused","已暂停"):L.S("Подсчёт размеров","Calculating sizes","正在计算大小")),19,"Ink",true));
                 counts=Short(request,14);counts.ToolTip=request;counts.Margin=V.M(12,10);panel.Children.Add(counts);
-                var bar=new ProgressBar{IsIndeterminate=!Paused,Height=5};bar.SetResourceReference(Control.ForegroundProperty,"Accent");panel.Children.Add(bar);
+                panel.Children.Add(V.Meter(5,!Paused));
                 location=Short(request,12,"Muted");location.Margin=V.M(11,12);panel.Children.Add(location);
                 panel.Children.Add(V.Text(L.S("Можно перейти в другой раздел. Анализ продолжится в фоне.","You can use another section while the scan runs.","扫描期间可继续使用其他功能。"),13,"Muted"));
                 if(recent!=null)Progress(recent);
@@ -250,10 +277,6 @@ namespace Clicknwin {
                 var previous=Button("space-last",L.S("Вернуться к результатам","Return to results","返回结果")+"  ·  "+Format(result.Bytes),()=>{locations=false;Draw();});
                 previous.ToolTip=result.Root.Name;previous.HorizontalAlignment=HorizontalAlignment.Left;previous.Margin=V.M(0,14);panel.Children.Add(previous);
             }
-            panel.Children.Add(PathEdit(""));
-            var note=V.Text(L.S("Нажмите на диск или перетащите папку сюда. Анализ ничего не удаляет.",
-                "Choose a drive or drop a folder here. Scanning does not delete anything.",
-                "点击驱动器或将文件夹拖至此处。扫描不会删除任何内容。"),13,"Muted");note.Margin=V.M(6,18);panel.Children.Add(note);
             var drives=new StackPanel();
             panel.Children.Add(drives);LoadDrives(drives);
             var quick=new WrapPanel();
@@ -266,9 +289,7 @@ namespace Clicknwin {
                 quickButton.Margin=new Thickness(0,5,7,5);quick.Children.Add(quickButton);
             }
             panel.Children.Add(quick);
-            var detail=V.Text(L.S("По умолчанию показан размер файлов. На NTFS можно переключиться на «На диске».",
-                "File size is shown by default. On NTFS, switch to Size on disk for allocated space.",
-                "默认显示文件大小。NTFS 支持切换到占用空间。"),12,"Muted");detail.Margin=V.M(8,6);panel.Children.Add(detail);
+            var path=PathEdit("") as FrameworkElement;path.Margin=V.M(14,0);panel.Children.Add(path);
             return V.Scroll(panel);
         }
         sealed class Volume {
@@ -294,19 +315,34 @@ namespace Clicknwin {
                 var drives=await Task.Run(()=>Volumes());
                 panel.Children.Clear();
                 if(drives.Count==0)panel.Children.Add(V.Text(L.S("Нет готовых локальных дисков","No local drives ready","没有就绪的本地驱动器"),13,"Muted"));
+                if(drives.Count>0){
+                    long totalSpace=drives.Sum(d=>d.Total),available=drives.Sum(d=>d.Free);
+                    var summary=V.Grid(-1,0);summary.Margin=V.M(0,12);
+                    V.At(summary,V.Text(L.S("Нажмите на диск или перетащите папку для анализа.","Click a drive or drop a folder to scan it.","点击磁盘或拖入文件夹进行分析。"),13,"Muted"));
+                    var bytes=Short(Format(available)+L.S(" свободно"," free"," 可用")+L.T(" из ")+Format(totalSpace),14,"Ink",true);
+                    bytes.Margin=new Thickness(10,0,0,0);V.At(summary,bytes,1);
+                    panel.Children.Add(summary);
+                }
                 foreach(var d in drives){
                     string path=d.Path,name=d.Name;
                     long total=d.Total,free=d.Free;
                     string label=(String.IsNullOrWhiteSpace(name)?L.S("Локальный диск","Local disk","本地磁盘"):name)+"  ("+path.TrimEnd('\\')+")";
-                    var row=V.Grid(58,-1,40);row.Margin=new Thickness(14,16,6,16);
-                    V.At(row,SpaceArt.Icon("disk",43));
-                    var body=new StackPanel();
+                    var row=V.Grid(80,-1,40);row.Margin=new Thickness(6,12,5,12);
+                    double ratio=Math.Max(0,Math.Min(1,1-(double)free/total));
+                    const double circumference=52*Math.PI/6;
+                    var ring=V.Grid(-1);ring.Width=ring.Height=58;
+                    V.At(ring,new System.Windows.Shapes.Ellipse{Stroke=V.B("Line"),StrokeThickness=6});
+                    var arc=new System.Windows.Shapes.Ellipse{Stroke=V.B(ratio>.9?"Alert":"Accent"),StrokeThickness=6,
+                        StrokeDashArray=new DoubleCollection{ratio*circumference,circumference},
+                        RenderTransformOrigin=new Point(.5,.5),RenderTransform=new RotateTransform(-90)};
+                    V.At(ring,arc);
+                    var percent=Short(Math.Round(ratio*100)+"%",12,"Ink",true);percent.TextAlignment=TextAlignment.Center;
+                    V.At(ring,percent);V.At(row,ring);
+                    var body=new StackPanel{VerticalAlignment=VerticalAlignment.Center};
                     var line=V.Grid(-1,0);V.At(line,Short(label,16,"Ink",true));
                     V.At(line,V.Text(Format(free)+L.S(" свободно"," free"," 可用"),13,"Muted"),1);body.Children.Add(line);
-                    double ratio=1-(double)free/total;
-                    var bar=Usage(ratio,V.B(ratio>.9?"Alert":"Accent"),7);bar.Margin=V.M(10,8);body.Children.Add(bar);
-                    body.Children.Add(Short(Format(total-free)+L.T(" из ")+Format(total)+"   ·   "+ratio.ToString("P0"),12,"Muted"));
-                    V.At(row,body,1);V.At(row,V.Icon("\uE76C",15),2);
+                    var usage=Short(Format(total-free)+L.T(" из ")+Format(total),13,"Muted");usage.Margin=V.M(4,0);body.Children.Add(usage);
+                    V.At(row,body,1);V.At(row,V.Icon("\uE9D9",15),2);
                     var button=V.Flat(row,()=>Start(path),label);
                     button.ToolTip=L.S("Анализировать ","Scan ","扫描 ")+path;V.Name(button,"space-drive-"+path[0],button.ToolTip.ToString());
                     var card=V.Box(button);card.Margin=V.M(0,10);panel.Children.Add(card);

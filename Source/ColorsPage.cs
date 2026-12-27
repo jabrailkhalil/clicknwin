@@ -16,7 +16,7 @@ namespace Clicknwin {
             return new Image{Source=IconPalette.ColorPreview(id,size,tone),Width=size,Height=size,Stretch=Stretch.Uniform};
         }
         static UIElement PaletteStrip(string id,string tone,Action<string> select,Func<string,Image> sample=null){
-            var grid=sample==null?V.Grid(-1,-1,-1,-1,-1,-1):V.Grid(-1,-1,-1,-1,-1,-1,-1);grid.Margin=V.M(8,12);
+            var grid=sample==null?V.Grid(-1,-1,-1,-1,-1,-1):V.Grid(-1,-1,-1,-1,-1,-1,-1,-1);grid.Margin=V.M(8,12);
             var options=new Dictionary<string,Border>();
             Action<string> change=value=>{
                 foreach(var pair in options){
@@ -27,7 +27,7 @@ namespace Clicknwin {
                 }
             };
             foreach(string key in sample==null?IconPalette.Tones:ShortcutArt.Tones){
-                var value=key;var n=V.Text(value=="white"?L.T("Контур"):IconPalette.Label(value),12);n.HorizontalAlignment=HorizontalAlignment.Center;n.Margin=V.M(3,0);
+                var value=key;var n=V.Text(value=="white"?L.T("Контур"):value=="mono"?L.S("Ч/Б","B&W","黑白"):IconPalette.Label(value),12);n.HorizontalAlignment=HorizontalAlignment.Center;n.Margin=V.M(3,0);
                 var b=V.Flat(V.Stack(sample==null?Sample(id,key,42):sample(key),n),()=>{change(value);select(value);},n.Text);b.ToolTip=value=="white"?L.T("Белый контур на прозрачном фоне"):L.T("Выбрать цвет · ")+n.Text;
                 V.Name(b,"color-"+key,n.Text);b.Padding=new Thickness(0,7,0,7);
                 var frame=V.Box(b,"Card",8);frame.Margin=new Thickness(2,0,2,0);
@@ -35,11 +35,63 @@ namespace Clicknwin {
             }
             change(tone);return grid;
         }
+        sealed class FolderChoice {
+            internal string Tone;
+            internal string Mark="";
+            internal bool Undo;
+        }
+        Sheet FolderChooser(string path,FolderChoice choice){
+            var w=new Sheet(this,L.T("Значок отдельной папки"),Path.GetFileName(path.TrimEnd('\\')),true);
+            var personal=FolderIcons.PersonalTarget(path);
+            string baseId=personal==null?"folder":personal.Id;
+            var top=V.Grid(65,-1,0);top.Margin=V.M(0,6);
+            var preview=new Image{Width=56,Height=56};V.At(top,preview);
+            var summary=V.Text("",15,"Ink",true);summary.Margin=new Thickness(9,0,9,0);
+            var where=OneLine(path,12,"Muted");where.Margin=new Thickness(9,2,9,0);where.ToolTip=path;
+            var info=V.Stack(summary,where);info.VerticalAlignment=VerticalAlignment.Center;V.At(top,info,1);
+            var prev=V.Btn(L.T("Вернуть прежний"),()=>{choice.Undo=true;w.DialogResult=true;});
+            prev.VerticalAlignment=VerticalAlignment.Center;V.At(top,prev,2);w.Body.Children.Add(top);
+            var tiles=new System.Windows.Controls.Primitives.UniformGrid{Columns=8};
+            var images=new List<Image>();var borders=new List<Border>();
+            Func<string,int,ImageSource> picture=(mark,n)=>mark==""?IconPalette.ColorPreview(baseId,n,choice.Tone):FolderMarks.Paint(choice.Tone,mark,n);
+            Action<bool> update=repaint=>{
+                preview.Source=picture(choice.Mark,112);
+                summary.Text=IconPalette.Label(choice.Tone)+" · "+FolderMarks.Name(choice.Mark);
+                for(int i=0;i<images.Count;i++){
+                    string mark=FolderMarks.Ids[i];
+                    if(repaint)images[i].Source=picture(mark,88);
+                    bool on=mark==choice.Mark;
+                    borders[i].SetResourceReference(Border.BorderBrushProperty,on?"Accent":"Line");
+                    borders[i].SetResourceReference(Border.BackgroundProperty,on?"Selected":"Card");
+                    borders[i].BorderThickness=new Thickness(on?2:1);borders[i].Padding=new Thickness(on?0:1);
+                }
+            };
+            w.Body.Children.Add(PaletteStrip(baseId,choice.Tone,v=>{choice.Tone=v;update(true);}));
+            var caption=V.Text(L.S("Эмблема","Symbol","图案"),14,"Ink",true);caption.Margin=V.M(1,6);w.Body.Children.Add(caption);
+            foreach(string item in FolderMarks.Ids){
+                string mark=item;var name=FolderMarks.Name(mark);
+                var sample=new Image{Width=45,Height=45};images.Add(sample);
+                var b=V.Flat(sample,()=>{choice.Mark=mark;update(false);},name);
+                b.Padding=new Thickness(1,3,1,3);b.ToolTip=name;
+                V.Name(b,"folder-mark-"+(mark==""?"base":mark),name);
+                var border=V.Box(b,"Card",9);border.Margin=new Thickness(3);
+                borders.Add(border);tiles.Children.Add(border);
+            }
+            tiles.SizeChanged+=(s,e)=>{int cols=e.NewSize.Width>=478?8:4;if(tiles.Columns!=cols)tiles.Columns=cols;};
+            w.Body.Children.Add(tiles);
+            update(true);
+            w.ActionButton(L.T("Отмена"),false,false).IsCancel=true;
+            var apply=w.ActionButton(L.T("Применить"),true,true);V.Name(apply,"folder-apply",L.T("Применить"));
+            return w;
+        }
         void IconsPage(){
-            var headingTop=V.Grid(-1,0);headingTop.Margin=V.M(0,4);
+            var headingTop=V.Grid(-1,0,0);headingTop.Margin=V.M(0,4);
             V.At(headingTop,V.Text(L.T("Цвет папок"),17,"Ink",true));
             var appButton=V.Btn(L.T("Значки программ"),()=>ProgramColors(DirectInstall.ReadPrograms()));
-            V.Name(appButton,"open-program-art",L.T("Цветные и контурные значки программ"));V.At(headingTop,appButton,1);body.Children.Add(headingTop);
+            V.Name(appButton,"open-program-art",L.T("Цветные и контурные значки программ"));V.At(headingTop,appButton,1);
+            var cache=V.Btn(L.S("Обновить кэш","Refresh cache","刷新缓存"),()=>Operate(Item("refresh"),null));
+            V.Name(cache,"refresh-icons",Item("refresh").Title);cache.ToolTip=Item("refresh").Detail;
+            cache.Margin=new Thickness(8,0,0,0);V.At(headingTop,cache,2);body.Children.Add(headingTop);
             var all=FolderIcons.PersonalFolders().Where(t=>!String.IsNullOrEmpty(t.Path)&&Directory.Exists(t.Path)).ToList();
             var checks=new Dictionary<string,CheckBox>();
             var top=V.Grid(0,-1,0,0);Action update=null;
@@ -59,7 +111,23 @@ namespace Clicknwin {
             undoButton.ToolTip=L.T("Восстановить прежние значки отмеченных папок");
             var hint=V.Text(L.T("Выберите цвет, отметьте папки ниже и нажмите «Применить»."),13,"Muted");hint.Margin=V.M(2,2);body.Children.Add(hint);
             var samples=new Dictionary<string,Image>();
-            body.Children.Add(PaletteStrip("folder",selectedTone,v=>{selectedTone=v;foreach(var pair in samples)pair.Value.Source=IconPalette.ColorPreview(pair.Key,38,v);}));
+            var miniatures=new Dictionary<string,Image>();
+            body.Children.Add(PaletteStrip("folder",selectedTone,v=>{selectedTone=v;foreach(var m in miniatures)m.Value.Source=FolderMarks.Paint(v,m.Key,64);foreach(var pair in samples)pair.Value.Source=IconPalette.ColorPreview(pair.Key,38,v);}));
+            var single=V.Grid(-1,0);
+            var examples=new StackPanel{Orientation=Orientation.Horizontal};
+            foreach(var symbol in new[]{"star","code","heart","work","school","photo"}){
+                string symbolId=symbol;
+                var icon=new Image{Width=32,Height=32,Margin=new Thickness(2,0,5,0),Source=FolderMarks.Paint(selectedTone,symbolId,64)};
+                miniatures.Add(symbolId,icon);
+                var tile=V.Flat(icon,()=>SelectedFolder(null,symbolId),FolderMarks.Name(symbolId));
+                V.Name(tile,"quick-folder-"+symbolId,FolderMarks.Name(symbolId));tile.ToolTip=FolderMarks.Name(symbolId);
+                examples.Children.Add(tile);
+            }
+            single.SizeChanged+=(s,e)=>{examples.Visibility=e.NewSize.Width<510?Visibility.Collapsed:Visibility.Visible;};
+            V.At(single,examples);
+            var gallery=V.Btn(L.S("Выбрать значок для папки…","Choose a folder icon…","选择文件夹图标…"),()=>SelectedFolder(null));
+            V.Name(gallery,"folder-picker",gallery.Content.ToString());V.At(single,gallery,1);
+            single.Margin=V.M(0,10);body.Children.Add(single);
             var heading=V.Grid(-1,0);heading.Margin=V.M(4,8);
             V.At(heading,V.Text(L.T("Где изменить значки"),15,"Ink",true));
             V.At(heading,Preset("folders",L.T("Добавить личные папки к выбору. Состояние системного набора сохранится."),()=>{
@@ -125,7 +193,7 @@ namespace Clicknwin {
                 restart.Visibility=paletteTargets.Contains("global")?Visibility.Visible:Visibility.Collapsed;
             };
             update();var panel=V.Box(pile);panel.Margin=V.M(0,12);body.Children.Add(panel);
-            FeatureGroup(L.T("Проверка и отдельные папки"),new[]{"folder","blue-view","refresh"}.Select(Item));
+            FeatureGroup(L.T("Проверка и отдельные папки"),new[]{"blue-view"}.Select(Item));
         }
         static Grid ArrowExample(bool arrow,int size){
             var icon=new Grid{Width=size,Height=size,FlowDirection=FlowDirection.LeftToRight,VerticalAlignment=VerticalAlignment.Center};

@@ -17,7 +17,7 @@ using Microsoft.Win32;
 [assembly:System.Reflection.AssemblyTitle(Clicknwin.Brand.DisplayName)]
 [assembly:System.Reflection.AssemblyProduct(Clicknwin.Brand.DisplayName)]
 [assembly:System.Reflection.AssemblyDescription("Локальная настройка Windows")]
-[assembly:System.Reflection.AssemblyVersion("0.21.0.0")]
+[assembly:System.Reflection.AssemblyVersion("0.22.0.0")]
 [assembly:System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 namespace Clicknwin {
     internal class Program {
@@ -49,9 +49,15 @@ namespace Clicknwin {
                 Skin.Apply();using(var src=new MemoryStream(Platform.Resource("theme.xaml")))
                     app.Resources.MergedDictionaries.Add((ResourceDictionary)XamlReader.Load(src));
                 if(args.Length==1 && args[0]=="--music-bar")return MusicHost.Run(app);
-                if(args.Length==1 && args[0]=="--find")return FindLink.Run(app);
+                if(args.Length==1 && (args[0]=="--find"||args[0]=="--pin-search"))return FindLink.Run(app,args[0]=="--pin-search");
                 Catalog.Init();
-                if(args.Length==0||args.Length==1&&args[0]==Shell.TrayCommand)return Shell.RunMain(app,args.Length!=0);
+                if(args.Length==0||args.Length==1&&args[0]==Shell.TrayCommand){
+                    // Upgrade only an existing folder command for this executable.
+                    // Explorer integration is optional and must not prevent startup.
+                    try{ContextMenu.RefreshFolderVerb();}
+                    catch(Exception ex){Trace.TraceWarning("Folder command: "+ex.Message);}
+                    return Shell.RunMain(app,args.Length!=0);
+                }
                 bool removal=args.Length==1&&args[0]=="--uninstall";
                 if(removal)FindLink.IdentifyUninstaller();
                 var w=new Shell(args.Length==2 && args[0]=="--folder"?args[1]:null);

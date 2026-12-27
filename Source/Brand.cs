@@ -10,7 +10,7 @@ namespace Clicknwin {
     internal static class Brand {
         internal const string DisplayName="Click’n’Win";
         internal const string LegacyName="Click'n'Win";
-        internal const string SearchName=DisplayName+" Search";
+        internal const string SearchName="Search";
         internal const string Translator="Click’n’Translate";
         // Reuse an existing installation's shortcuts and restore records without creating duplicates.
         internal static string StartupLink(string folder,string suffix){

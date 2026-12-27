@@ -51,6 +51,34 @@ namespace Clicknwin {
             var b=new Border{Child=child,CornerRadius=new CornerRadius(radius),Padding=new Thickness(padding),BorderThickness=new Thickness(line?1:0)};
             b.SetResourceReference(Border.BackgroundProperty,background);b.SetResourceReference(Border.BorderBrushProperty,"Line");return b;
         }
+        // WPF's native indeterminate bar draws an opaque light strip in dark mode.
+        // Keep the track in the palette and animate only the accent on screen.
+        internal static ProgressBar Meter(double height=4,bool indeterminate=true){
+            var bar=new ProgressBar{Height=height,IsIndeterminate=indeterminate,IsHitTestVisible=false,
+                Template=(ControlTemplate)Application.Current.FindResource("ActivityMeter")};
+            bar.SetResourceReference(Control.ForegroundProperty,"Accent");
+            bar.SetResourceReference(Control.BackgroundProperty,"Line");
+            if(indeterminate){
+                bar.IsVisibleChanged+=(s,e)=>{
+                    if(bar.IsVisible)bar.ApplyTemplate();
+                    var fill=bar.Template.FindName("PART_Indicator",bar) as Border;
+                    if(fill==null)return;
+                    fill.OpacityMask=null;
+                    if(!bar.IsVisible)return;
+                    var motion=new TranslateTransform();
+                    var mask=new LinearGradientBrush{StartPoint=new Point(0,0),EndPoint=new Point(1,0),RelativeTransform=motion};
+                    mask.GradientStops.Add(new GradientStop(Colors.Transparent,.35));
+                    mask.GradientStops.Add(new GradientStop(Colors.White,.36));
+                    mask.GradientStops.Add(new GradientStop(Colors.White,.64));
+                    mask.GradientStops.Add(new GradientStop(Colors.Transparent,.65));
+                    fill.OpacityMask=mask;
+                    if(SystemParameters.ClientAreaAnimation&&!SystemParameters.HighContrast)
+                        motion.BeginAnimation(TranslateTransform.XProperty,new System.Windows.Media.Animation.DoubleAnimation(
+                            -.65,.65,TimeSpan.FromSeconds(1.7)){RepeatBehavior=System.Windows.Media.Animation.RepeatBehavior.Forever});
+                };
+            }
+            return bar;
+        }
         internal static void OnCheck(CheckBox box,Action change){
             RoutedEventHandler changed=(s,e)=>change();
             box.Checked+=changed;box.Unchecked+=changed;

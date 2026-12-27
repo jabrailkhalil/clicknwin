@@ -68,7 +68,7 @@ namespace Clicknwin {
             V.At(summary,wrap);
             bool canChange=result.AllocationKnown&&tab!=4;
             var size=V.Text(Format(view.Measure(disk)),18,"Accent",true);size.HorizontalAlignment=HorizontalAlignment.Right;
-            var kind=Short(DiskText+(canChange?"  ⌄":""),12,"Muted");kind.HorizontalAlignment=HorizontalAlignment.Right;
+            var kind=Short(DiskText,12,"Muted");kind.HorizontalAlignment=HorizontalAlignment.Right;
             var metric=V.Flat(V.Stack(size,kind),()=>{if(canChange){disk=!disk;levels.Clear();Draw();}},DiskText);
             metric.Margin=new Thickness(0,0,9,0);metric.Padding=new Thickness(5,0,5,0);
             metric.ToolTip=(disk?DiskHint:SizeHint)+(canChange?"\n"+(disk?Logical:OnDisk)+"   "+Format(view.Measure(!disk)):"");
@@ -184,7 +184,7 @@ namespace Clicknwin {
             e.Handled=true;
         }
         Grid Columns(){
-            var grid=V.Grid(-1,-.48,92,76,38);grid.ClipToBounds=true;
+            var grid=V.Grid(-1,-.48,92,76,72);grid.ClipToBounds=true;
             grid.SizeChanged+=(s,e)=>{
                 bool small=e.NewSize.Width<610||tab==2||tab==4;
                 grid.ColumnDefinitions[3].Width=new GridLength(small?0:76);
@@ -244,7 +244,7 @@ namespace Clicknwin {
             };
             if(tab==0&&folder!=null&&(folder.Children!=null||folder.Leaves!=null)){
                 bool open=expanded.Contains(folder);
-                var expand=Glyph("space-toggle",open?"\uE70D":"\uE76C",open?L.S("Свернуть","Collapse","折叠"):L.S("Развернуть","Expand","展开"),()=>Toggle(e));
+                var expand=Glyph("space-toggle",open?"\uE738":"\uE710",open?L.S("Свернуть","Collapse","折叠"):L.S("Развернуть","Expand","展开"),()=>Toggle(e));
                 expand.Width=28;((TextBlock)expand.Content).FontSize=12;
                 V.At(name,expand,1);
             }
@@ -289,10 +289,13 @@ namespace Clicknwin {
                 count.Margin=new Thickness(0,0,7,0);count.ClipToBounds=true;V.At(grid,count,3);
             }
             if(e.Group!=null){
-                V.At(grid,Glyph("space-show-type","\uE76C",FilesLabel+"  "+TypeName(e.Group),()=>Choose(e)),4);
+                V.At(grid,Glyph("space-show-type","\uE8FD",FilesLabel+"  "+TypeName(e.Group),()=>Choose(e)),4);
                 return grid;
             }
-            var reveal=Glyph("space-locate","\uE838",Explore,()=>Locate(e));reveal.Focusable=false;V.At(grid,reveal,4);
+            var actions=V.Grid(34,34);
+            var copy=Glyph("space-copy","\uE8C8",Copy,()=>CopyPath(e.Location));copy.Width=32;
+            var reveal=Glyph("space-locate","\uE8B7",Explore,()=>Locate(e));reveal.Width=32;
+            V.At(actions,copy);V.At(actions,reveal,1);V.At(grid,actions,4);
             grid.ContextMenu=EntryMenu(e);
             return grid;
         }

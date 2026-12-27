@@ -2,20 +2,47 @@ using System;
 using System.IO;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Automation;
+using System.Windows.Input;
+using System.Windows.Threading;
 
 namespace Clicknwin {
     internal partial class Shell {
         int programSection;
         Border purchaseBar;
-        void ProgramTabs(){
-            Heading(L.T("Программы"),null);
+        static bool KeyboardInteraction{get{return InputManager.Current.MostRecentInputDevice is KeyboardDevice;}}
+        void StoreMouseRelease(Button button){
+            button.Click+=(sender,args)=>{
+                if(button.IsKeyboardFocused&&InputManager.Current.MostRecentInputDevice is System.Windows.Input.MouseDevice){
+                    // Window restores its last logical child on Focus unless cleared first.
+                    FocusManager.SetFocusedElement(this,null);
+                    Keyboard.Focus(this);
+                }
+            };
+        }
+        static void StoreSelection(Button item,bool selected){
+            AutomationProperties.SetItemStatus(item,selected?L.S("Выбрано","Selected","已选择"):"");
+        }
+        // A redraw detaches the old button and WPF moves keyboard focus to Shell.
+        // Wait for layout, but never override a mouse click or a newer focus request.
+        void RestoreStoreFocus(FrameworkElement next){
+            if(next==null)return;
+            Dispatcher.BeginInvoke(DispatcherPriority.Loaded,new Action(()=>{
+                var current=Keyboard.FocusedElement as FrameworkElement;
+                if(IsActive&&KeyboardInteraction&&next.IsVisible&&next.IsEnabled&&
+                   (current==null||current==this||!current.IsLoaded||!current.IsVisible||!current.IsEnabled))next.Focus();
+            }));
+        }
+        void ProgramTabs(string focusedId){
+            Heading(StoreTitle,null);
             var tabs=V.Grid(-1,-1,-1);
             var labels=new[]{L.S("Подборка","Featured","精选"),PackageShelf.Title,L.S("Обновления","Updates","应用更新")};
             var ids=new[]{"featured","library","updates"};
-            var glyphs=new[]{"\uE734","\uE719","\uE895"};
+            var glyphs=new[]{"\uE734","\uE80A","\uE895"};
             for(int i=0;i<3;i++){
                 int pos=i;bool active=pos==programSection;
                 var text=OneLine(labels[i],14,active?"Ink":"Muted",active);
@@ -27,107 +54,69 @@ namespace Clicknwin {
                     CancelInspection();inspectionError=null;programSection=pos;Render();
                 },labels[i]);
                 tab.Height=36;V.Name(tab,"program-"+ids[i],labels[i]);
+                StoreMouseRelease(tab);
+                StoreSelection(tab,active);
                 if(active)tab.SetResourceReference(Control.BackgroundProperty,"Selected");
                 V.At(tabs,tab,i);
+                if(focusedId=="program-"+ids[i])RestoreStoreFocus(tab);
             }
             var strip=V.Box(tabs,"Card",10,3);strip.Margin=V.M(0,12);shelf.Children.Add(strip);
         }
         string shelfQuery="",shelfGroup;
         readonly HashSet<string> packageChoices=new HashSet<string>();
-        FrameworkElement XynapseRow(double inset,bool compact){
-            string exe=PackageShelf.FindIde();
-            var row=V.Grid(compact?36:43,-1,108,36);row.Margin=new Thickness(inset,9,7,9);
-            var art=PackageArt.Logo(PackageShelf.Ide,PackageShelf.Ide);art.HorizontalAlignment=HorizontalAlignment.Left;V.At(row,art);
-            string desc=L.S("Среда разработки с ИИ · открытый код","Open-source IDE with AI assistance","开源 AI 开发环境");
-            var label=V.Stack(OneLine("Xynapse",14,"Ink",true),OneLine(desc,12,"Muted"));label.ToolTip=desc;V.At(row,label,1);
-            var action=V.Btn(exe==null?L.T("Установить"):L.T("Открыть"),()=>{
-                if(exe==null)InstallSelected(new[]{PackageShelf.All[0]});
-                else try{Platform.EnsureNormal(exe);Platform.Open(exe);}catch(Exception ex){Error("Xynapse",ex);}
-            });
-            action.Padding=new Thickness(5,4,5,4);action.Height=32;
-            V.Name(action,"tray-xynapse","Xynapse · "+action.Content);V.At(row,action,2);
-            V.At(row,V.IconButton("\uE946",L.S("О проекте Xynapse","About Xynapse","关于 Xynapse"),()=>Platform.Open("https://github.com/jabrailkhalil/xynapse")),3);
-            return row;
-        }
-        void PackageBrowser(){
-            var head=V.Grid(-1,0);head.Margin=V.M(0,10);shelf.Children.Add(head);
-            string prompt=L.S("Поиск по каталогу","Search catalog","搜索目录");
-            var input=new TextBox{Text=shelfQuery,ToolTip=prompt,Height=36,Padding=new Thickness(34,4,36,4)};
-            V.Name(input,"catalog-query",prompt);
-            var hint=OneLine(prompt,13,"Muted");hint.Margin=new Thickness(35,0,5,0);hint.IsHitTestVisible=false;
-            var field=new Grid();field.Children.Add(input);field.Children.Add(hint);V.At(head,field);
-            var lens=V.Icon("\uE721",15);lens.Margin=new Thickness(11,0,0,0);lens.HorizontalAlignment=HorizontalAlignment.Left;lens.IsHitTestVisible=false;field.Children.Add(lens);
-            var reset=V.IconButton("\uE711",L.S("Очистить поиск","Clear search","清除搜索"),()=>{input.Clear();input.Focus();});
-            reset.HorizontalAlignment=HorizontalAlignment.Right;reset.Height=30;reset.Width=30;reset.Margin=new Thickness(3,0,3,0);field.Children.Add(reset);
-            Button group=null;
-            Action draw=null;
-            var category=OneLine("",13);category.Margin=new Thickness(6,0,7,0);
-            var groupContent=V.Grid(-1,19);V.At(groupContent,category);V.At(groupContent,V.Icon("\uE70D",11),1);
-            group=V.Flat(groupContent,()=>{
-                var menu=SpaceView.Menu(group);int i=0;
-                foreach(string key in new string[]{null}.Concat(PackageShelf.All.Select(p=>p.Group).Distinct().OrderBy(PackageShelf.GroupName))){
-                    string id=key;
-                    SpaceView.Command(menu,"catalog-group-"+(i++),PackageShelf.GroupName(id),()=>{shelfGroup=id;draw();});
-                }
-                menu.IsOpen=true;
-            },PackageShelf.GroupName(null));
-            group.SetResourceReference(Control.BackgroundProperty,"Button");
-            group.Width=182;group.Height=36;group.Padding=new Thickness(6,0,7,0);
-            group.Margin=new Thickness(10,0,0,0);V.At(head,group,1);
-            var install=V.Btn("",()=>InstallSelected(PackageShelf.All.Where(p=>packageChoices.Contains(p.Id)).ToArray()),true);
-            V.Name(install,"catalog-install",L.T("Установить"));
-            var bar=V.Grid(-1,0,0);bar.Margin=new Thickness(14,8,9,8);purchaseBar.Child=V.Box(bar);
-            V.At(bar,install,2);
-            var selection=OneLine("",13,"Ink",true);V.At(bar,selection);
-            var clear=V.Flat(V.Text(L.S("Снять выбор","Clear selection","清空选择"),13,"Muted"),()=>{packageChoices.Clear();draw();},L.T("Снять выбор"));
-            clear.Padding=new Thickness(9,3,9,3);clear.Margin=new Thickness(4,0,7,0);V.At(bar,clear,1);
-            Action update=()=>{
-                selection.Text=L.T("Выбрано · ")+packageChoices.Count;
-                install.Content=L.T("Установить");install.IsEnabled=packageChoices.Count>0;
-                purchaseBar.Visibility=packageChoices.Count>0?Visibility.Visible:Visibility.Collapsed;
-            };
-            draw=()=>{
-                body.Children.Clear();scroll.ScrollToTop();shelfQuery=input.Text;
-                hint.Visibility=shelfQuery.Length==0?Visibility.Visible:Visibility.Collapsed;
-                reset.Visibility=shelfQuery.Length==0?Visibility.Collapsed:Visibility.Visible;
-                category.Text=PackageShelf.GroupName(shelfGroup);group.ToolTip=category.Text;V.Name(group,"catalog-group",category.Text);
-                var matches=PackageShelf.Filter(shelfQuery,shelfGroup)
-                    .OrderBy(p=>p.Name.TrimStart('.'),StringComparer.CurrentCultureIgnoreCase).ToArray();
-                hint.Text=prompt+"  ·  "+matches.Length;
-                update();
-                if(matches.Length==0){body.Children.Add(V.Text(L.S("Измените запрос или категорию.","Change the query or category.","请更改查询或类别。"),14,"Muted"));return;}
-                var stack=new StackPanel();body.Children.Add(V.Box(stack));int limit=0;
-                Action more=null;var next=V.Btn(L.S("Показать ещё","Show more","显示更多"),()=>more());
-                next.Margin=V.M(10,0);body.Children.Add(next);
-                more=()=>{
-                    foreach(var item in matches.Skip(limit).Take(32)){
-                        if(limit++!=0)stack.Children.Add(V.Rule());
-                        var box=Choice("",packageChoices.Contains(item.Id));V.Name(box,"package-"+item.Id,item.Name);
-                        string src=item.Id==PackageShelf.Ide?"GitHub · Windows x64":item.Id.StartsWith("msstore:")?"Microsoft Store":"WinGet";
-                        var note=OneLine(PackageShelf.GroupName(item.Group)+"   ·   "+src,12,"Muted");
-                        var text=V.Stack(OneLine(item.Name,14,"Ink",true),note);
-                        if(item.Hint!=null)text.Children.Insert(1,V.Text(item.Hint,12,"Muted"));
-                        var row=V.Grid(43,-1);row.Margin=new Thickness(4,0,0,0);
-                        V.At(row,PackageArt.Logo(item.Id,item.Name));V.At(row,text,1);
-                        box.HorizontalContentAlignment=HorizontalAlignment.Stretch;box.Content=row;box.ToolTip=item.Name+"\n"+item.Id;
-                        var line=V.Grid(-1,38);line.Margin=new Thickness(14,0,9,0);
-                        box.Margin=new Thickness(0,9,5,9);V.At(line,box);
-                        var info=V.IconButton("\uE946",L.S("Источник и тип установки","Source and installer type","来源和安装类型"),()=>PackageDetails(item));
-                        V.Name(info,"package-info-"+item.Id,item.Name+" · "+info.ToolTip);V.At(line,info,1);stack.Children.Add(line);
-                        V.OnCheck(box,()=>{if(Marked(box))packageChoices.Add(item.Id);else packageChoices.Remove(item.Id);update();});
+        // Keep the exact assets the user was shown, per confirmation only.
+        // Closing the sheet cancels metadata work and never starts a download.
+        static void CheckCatalogReleases(Sheet sheet,Dictionary<string,TextBlock> pending,Button confirm,Action<StoreRelease> portable){
+            var chosen=new Dictionary<string,StoreRelease>();sheet.Tag=chosen;
+            if(pending.Count==0)return;
+            var stop=new CancellationTokenSource();
+            var token=stop.Token;
+            sheet.Closed+=(sender,e)=>stop.Cancel();
+            if(confirm!=null)confirm.IsEnabled=false;
+            sheet.Loaded+=async(sender,e)=>{
+                await Task.WhenAll(pending.Select(async item=>{
+                    try{
+                        var release=await Task.Run(()=>StoreRelease.Resolve(item.Key,token),token);
+                        if(token.IsCancellationRequested)return;
+                        chosen[item.Key]=release;
+                        if(portable!=null)portable(release);
+                        item.Value.Text=release.Summary;
+                    }catch(OperationCanceledException){}
+                    catch(Exception ex){
+                        if(token.IsCancellationRequested)return;
+                        item.Value.Text=ex is IOException?ex.Message:StoreRelease.Unavailable().Message;
+                        item.Value.SetResourceReference(TextBlock.ForegroundProperty,"Alert");
                     }
-                    next.Visibility=matches.Length>limit?Visibility.Visible:Visibility.Collapsed;
-                };more();
+                }));
+                if(!token.IsCancellationRequested&&confirm!=null)confirm.IsEnabled=chosen.Count==pending.Count&&chosen.Values.All(r=>r.Setup!=null);
             };
-            input.TextChanged+=(s,e)=>draw();draw();
         }
-        static string PackageType(string id){
-            if(id==PackageShelf.Ide)return "EXE · x64";
+        static Action<StoreRelease> PortableChoice(Sheet owner,PackageShelf item,Action selected){
+            var product=PortableRelease.For(item.PortableKey);
+            var row=V.Grid(-1,0);row.Margin=V.M(12,5);
+            var note=V.Text(product.Hint,13,"Muted");V.At(row,note);
+            var button=V.Btn("Portable…",()=>{selected();owner.DialogResult=false;});
+            V.Name(button,"catalog-portable",product.Name+" Portable · "+L.T("Выбрать папку"));
+            button.Margin=new Thickness(12,0,0,0);button.VerticalAlignment=VerticalAlignment.Center;
+            button.ToolTip=product.Hint;
+            button.IsEnabled=false;
+            V.At(row,button,1);owner.Body.Children.Add(row);
+            return release=>{
+                if(release.Portable==null){note.Text=StoreRelease.BadData().Message;return;}
+                var pinned=product.Bind(release,false);
+                note.Text=release.Version+" · "+pinned.Hint;
+                button.ToolTip=note.Text;button.IsEnabled=true;
+            };
+        }
+        static string PackageType(string id,CancellationToken cancel){
+            if(PortableRelease.For(id)!=null)return "EXE · x64";
             if(id.StartsWith("msstore:"))return "Microsoft Store";
-            var result=Packages.RunWinget(Packages.WinGetPath(),"show --exact --source winget --disable-interactivity --id "+id);
-            if(result.Code!=0)return null;
-            var match=System.Text.RegularExpressions.Regex.Match(result.Text,
-                @"(?im)^[ \t]*(?:Installer Type|Тип установщика|Тип установки|Тип пакета|安装程序类型|安装器类型|安裝程式類型)[ \t]*[:：][ \t]*([a-z0-9._+-]+(?:[ ]*\([a-z0-9._+-]+\))?)[ \t]*\r?$");
+            var result=Packages.ReadWinget(Packages.WinGetPath(),"show --exact --source winget --disable-interactivity --id "+id,cancel);
+            return result.Code==0?ParseInstallerType(result.Text):null;
+        }
+        static string ParseInstallerType(string text){
+            var match=System.Text.RegularExpressions.Regex.Match(text,
+                @"(?im)^[ \t]*(?:Installer Type|Тип установщика|Тип установки|Тип пакета|Installertyp|Tipo de instalador|Type du programme d['’]installation|安装程序类型|安装器类型|安裝程式類型)[ \t\u00a0\u202f]*[:：][ \t]*([a-z0-9._+-]+(?:[ ]*\([a-z0-9._+-]+\))?)[ \t]*\r?$");
             return match.Success?match.Groups[1].Value:null;
         }
         static string InstallationKind(string type){
@@ -142,62 +131,172 @@ namespace Clicknwin {
                 default:return L.S("Тип установки · ","Installer type · ","安装类型 · ")+type;
             }
         }
-        void PackageDetails(PackageShelf item){
-            string source=item.Id==PackageShelf.Ide?"GitHub · jabrailkhalil/xynapse":item.Id.StartsWith("msstore:")?item.Id:"WinGet · "+item.Id;
-            var details=new Sheet(this,item.Name,source);
+        bool PackageDetails(PackageShelf item,bool detailsOnly=false){
+            string version=null;
+            bool waiting=Packages.PendingRestart(item.Id);
+            bool local=storeInventory!=null&&storeInventory.TryGetValue(item.Id,out version);
+            bool selected=packageChoices.Contains(item.Id);
+            bool canPick=!detailsOnly&&!waiting&&!local&&storeRead==null&&!busy;
+            var details=new Sheet(this,item.Name,item.Hint);
+            var identity=V.Grid(44,-1);
+            V.At(identity,CatalogLogo(item));
+            string source=item.IsIde?"GitHub · jabrailkhalil/xynapse":
+                item.Source+" · "+(item.Source=="Microsoft Store"?item.Id.Substring(8):item.Id);
+            string label=L.S("Источник в каталоге","Catalog source","目录来源");
+            var caption=V.Stack(V.Text(label,12,"Muted"),V.Text(source,14,"Ink",true));
+            V.At(identity,caption,1);identity.Margin=V.M(4,12);
+            details.Body.Children.Add(identity);
+            if(local||waiting){
+                string status=waiting?Packages.AwaitingRestart:storeFailed.Contains(item.Id)?
+                    L.S("Есть в Windows · установка не подтверждена","Found in Windows · setup unconfirmed","Windows 已检测到，安装未确认"):L.T("Установлено");
+                if(!waiting&&!String.IsNullOrWhiteSpace(version))status+=" · "+version;
+                var state=V.Text(status,13,waiting||storeFailed.Contains(item.Id)?"Alert":"Good",true);
+                state.Margin=V.M(0,10);details.Body.Children.Add(state);
+            }
+            details.Body.Children.Add(V.Rule());
             var kind=V.Text(L.S("Проверяем тип установки…","Checking installer type…","正在检查安装类型…"),14,"Ink",true);
-            kind.Margin=V.M(4,8);details.Body.Children.Add(kind);
-            details.Body.Children.Add(V.Text(L.S("Обычный установщик может менять реестр. Для portable WinGet тоже может создать запись удаления, а само приложение — сохранить настройки.",
-                "An installer can change the registry. Even for a portable app, WinGet may register an uninstall entry and the app may save settings.",
-                "安装程序可能更改注册表。即使是便携版，WinGet 也可能创建卸载项，应用也可能保存设置。"),13,"Muted"));
-            details.ActionButton(L.T("Закрыть"),false,false).IsCancel=true;
-            details.Loaded+=async(s,e)=>{
-                string type=null;try{type=await Task.Run(()=>PackageType(item.Id));}catch(Exception){}
-                if(!details.IsVisible)return;
-                kind.Text=InstallationKind(type);
-            };
-            details.ShowDialog();
+            V.Name(kind,"catalog-installer",label);kind.Margin=V.M(11,7);details.Body.Children.Add(kind);
+            details.Body.Children.Add(V.Text(local?
+                L.S("Указан установщик из каталога. Эта копия могла быть установлена другим способом.",
+                    "This is the installer in the catalog. Your copy may have come from a different source.",
+                    "此处为目录中的安装程序。当前副本可能来自其他来源。"):
+                StoreRelease.KeyOf(item.Id)!=null?
+                PortableRelease.Text("Проверим размер и SHA-256 файла перед установкой.","The file size and SHA-256 are verified before installation.",
+                    "安装前将检查文件大小和 SHA-256。","Vor der Installation werden Größe und SHA-256 geprüft.",
+                    "La taille et le SHA-256 seront vérifiés avant l’installation.","Se comprobarán el tamaño y el SHA-256 antes de instalar."):
+                item.Source=="Microsoft Store"?
+                L.S("WinGet установит приложение из Microsoft Store. Для некоторых приложений нужен вход в магазин.",
+                    "WinGet installs this app from Microsoft Store. Some apps require you to sign in to the store.",
+                    "WinGet 将从 Microsoft Store 安装此应用。部分应用需要登录商店。"):
+                L.S("Обычный установщик может менять реестр. Для portable WinGet тоже может создать запись удаления, а само приложение — сохранить настройки.",
+                    "An installer can change the registry. Even for a portable app, WinGet may register an uninstall entry and the app may save settings.",
+                    "安装程序可能更改注册表。即使是便携版，WinGet 也可能创建卸载项，应用也可能保存设置。"),13,"Muted"));
+            bool portable=false;
+            Action<StoreRelease> bind=null;
+            StoreRelease exact=null;
+            if(item.PortableKey!=null&&!busy&&!waiting&&PortableRelease.Find(item.PortableKey)==null){
+                details.Body.Children.Add(V.Rule());
+                bind=PortableChoice(details,item,()=>portable=true);
+            }
+            details.ActionButton(L.T("Закрыть"),false,!canPick).IsCancel=true;
+            if(canPick){
+                string edit=selected?L.S("Убрать из списка","Remove from selection","取消选择"):L.S("Выбрать для установки","Select for installation","选择安装");
+                V.Name(details.ActionButton(edit,true,true),"catalog-choose",edit);
+            }
+            using(var query=new CancellationTokenSource()){
+                var token=query.Token;
+                if(StoreRelease.KeyOf(item.Id)!=null)
+                    CheckCatalogReleases(details,new Dictionary<string,TextBlock>{{item.Id,kind}},null,r=>{exact=r;if(bind!=null)bind(r);});
+                else details.Loaded+=async(s,e)=>{
+                    string type=null;try{type=await Task.Run(()=>PackageType(item.Id,token));}catch(Exception){}
+                    if(details.IsVisible)kind.Text=item.Source=="Microsoft Store"?item.Source:item.PortableKey!=null?"EXE · x64":InstallationKind(type);
+                };
+                bool accepted;
+                try{accepted=details.ShowDialog()==true;}finally{query.Cancel();}
+                if(portable){TransferPortable(item.PortableKey,false,exact);return false;}
+                if(!accepted||!canPick)return false;
+            }
+            if(selected)packageChoices.Remove(item.Id);else packageChoices.Add(item.Id);
+            return true;
         }
         void InstallSelected(PackageShelf[] items){
             if(items.Length==0||busy)return;
+            items=items.Select(p=>PackageShelf.ById(p.Id)).Where(p=>p!=null&&!p.Included&&!Packages.PendingRestart(p.Id)).Distinct().ToArray();
+            if(items.Length==0)return;
             string title=L.T("Установить")+" · "+items.Length;
-            bool winget=items.Any(p=>p.Id!=PackageShelf.Ide);
+            bool portable=false;
+            var preview=PackagePreview(items,title,()=>portable=true);
+            var selected=(Dictionary<string,StoreRelease>)preview.Tag;
+            if(preview.ShowDialog()!=true){
+                if(portable)TransferPortable(items[0].PortableKey,false,selected[items[0].Id]);
+                return;
+            }
+            RunAction(title,()=>RunCatalogInstall(items,selected));
+        }
+        Sheet PackagePreview(PackageShelf[] items,string title,Action choosePortable){
+            bool winget=items.Any(p=>!p.Ours);
             string about=winget?L.S("WinGet установит выбранные пакеты с принятием условий источников и приложений. Уже установленные версии будут пропущены.",
                 "WinGet will accept the source and app agreements and skip installed packages.","WinGet 将接受源和应用许可协议并跳过已安装的软件。"):"";
-            var preview=new Sheet(this,title,about,true);
-            if(items.Any(p=>!p.Id.StartsWith("msstore:"))){
+            bool onePortable=items.Length==1&&items[0].PortableKey!=null;
+            var preview=new Sheet(this,onePortable?items[0].Name:title,about,!onePortable);
+            if(!onePortable&&items.Any(p=>!p.Id.StartsWith("msstore:")&&p.Id!=PackageShelf.Beam)){
                 var tip=V.Text(L.S("Для распознанных программ сравним реестр до и после установки. При удалении предложим очистить подтверждённые остатки с резервной копией.",
                     "For recognized apps we compare registry entries before and after setup. During uninstall you can back up and remove verified leftovers.",
                     "将对比受支持应用安装前后的注册表项。卸载时可备份并清理已验证的残留。"),13,"Muted");
                 tip.Margin=V.M(0,10);preview.Body.Children.Add(tip);
             }
+            var pending=new Dictionary<string,TextBlock>();
             foreach(var item in items){
-                string source=item.Id==PackageShelf.Ide?"GitHub · jabrailkhalil/xynapse · 1.108.1 · x64 · 209 MB":item.Id;
-                var row=V.Grid(43,-1);row.Margin=V.M(5,5);V.At(row,PackageArt.Logo(item.Id,item.Name));
-                V.At(row,V.Stack(V.Text(item.Name,14,"Ink",true),V.Text(source,12,"Muted")),1);preview.Body.Children.Add(row);
+                bool github=StoreRelease.KeyOf(item.Id)!=null;
+                var source=V.Text(github?"GitHub · "+L.T("Проверяем…"):item.Id,12,"Muted");
+                if(github)pending.Add(item.Id,source);
+                var row=V.Grid(43,-1);row.Margin=V.M(5,5);V.At(row,CatalogLogo(item));
+                V.At(row,V.Stack(V.Text(onePortable?L.S("Обычная установка","Standard installation","普通安装"):item.Name,14,"Ink",true),source),1);preview.Body.Children.Add(row);
+            }
+            Action<StoreRelease> bind=null;
+            if(onePortable){
+                preview.Body.Children.Add(V.Rule());
+                bind=PortableChoice(preview,items[0],choosePortable);
             }
             preview.ActionButton(L.T("Отмена"),false,false).IsCancel=true;
-            preview.ActionButton(L.T("Установить"),true,true);
-            if(preview.ShowDialog()!=true)return;
-            RunAction(title,async()=>{
-                var report=new List<string>();int bad=0;
+            var confirm=preview.ActionButton(L.T("Установить"),true,true);
+            V.Name(confirm,"catalog-confirm",title);
+            CheckCatalogReleases(preview,pending,confirm,bind);
+            return preview;
+        }
+        async Task<Outcome> RunCatalogInstall(PackageShelf[] items,Dictionary<string,StoreRelease> selected){
+            using(var cancel=new CancellationTokenSource()){
+                var report=new List<string>();int bad=0,existing=0,waiting=0;
+                var show=PackageProgress(cancel,items.Length,false);
                 foreach(var item in items){
-                    SetStatus((report.Count+1)+" / "+items.Length+"   ·   "+item.Name);
+                    if(cancel.IsCancellationRequested)break;
+                    show(report.Count,item.Name,item.Name+" · "+item.Id);
                     try{
                         string status=await Task.Run(()=>{
+                            cancel.Token.ThrowIfCancellationRequested();
+                            if(item.Included)return L.T("Уже установлено");
+                            StoreRelease release;selected.TryGetValue(item.Id,out release);
+                            if(item.Direct!=null)return InstallCatalogProduct(item.Direct,cancel.Token,release);
+                            if(item.Id==PackageShelf.Light){
+                                if(PackageShelf.FindLight()!=null)return L.T("Уже установлено");
+                                cancel.Token.ThrowIfCancellationRequested();
+                                PackageShelf.InstallEdition(item.Id,cancel.Token,release);return L.T("Готово");
+                            }
                             if(item.Id==PackageShelf.Ide){
                                 if(PackageShelf.FindIde()!=null)return L.T("Уже установлено");
-                                PackageShelf.InstallIde();return L.T("Готово");
+                                cancel.Token.ThrowIfCancellationRequested();
+                                PackageShelf.InstallEdition(item.Id,cancel.Token,release);return L.T("Готово");
                             }
-                            string raw=Packages.NamedPackage(item.Id);
+                            string raw=Packages.NamedPackage(item.Id,cancel.Token);
+                            if(Packages.PendingRestart(item.Id))return Packages.AwaitingRestart;
                             if(raw.StartsWith(L.T("Уже установлено: "),StringComparison.Ordinal))return L.T("Уже установлено");
-                            return raw.Contains(L.T("Требуется перезагрузка."))?L.T("Требуется перезагрузка."):L.T("Готово");
+                            return L.T("Готово");
                         });
+                        if(status==L.T("Уже установлено"))existing++;
+                        if(status==Packages.AwaitingRestart)waiting++;
+                        else storeConfirmed.Add(item.Id);
                         report.Add(item.Name+"   ·   "+status);packageChoices.Remove(item.Id);
-                    }catch(Exception ex){bad++;report.Add(item.Name+"   ·   "+ex.GetBaseException().Message);}
+                    }catch(Exception ex){
+                        if(ex is OperationCanceledException&&cancel.IsCancellationRequested)break;
+                        storeFailed.Add(item.Id);
+                        bad++;report.Add(item.Name+"   ·   "+ex.GetBaseException().Message);
+                    }
                 }
-                installed=null;return new Outcome(String.Join("\r\n",report),(items.Length-bad)+" / "+items.Length,true,true){Partial=bad>0};
-            });
+                int done=report.Count;
+                string summary=L.T("Установлено")+" · "+(done-bad-existing-waiting)+
+                    (existing>0?"   "+L.T("Уже установлено")+" · "+existing:"")+
+                    (bad>0?"   "+L.S("Ошибок","Failed","失败")+" · "+bad:"");
+                if(done<items.Length){
+                    string skipped=L.S("Не запущено","Not started","未启动")+" · "+(items.Length-done);
+                    summary+="   "+skipped;
+                    report.AddRange(items.Skip(done).Select(x=>x.Name+"   ·   "+L.S("Не запущено","Not started","未启动")));
+                }
+                if(waiting>0)summary+="   "+Packages.AwaitingRestart+" · "+waiting;
+                storeProofAge.Restart();
+                show(done,null,summary);
+                installed=null;availableUpdates=null;
+                return new Outcome(summary+"\r\n"+String.Join("\r\n",report),summary,true,items.Length>8){Partial=bad>0||done<items.Length};
+            }
         }
     }
 }

@@ -13,15 +13,10 @@ namespace Clicknwin {
         internal bool Linked(string file,bool current){
             if(!File.Exists(file))return false;
             Platform.EnsureNormal(file);
-            dynamic shell=Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
-            try{
-                dynamic link=shell.CreateShortcut(file);
-                try{
-                    string target=link.TargetPath;
-                    return (string)link.Arguments==Arguments&&(String.Equals(target,Platform.Exe,StringComparison.OrdinalIgnoreCase)
-                        ||!current&&String.Equals(Path.GetFileName(target),"clicknwin.exe",StringComparison.OrdinalIgnoreCase));
-                }finally{Marshal.FinalReleaseComObject(link);}
-            }finally{Marshal.FinalReleaseComObject(shell);}
+            string target,arguments;
+            StartupList.ReadLink(file,out target,out arguments,false);
+            return arguments==Arguments&&(String.Equals(target,Platform.Exe,StringComparison.OrdinalIgnoreCase)
+                ||!current&&String.Equals(Path.GetFileName(target),"clicknwin.exe",StringComparison.OrdinalIgnoreCase));
         }
         internal bool Login(){
             if(!Linked(Link,true))return false;
@@ -40,8 +35,8 @@ namespace Clicknwin {
                 try{
                     link.TargetPath=Platform.Exe;link.Arguments=Arguments;link.WorkingDirectory=Path.GetDirectoryName(Platform.Exe);
                     link.Description=description;link.Save();
-                }finally{Marshal.FinalReleaseComObject(link);}
-            }finally{Marshal.FinalReleaseComObject(shell);}
+                }finally{Marshal.ReleaseComObject((object)link);}
+            }finally{Marshal.ReleaseComObject((object)shell);}
             if(!Linked(file,true))throw new IOException(L.S("Не удалось проверить ярлык автозапуска.","Could not verify the startup shortcut.","无法验证启动快捷方式。"));
         }
     }

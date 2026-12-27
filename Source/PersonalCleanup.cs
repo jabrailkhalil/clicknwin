@@ -8,6 +8,7 @@ using System.Runtime.InteropServices;
 namespace Clicknwin {
     internal sealed partial class CacheSweep {
         internal long BinCount;
+        BinSnapshot binSnapshot;
         internal bool Personal {get{return Id=="downloads"||Id=="recycle";}}
         internal int CleanOrder {get{return Id=="recycle"?0:Id=="downloads"?1:2;}}
         internal string DownloadRoot;
@@ -21,9 +22,14 @@ namespace Clicknwin {
             ct.ThrowIfCancellationRequested();
             if(id=="downloads")return ScanDownloads(Platform.Known(DownloadId),ct);
             if(id!="recycle")throw new ArgumentException("id");
-            var bin=new CacheSweep(id,L.S("Корзина","Recycle Bin","回收站"),
+            return RecycleScan(BinSnapshot.Read(ct));
+        }
+        static CacheSweep RecycleScan(BinSnapshot snapshot){
+            var bin=new CacheSweep("recycle",L.S("Корзина","Recycle Bin","回收站"),
                 L.S("Удалить содержимое безвозвратно со всех дисков.","Permanently empty your Recycle Bin on all drives.","永久清空所有驱动器上的个人回收站。"),"\uE74D"){Manual=true};
-            if(!TrayBin.ReadSize(out bin.BinCount,out bin.Size)){bin.Size=bin.BinCount=0;bin.Skipped++;}
+            bin.binSnapshot=snapshot;
+            if(bin.binSnapshot==null)bin.Skipped++;
+            else{bin.BinCount=bin.binSnapshot.Count;bin.Size=bin.binSnapshot.Bytes;}
             return bin;
         }
         static bool SafeDownloads(string path){
@@ -41,10 +47,9 @@ namespace Clicknwin {
             }
             return true;
         }
-        sealed class DownloadFile:TempFile {internal DateTime Created;}
+        sealed class DownloadFile:TempFile {}
         static bool FinishedFile(FileInfo f){
-            const FileAttributes cloud=(FileAttributes)(0x40000|0x400000); // recall on open/data access
-            return f.Exists&&(f.Attributes&(Unsafe|FileAttributes.Hidden|FileAttributes.Directory|cloud))==0 &&
+            return f.Exists&&(f.Attributes&(Unsafe|FileAttributes.Hidden))==0 &&
                 !f.Name.StartsWith(".")&&!f.Name.StartsWith("~")&&!f.Name.EndsWith("~")&&
                 !Extension(f,".tmp",".part",".crdownload",".download",".partial",".aria2",".opdownload",".filepart",".bc!",".!ut",".!qb",".temp",".td")&&
                 !File.Exists(f.FullName+".aria2")&&!File.Exists(f.FullName+".part")&&
@@ -61,7 +66,10 @@ namespace Clicknwin {
                     ct.ThrowIfCancellationRequested();
                     try{
                         if(!FinishedFile(f))continue;
-                        var file=new DownloadFile{Path=f.FullName,Length=f.Length,Modified=f.LastWriteTimeUtc,Created=f.CreationTimeUtc};
+                        var file=new DownloadFile();
+                        var state=file.Capture(f,false);
+                        if(state==TempFile.Probe.Locked){scan.Locked.Add(file);continue;}
+                        if(state!=TempFile.Probe.Ready){if(state!=TempFile.Probe.Protected)scan.Skipped++;continue;}
                         scan.Files.Add(file);scan.Size+=file.Length;
                     }catch(IOException){scan.Skipped++;}catch(UnauthorizedAccessException){scan.Skipped++;}
                 }
@@ -80,14 +88,14 @@ namespace Clicknwin {
                 Platform.EnsureNormal(file.Path);
                 var f=new FileInfo(file.Path);
                 if(!FinishedFile(f)||f.Length!=sample.Length||f.LastWriteTimeUtc!=sample.Modified||f.CreationTimeUtc!=sample.Created)return false;
-                using(var stream=f.Open(FileMode.Open,FileAccess.Read,FileShare.None))return stream.Length==sample.Length;
+                return sample.CanMove();
             }catch(IOException){return false;}catch(UnauthorizedAccessException){return false;}
         }
         internal SweepResult ExecutePersonal(IntPtr owner,HashSet<TempFile> chosen,CancellationToken ct,Action<int> progress){
             ct.ThrowIfCancellationRequested();
             if(Id=="recycle"){
-                if(TrayBin.EmptyReviewed(owner,BinCount,Size))return new SweepResult{Name=Name,Removed=(int)Math.Min(Int32.MaxValue,BinCount),Bytes=Size};
-                return new SweepResult{Name=Name,Reason=L.S("Корзина изменилась или недоступна. Обновите список.","The bin changed or is unavailable. Refresh and review it.","回收站已更改或不可用，请刷新列表。")};
+                if(TrayBin.EmptyReviewed(owner,binSnapshot,ct))return new SweepResult{Name=Name,Removed=binSnapshot.Count,Bytes=binSnapshot.Bytes};
+                return new SweepResult{Name=Name,Reason=L.S("Корзина не очищена. Проверьте её содержимое.","Bin not emptied. Review its contents.","回收站未清空，请检查其中的项目。")};
             }
             if(Id!="downloads"||chosen==null||chosen.Count==0||!SafeDownloads(DownloadRoot)||
                 !String.Equals(DownloadRoot,(Platform.Known(DownloadId)??"").TrimEnd('\\'),StringComparison.OrdinalIgnoreCase))

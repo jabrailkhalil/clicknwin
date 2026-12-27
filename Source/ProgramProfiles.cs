@@ -26,18 +26,19 @@ namespace Clicknwin {
         internal static TrayApp[] CatalogApps(){return new[]{TrayApp.Find}.Concat(TrayApp.All.Where(a=>a.Id!="everything")).Concat(DirectInstall.Browsers).ToArray();}
         internal static string[] Validate(IEnumerable<string> names,bool fromWinUtil,out int skipped){
             skipped=0;var chosen=new HashSet<string>(StringComparer.Ordinal);
-            var known=CatalogApps();
+            var known=CatalogApps().Select(x=>x.Id).Concat(new[]{PackageShelf.Ide,PackageShelf.Light})
+                .Concat(Shell.FeaturedPackages.Select(id=>"catalog:"+id)).ToArray();
             foreach(string value in names){
                 if(String.IsNullOrWhiteSpace(value)||value.Length>96)throw new InvalidDataException(L.T("Недопустимая запись в списке."));
                 string id=value;
                 if(fromWinUtil&&!WinUtil.TryGetValue(value,out id)){skipped++;continue;}
                 if(id=="ttb"){skipped++;continue;} // removed legacy tray application
                 if(id=="everything")id="find";
-                if(!known.Any(x=>x.Id==id))throw new InvalidDataException(L.T("Неизвестная программа в профиле Click’n’Win."));
+                if(!known.Contains(id))throw new InvalidDataException(L.T("Неизвестная программа в профиле Click’n’Win."));
                 chosen.Add(id);
             }
             if(chosen.Count==0)throw new InvalidDataException(L.T("В списке нет программ, поддерживаемых Click’n’Win."));
-            return known.Where(x=>chosen.Contains(x.Id)).Select(x=>x.Id).ToArray();
+            return known.Where(chosen.Contains).ToArray();
         }
         internal static void Save(string path,string[] ids){
             int skipped;

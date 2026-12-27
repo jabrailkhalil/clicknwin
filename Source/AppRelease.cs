@@ -18,6 +18,7 @@ namespace Clicknwin {
         const string Index="SHA256SUMS.txt",Zip="clicknwin-portable.zip",Installer="clicknwin-setup.msi";
         static readonly string[] Files={"ClickNWin.Search.exe","ExplorerTAP.dll","ExplorerTAP-LICENSE.md","ExplorerTAP-2026.4-source.zip","Jepri-Cursors-LICENSE.txt","clicknwin.exe"};
         internal static readonly Version Current=typeof(AppRelease).Assembly.GetName().Version;
+        internal static string DisplayVersion{get{return Current.ToString(3)+(Current.Revision>0?" preview "+Current.Revision:"");}}
         internal static bool Installed{get{return File.Exists(Path.Combine(Platform.AppDir,"installed.txt"))&&!Platform.Portable;}}
         internal static string Package{get{return Installed?Installer:Zip;}}
         internal static bool OwnInstall(InstalledApp app){
@@ -70,8 +71,39 @@ namespace Clicknwin {
             }
             if(expected[name]!=Hash(file)||expected["version.txt"]!=Hash(Encoding.ASCII.GetBytes(version.ToString(3)+"\n")))throw Invalid();
         }
+        internal static void CheckSearchClosed(string root){
+            var main=Path.Combine(root,"clicknwin.exe");
+            using(var self=Process.GetCurrentProcess()){
+                foreach(var p in Process.GetProcessesByName("clicknwin"))using(p){
+                    if(p.Id==self.Id)continue;
+                    try{
+                        if(String.Equals(p.MainModule.FileName,main,StringComparison.OrdinalIgnoreCase))
+                            throw new IOException(L.S("Закройте дополнительные окна Click’n’Win и Search и повторите обновление.","Close other Click’n’Win and Search windows and retry the update.","请关闭其他 Click’n’Win 和搜索窗口，然后重试更新。"));
+                    }catch(InvalidOperationException){}catch(System.ComponentModel.Win32Exception){}
+                }
+            }
+            var path=Path.Combine(root,"ClickNWin.Search.exe");
+            if(!File.Exists(path))return;
+            Platform.EnsureNormal(path);
+            try{using(File.Open(path,FileMode.Open,FileAccess.Read,FileShare.None)){}}
+            catch(IOException){
+                throw new IOException(L.S("Закройте отдельное окно Search и повторите обновление.","Close the standalone Search window and retry the update.","请关闭独立搜索窗口，然后重试更新。"));
+            }
+            foreach(var p in Process.GetProcessesByName("ClickNWin.Search"))using(p){
+                try{if(String.Equals(p.MainModule.FileName,path,StringComparison.OrdinalIgnoreCase))
+                    throw new IOException(L.S("Закройте отдельное окно Search и повторите обновление.","Close the standalone Search window and retry the update.","请关闭独立搜索窗口，然后重试更新。"));}
+                catch(InvalidOperationException){}catch(System.ComponentModel.Win32Exception){}
+            }
+        }
+        static void ValidateSet(string root,Version version){
+            foreach(var name in new[]{"clicknwin.exe","ClickNWin.Search.exe"}){
+                var path=Path.Combine(root,name);Platform.EnsureNormal(path);
+                if(!File.Exists(path)||new Version(FileVersionInfo.GetVersionInfo(path).FileVersion)!=version)throw Invalid();
+            }
+        }
         internal static string Stage(Version version){
             if(version<=Current)throw Invalid();
+            CheckSearchClosed(Platform.AppDir);
             string stage=Path.Combine(Platform.AppDir,".clicknwin-update");
             Platform.EnsureNormal(stage);Directory.CreateDirectory(stage);
             string name=Package;
@@ -105,7 +137,7 @@ namespace Clicknwin {
                     Platform.AtomicWrite(path,pair.Value);restored.Add(path,old);
                     if(Hash(File.ReadAllBytes(path))!=Hash(pair.Value))throw Invalid();
                 }
-                if(new Version(FileVersionInfo.GetVersionInfo(Path.Combine(root,"clicknwin.exe")).FileVersion)!=version)throw Invalid();
+                ValidateSet(root,version);
             }catch{
                 foreach(var pair in restored){
                     if(pair.Value==null)File.Delete(pair.Key);else Platform.AtomicWrite(pair.Key,pair.Value);
@@ -132,13 +164,14 @@ namespace Clicknwin {
                         try{using(File.Open(exe,FileMode.Open,FileAccess.ReadWrite,FileShare.None)){}break;}
                         catch(IOException){if(i>120)throw;Thread.Sleep(150);}
                     }
+                    CheckSearchClosed(root);
                     if(installed){
                         using(var p=Process.Start(new ProcessStartInfo(Platform.SystemExe("msiexec.exe"),"/i "+Platform.Quote(file)+" /passive /norestart"){UseShellExecute=true})){
                             p.WaitForExit();if(p.ExitCode==3010)return 0;if(p.ExitCode!=0)throw new IOException("Windows Installer · "+p.ExitCode);
                         }
                     }else ReplacePortable(root,data,version);
                 }
-                if(new Version(FileVersionInfo.GetVersionInfo(exe).FileVersion)!=version)throw Invalid();
+                ValidateSet(root,version);
                 Process.Start(new ProcessStartInfo(exe){UseShellExecute=true,WorkingDirectory=root});return 0;
             }catch(Exception e){
                 System.Windows.MessageBox.Show("Update failed. "+e.GetBaseException().Message+"\n"+Releases+"latest",Brand.DisplayName);

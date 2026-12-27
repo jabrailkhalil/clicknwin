@@ -5,13 +5,18 @@ using System.Windows.Controls.Primitives;
 
 namespace Clicknwin {
     internal sealed partial class SpaceView {
-        internal static string FindTitle {get{return L.S("Поиск файлов","Find files","文件搜索");}}
+        internal static string FindTitle {get{return Brand.SearchName;}}
         internal static System.Windows.Controls.ContextMenu Menu(Button target){
             return new System.Windows.Controls.ContextMenu{PlacementTarget=target,Placement=PlacementMode.Bottom,Style=(Style)Application.Current.FindResource("TrayPopup"),
                 Language=target.Language,FlowDirection=target.FlowDirection,FontFamily=target.FontFamily,UseLayoutRounding=true,SnapsToDevicePixels=true};
         }
-        internal static void Command(System.Windows.Controls.ContextMenu menu,string id,string label,Action handler,bool enable=true){
-            var action=new MenuItem{Header=V.Text(label,14,"Ink"),Style=(Style)Application.Current.FindResource("TrayCommand"),IsEnabled=enable};
+        internal static void Command(System.Windows.Controls.ContextMenu menu,string id,string label,Action handler,bool enable=true,bool path=false){
+            var header=V.Text(label,14,"Ink");
+            if(path){
+                header.FlowDirection=FlowDirection.LeftToRight;
+                if(menu.FlowDirection==FlowDirection.RightToLeft)header.TextAlignment=TextAlignment.Right;
+            }
+            var action=new MenuItem{Header=header,Style=(Style)Application.Current.FindResource("TrayCommand"),IsEnabled=enable};
             V.Name(action,id,label);action.Click+=(s,e)=>{menu.IsOpen=false;handler();};menu.Items.Add(action);
         }
         internal static Style RowStyle(){

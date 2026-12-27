@@ -1,5 +1,6 @@
 ﻿param([Parameter(Mandatory=$true)][string]$Exe)
 $ErrorActionPreference='Stop'
+& (Join-Path $PSScriptRoot 'SearchEdges.ps1') -Exe $Exe
 Add-Type -AssemblyName WindowsBase,PresentationFramework,PresentationCore
 $a=[Reflection.Assembly]::LoadFrom((Resolve-Path -LiteralPath $Exe).Path)
 $st=[Reflection.BindingFlags]'Static,NonPublic'
@@ -66,6 +67,12 @@ try{
     CheckFind 'other *.ZIP' 0 1
     CheckFind '文件\cop' 1 1
     CheckFind '文件/*.bin' 1 1
+    CheckFind '件\cop' 1 0
+    CheckFind '文件\opy' 1 0
+    CheckFind ($folder+'\copy.bin') 1 1
+    CheckFind ($dir+'\文件\cop') 1 0
+    CheckFind 'Пап*文?\*.b?n' 1 1
+    CheckFind 'ext:bin;zip !文件\*.bin' 1 2
     CheckFind 'empty' 1 1
     CheckFind '' 0 0
     $abort=[Threading.CancellationTokenSource]::new()

@@ -67,20 +67,15 @@ namespace Clicknwin {
             var shortcut=V.IconButton("\uE8A7",shortcutTip,()=>ToolShortcut(false));
             V.Name(shortcut,"uninstall-add-shortcut",shortcutTip);V.At(bar,shortcut,2);
             shelf.Children.Add(bar);
-            var line=V.Grid(0,-1,0);line.Margin=V.M(0,11);
-            var tabs=new StackPanel{Orientation=Orientation.Horizontal};V.At(line,tabs);
+            var line=V.Grid(-1,0,0);line.Margin=V.M(0,11);
+            int limit=40;
+            Action draw=null;
             string[] filters={L.S("Все","All","全部"),L.S("Классические","Desktop","桌面应用"),"Store / MSIX"};
-            for(int i=0;i<filters.Length;i++){
-                int n=i;
-                var tab=V.Flat(V.Text(filters[n],13,removalType==n?"Accent":"Ink",removalType==n),()=>{removalType=n;Render();},filters[i]);
-                tab.Padding=new Thickness(10,6,10,6);tab.Margin=new Thickness(0,0,4,0);
-                if(removalType==n)tab.SetResourceReference(Control.BackgroundProperty,"Selected");
-                V.Name(tab,"uninstall-filter-"+n,filters[i]);tabs.Children.Add(tab);
-            }
+            V.At(line,FilterStrip("uninstall-filter",filters,removalType,n=>{removalType=n;limit=40;draw();scroll.ScrollToTop();}));
             var count=OneLine("",13,"Muted");count.HorizontalAlignment=HorizontalAlignment.Right;V.At(line,count,1);
             var reviewBtn=V.Btn(RemovalReports,PastRemovals);V.Name(reviewBtn,"removal-history",RemovalReports);
             reviewBtn.Margin=new Thickness(9,0,0,0);reviewBtn.Padding=new Thickness(10,4,10,4);
-            count.Margin=new Thickness(2,0,0,0);line.SizeChanged+=(s,e)=>count.Visibility=e.NewSize.Width<568?Visibility.Collapsed:Visibility.Visible;
+            count.Margin=new Thickness(2,0,0,0);line.SizeChanged+=(s,e)=>count.Visibility=e.NewSize.Width<660?Visibility.Collapsed:Visibility.Visible;
             V.At(line,reviewBtn,2);shelf.Children.Add(line);
             if(removalSummary!=null){
                 var statusRow=V.Grid(28,-1,0);V.At(statusRow,V.Icon("\uE73E",16,"Good"));
@@ -95,8 +90,6 @@ namespace Clicknwin {
                 review.Margin=V.M(0,10);V.Name(review,"uninstall-review",current.Name);body.Children.Add(review);
             }
             var host=new StackPanel();body.Children.Add(host);
-            int limit=40;
-            Action draw=null;
             draw=()=>{
                 host.Children.Clear();placeholder.Visibility=field.Text==""?Visibility.Visible:Visibility.Collapsed;
                 removalSearch=field.Text;
@@ -159,12 +152,13 @@ namespace Clicknwin {
             }
             image.HorizontalAlignment=HorizontalAlignment.Left;return image;
         }
+        static FrameworkElement InstalledIcon(System.Windows.Media.Imaging.BitmapSource source){
+            var image=new Image{Source=source,Width=29,Height=29};
+            RenderOptions.SetBitmapScalingMode(image,BitmapScalingMode.HighQuality);
+            return ContrastingIcon(image);
+        }
         static FrameworkElement RemovalIcon(InstalledApp item){
-            if(item.Image!=null){
-                var image=new Image{Source=item.Image,Width=29,Height=29};
-                RenderOptions.SetBitmapScalingMode(image,BitmapScalingMode.HighQuality);
-                return ContrastingIcon(image);
-            }
+            if(item.Image!=null)return InstalledIcon(item.Image);
             // Render a distinct monogram when the publisher provides no artwork.
             string[] colors={"#195BA6","#196E68","#6749AB","#9D3A5D","#66502B","#43567D"};
             int hash=0;foreach(char ch in item.Name)hash=(hash*31+ch)%997;
@@ -177,6 +171,18 @@ namespace Clicknwin {
             if(busy)return;
             if(AppRelease.OwnInstall(app)){RemoveSelf(app);return;}
             var plan=UninstallCatalog.Plan(app);
+            app.AutoClean=false;
+            if(app.WebApp){
+                if(plan==null){
+                    Sheet.Report(this,app.Name,L.S(
+                        "Не удалось проверить браузер или профиль веб-приложения. Удаление не запускалось. Откройте список приложений в браузере.",
+                        "The browser or web app profile could not be verified. No uninstall was started. Open the apps list in your browser.",
+                        "无法验证浏览器或 Web 应用的个人资料。未开始卸载。请在浏览器中打开应用列表。"));
+                    return;
+                }
+                if(UninstallWebApp.Confirm(this,app,plan).ShowDialog()==true)RunRemoval(app,plan);
+                return;
+            }
             bool fallback=plan==null&&!app.Store;
             string detail=app.Store?L.S("Windows удалит приложение и его данные из текущей учётной записи.","Windows will remove this app and its data for your account.","Windows 将为当前用户删除应用及其数据。"):
                 fallback?L.S("Удалите приложение в параметрах Windows и вернитесь для проверки реестра.","Uninstall in Windows Settings and return to check the registry.","请在 Windows 设置中卸载，然后返回检查注册表。"):
@@ -188,10 +194,9 @@ namespace Clicknwin {
             detail+="\r\n\r\n"+app.Source+"   "+app.Version+"\r\n"+app.Vendor+"\r\n"+(app.Store?app.Package:fallback?app.Name:plan.FileName+" "+plan.Arguments);
             string proceed=fallback?L.S("Параметры Windows","Windows Settings","Windows 设置"):L.S("Удалить","Uninstall","卸载");
             int recorded=InstallationLedger.Count(app);
-            app.AutoClean=false;
             if(recorded>0){
                 var ask=new Sheet(this,title,detail,true);
-                var auto=Choice(L.S("Автоматически убрать подтверждённые остатки из реестра","Automatically clean verified registry leftovers","自动清理已验证的注册表残留"),false);
+                var auto=Choice(L.S("Автоматически убрать подтверждённые остатки из реестра","Automatically clean verified registry leftovers","自动清理已验证的注册表残留"),true);
                 V.Name(auto,"cleanup-tracked",(auto.Content as TextBlock).Text);
                 ask.Body.Children.Add(auto);
                 ask.Body.Children.Add(V.Text(L.S("Новых записей при установке · ","Entries recorded at install · ","安装时记录的项 · ")+recorded+"\n"+
@@ -204,11 +209,18 @@ namespace Clicknwin {
                 app.AutoClean=Marked(auto);
             }else if(!Sheet.Confirm(this,title,detail,proceed))return;
             if(fallback){RemovalTraces.Capture(app);pendingRemoval=app;Render(true);try{Platform.Open("ms-settings:appsfeatures");}catch(Exception e){Error(RemovalTitle,e);}return;}
+            RunRemoval(app,plan);
+        }
+        void RunRemoval(InstalledApp app,ProcessStartInfo plan){
             RunAction(RemovalTitle+" · "+app.Name,async()=>{
                 bool gone=await Task.Run(()=>UninstallCatalog.Remove(app,plan));
                 installed=null;
                 if(!gone){
                     if(!app.Store)pendingRemoval=app;
+                    if(app.WebApp)return new Outcome(L.S(
+                        "Веб-приложение ещё зарегистрировано. Проверьте запрос в браузере. Если вы отменили удаление, ничего делать не нужно.",
+                        "The web app is still registered. Check the browser prompt. If you canceled, no action is needed.",
+                        "此 Web 应用仍已注册。请查看浏览器提示。如果已取消卸载，无需操作。"),null,true){Partial=true};
                     return new Outcome(L.S("Удаление не подтверждено. Завершите мастер и проверьте снова. Реестр не менялся.","Removal not confirmed. Finish the wizard and check again. Registry unchanged.","未确认卸载。请完成卸载向导后重试。未更改注册表。"),null,true){Partial=true};
                 }
                 return await AfterRemoval(app);
@@ -225,6 +237,14 @@ namespace Clicknwin {
         async Task<Outcome> AfterRemoval(InstalledApp app){
             pendingRemoval=null;
             string done=L.S("Удалено · ","Uninstalled · ","已卸载 · ")+app.Name;
+            // A web app may share a name with an installed desktop program.
+            // Neither that program nor the browser profile belongs to this PWA.
+            if(app.WebApp)return Receipt(done,
+                L.S("Запись удалена из реестра","Registration removed","已删除注册信息"),
+                L.S("Запись удаления веб-приложения больше не найдена. Click’n’Win не менял папки и общие настройки браузера.",
+                    "The web app’s uninstall entry is gone. Click’n’Win did not change browser folders or shared settings.",
+                    "此 Web 应用的卸载记录已消失。Click’n’Win 未更改浏览器文件夹或共享设置。")+
+                "\r\nHKCU\\"+UninstallCatalog.Branch+"\\"+app.Id);
             SetStatus(L.S("Проверяем реестр и папки приложения…","Checking registry and app folders…","正在检查注册表和应用文件夹…"),"Accent");
             string autoResult="";int removed=0;
             if(app.AutoClean){

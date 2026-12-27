@@ -6,14 +6,18 @@ using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Threading;
 using Microsoft.Win32;
 
 namespace Clicknwin {
-    internal class TempFile {
+    internal partial class TempFile {
         public string Path;public long Length;public DateTime Modified;
     }
     internal class TempScan {
-        public readonly List<TempFile> Files=new List<TempFile>(); public int Skipped;
+        public readonly List<TempFile> Files=new List<TempFile>();
+        internal readonly List<TempFile> Locked=new List<TempFile>();
+        public int Skipped;
+        internal long Recent;
         public long Bytes {get{return Files.Sum(f=>f.Length);}}
         internal static string Root {get{return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Temp");}}
         internal static TempScan Scan(string root){return Inspect(root,false);}
@@ -23,27 +27,37 @@ namespace Clicknwin {
             throw new ArgumentException(L.T("Неизвестный каталог кэша."));
         }
         internal static TempScan Inspect(string root,bool updateCache){
+            return Collect(root,updateCache,CancellationToken.None);
+        }
+        internal static TempScan Collect(string root,bool updateCache,CancellationToken ct){
             var scan=new TempScan();var queue=new Stack<string>(); Platform.EnsureNormal(root);
             if(!Directory.Exists(root))return scan;
+            var excluded=CacheExclusions.Current();
             queue.Push(root);DateTime limit=DateTime.UtcNow.AddDays(-7);
             while(queue.Count>0){
-                string dir=queue.Pop();
+                ct.ThrowIfCancellationRequested();string dir=queue.Pop();
                 try{
-                    Platform.EnsureNormal(dir);
+                    if(excluded.Contains(dir)||!TempFile.DirectoryMatches(dir)){scan.Skipped++;continue;}
                     foreach(var item in new DirectoryInfo(dir).EnumerateFileSystemInfos()){
-                        if((item.Attributes&(FileAttributes.System|FileAttributes.ReparsePoint))!=0)continue;
+                        ct.ThrowIfCancellationRequested();
+                        if((item.Attributes&TempFile.Protected)!=0)continue;
                         if((item.Attributes&FileAttributes.Directory)!=0){queue.Push(item.FullName);continue;}
                         var info=(FileInfo)item;
-                        if((info.Attributes&FileAttributes.ReadOnly)!=0||info.LastWriteTimeUtc>=limit||
+                        if((info.Attributes&TempFile.Unsafe)!=0||
                             (!updateCache && !(info.Extension.Equals(".tmp",StringComparison.OrdinalIgnoreCase)||info.Extension.Equals(".temp",StringComparison.OrdinalIgnoreCase))))continue;
-                        scan.Files.Add(new TempFile {Path=info.FullName,Length=info.Length,Modified=info.LastWriteTimeUtc});
+                        if(info.LastWriteTimeUtc>=limit||info.CreationTimeUtc>=limit){scan.Recent+=info.Length;continue;}
+                        var file=new TempFile();
+                        var state=file.Capture(info,false);
+                        if(state==TempFile.Probe.Ready)scan.Files.Add(file);
+                        else if(state==TempFile.Probe.Locked)scan.Locked.Add(file);
+                        else if(state!=TempFile.Probe.Protected)scan.Skipped++;
                     }
                 }catch(UnauthorizedAccessException){scan.Skipped++;}catch(IOException){scan.Skipped++;}
             }
             return scan;
         }
         internal string Digest(){
-            var list=Files.OrderBy(f=>f.Path,StringComparer.Ordinal).Select(f=>f.Path+"\0"+f.Length+"\0"+f.Modified.Ticks);
+            var list=Files.OrderBy(f=>f.Path,StringComparer.Ordinal).Select(f=>f.Path+"\0"+f.Length+"\0"+f.Modified.Ticks+"\0"+f.Identity);
             using(var sha=System.Security.Cryptography.SHA256.Create())
                 return BitConverter.ToString(sha.ComputeHash(Encoding.Unicode.GetBytes(String.Join("\r\n",list)))).Replace("-","");
         }
@@ -57,15 +71,17 @@ namespace Clicknwin {
         }
         internal string Clean(string root){
             string prefix=Path.GetFullPath(root).TrimEnd('\\')+"\\";
-            int removed=0,skip=0;long bytes=0;
+            var excluded=CacheExclusions.Current();var changes=Stopwatch.StartNew();
+            int removed=0,skip=Skipped+Locked.Count;long bytes=0;
             foreach(var entry in Files){
                 try{
                     string path=Path.GetFullPath(entry.Path);
                     if(!path.StartsWith(prefix,StringComparison.OrdinalIgnoreCase))throw new IOException(L.T("Путь вне временной папки."));
-                    Platform.EnsureNormal(path);var f=new FileInfo(path);
-                    if(!f.Exists||f.Length!=entry.Length||f.LastWriteTimeUtc!=entry.Modified||
-                        (f.Attributes&(FileAttributes.ReadOnly|FileAttributes.System|FileAttributes.ReparsePoint))!=0){skip++;continue;}
-                    f.Delete();removed++;bytes+=entry.Length;
+                    if(changes.ElapsedMilliseconds>180){excluded=CacheExclusions.Current();changes.Restart();}
+                    if(excluded.Contains(path)){skip++;continue;}
+                    Platform.EnsureNormal(path);
+                    if(entry.Remove()!=TempFile.Probe.Ready){skip++;continue;}
+                    removed++;bytes+=entry.Length;
                 }catch(UnauthorizedAccessException){skip++;}catch(IOException){skip++;}
             }
             return L.T("Удалено файлов: ")+removed+" ("+Platform.Size(bytes)+L.T("). Пропущено: ")+skip+".";
@@ -175,13 +191,39 @@ namespace Clicknwin {
             }
         }
         static string Command(bool copy){return Platform.Quote(Platform.Exe)+(copy?" --copy-path \"%1\"":" --folder \"%1\"");}
+        internal static string FolderTitle{get{return L.S("Изменить значок папки…","Change folder icon…","更改文件夹图标…");}}
+        static string FolderMenuIcon(){
+            // The context verb changes folders, so its symbol is a folder at every DPI.
+            string file=Path.Combine(Platform.UserStore,"Icons","FolderMenu-v1.ico");
+            Platform.EnsureNormal(file);
+            byte[] data=Platform.Resource("folder.ico");
+            if(!File.Exists(file)||new FileInfo(file).Length!=data.Length||!File.ReadAllBytes(file).SequenceEqual(data))
+                Platform.AtomicWrite(file,data);
+            return Platform.Quote(file)+",0";
+        }
+        // Do not register anything for a fresh portable copy. Refresh only our old verb
+        // installed for this exact Click'n'Win folder, leaving third-party names/icons intact.
+        internal static void RefreshFolderVerb(){
+            if(!Active(false))return;
+            using(var key=ShellCommands.User.OpenSubKey(PathFor(false),true)){
+                if(key==null)return;
+                string oldName=key.GetValue("") as string;
+                string oldIcon=key.GetValue("Icon") as string;
+                if(oldName!="Синий значок папки"||!String.Equals(oldIcon,Platform.Quote(Platform.Exe)+",0",StringComparison.OrdinalIgnoreCase))return;
+                string icon=FolderMenuIcon();
+                try{key.SetValue("Icon",icon);key.SetValue("",FolderTitle);}
+                catch{key.SetValue("Icon",oldIcon);throw;}
+            }
+            if(ShellCommands.User==Registry.CurrentUser)Platform.SHChangeNotify(0x08000000,0,null,IntPtr.Zero);
+        }
         internal static void Set(bool copy,bool value){
             string path=PathFor(copy);
             if(value){
+                string menuIcon=copy?Platform.Quote(Platform.Exe)+",0":FolderMenuIcon();
                 using(var root=ShellCommands.User.CreateSubKey(path)){
                     ShellCommands.Style(root);
-                    root.SetValue("",copy?"Скопировать полный путь":"Синий значок папки");
-                    root.SetValue("Icon",Platform.Quote(Platform.Exe)+",0");
+                    root.SetValue("",copy?L.T("Скопировать полный путь"):FolderTitle);
+                    root.SetValue("Icon",menuIcon);
                     using(var k=root.CreateSubKey("command"))k.SetValue("",Command(copy));
                 }
             }else if(Active(copy)){

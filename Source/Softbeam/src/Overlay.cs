@@ -167,7 +167,9 @@ namespace Softbeam
             if (excluded != exclude)
             {
                 bool supported = Environment.OSVersion.Version.Build >= 19041;
-                ExclusionActive = supported && Native.SetWindowDisplayAffinity(Handle,exclude ? 0x11u : 0u) && exclude;
+                // New windows already allow capture. Avoid changing display affinity at all in this mode.
+                if (exclude) ExclusionActive = supported && Native.SetWindowDisplayAffinity(Handle,0x11u);
+                else if (ExclusionActive && Native.SetWindowDisplayAffinity(Handle,0u)) ExclusionActive=false;
                 excluded = exclude;
             }
             surface.State = s;

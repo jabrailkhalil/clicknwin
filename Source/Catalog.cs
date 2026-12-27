@@ -20,7 +20,7 @@ namespace Clicknwin {
                     case "blue":aliases="синие папки синим цветом цветные иконки папок folder colors icons 蓝色文件夹";break;
                     case "hide-arrows":aliases="убрать стрелочки ярлыки убрать стрелку shortcut arrows 快捷方式箭头";break;
                     case "startup-list":aliases="автозапуск запуск со стартом windows перетаскивание перетащить ярлык в автозагрузку EXE LNK startup login drag drop 开机启动 拖放";break;
-                    case "disk-space":aliases="freespace free space treesize tree size wiztree windirstat поиск файлов поиск папок диаграмма find files file search chart 文件搜索 环形图 большие файлы размер папок место на диске что занимает место диски storage largest files directory space usage disk analyzer 磁盘空间 文件夹大小 大文件";break;
+                    case "disk-space":aliases="freespace free space treesize tree size wiztree windirstat диаграмма chart 环形图 большие файлы размер папок место на диске что занимает место диски storage largest files directory space usage disk analyzer 磁盘空间 文件夹大小 大文件";break;
                     case "awake":aliases="awake sleep сон спящий режим 不休眠 保持唤醒";break;
                     case "batch-rename":aliases="rename PowerRename переименовать переименование 重命名";break;
                     case "clipboard-text":aliases="plain text Advanced Paste вставка буфер обмена форматирование переносы строк 剪贴板 纯文本";break;
@@ -76,13 +76,28 @@ namespace Clicknwin {
         }
         static void Install(string id,string name,string package){
             Packages.Online[id]=package;
-            Add(id,name,DirectInstall.Browser(id)?"Официальный установщик с проверкой подписи издателя.":"Фоновая установка через WinGet и проверка результата. Нужен интернет.","Установить").Question=
+            string detail;
+            switch(id){
+                case "driver-store":detail="Показывает версии драйверов и их размер. Удалять старые копии стоит только после проверки новой версии. Они нужны для отката.";break;
+                case "webview":detail="Показывает веб-страницы внутри программ. Нужен, если приложение просит установить WebView2.";break;
+                case "ffmpeg":detail="Преобразует видео и звук. Нужен для обработки медиафайлов через меню папки.";break;
+                case "yt-dlp":detail="Скачивает видео по ссылке из командной строки. Для объединения звука и видео нужен FFmpeg.";break;
+                case "powertoys":detail="Инструменты Microsoft для раскладки окон, выбора цвета с экрана и переназначения клавиш.";break;
+                case "dns-jumper":detail="Сравнивает скорость DNS-серверов и позволяет сменить сервер для открытия сайтов.";break;
+                default:detail=DirectInstall.Browser(id)?"Официальный установщик с проверкой подписи издателя.":"Фоновая установка через WinGet и проверка результата. Нужен интернет.";break;
+            }
+            Add(id,name,detail,"Установить").Question=
                 "Установить {app} по условиям издателя? Уже установленный пакет будет пропущен.";
         }
         static Feature Reg(string id,string name,string desc,string path,string key,int on,int off,int fallback,string topic="ShellState"){
             return Switch(id,name,desc,()=>Platform.Dword(path,key,fallback)==on,enabled=>{
                 Platform.SetDword(path,key,enabled?on:off);Platform.Notify(topic);
             });
+        }
+        static Feature EndTask(string path){
+            var feature=Reg("endtask","Команда «Завершить задачу»","Команда в меню приложения на панели задач.",path,"TaskbarEndTask",1,0,0,"TraySettings");
+            feature.MinBuild=22621;
+            return feature;
         }
         internal static void Init(){
             if(All.Count!=0)return;
@@ -121,7 +136,7 @@ namespace Clicknwin {
             Switch("taskbar-small","Мелкие значки на панели задач","Всегда показывать маленькие кнопки. Размер значков меняет сама Windows.",
                 ()=>TaskbarChoices.Enabled(true),on=>TaskbarChoices.Apply(true,on)).MinBuild=26100;
             Reg("seconds","Секунды на часах","Показывать секунды в области уведомлений.",Platform.Advanced,"ShowSecondsInSystemClock",1,0,0,"TraySettings").MinBuild=22621;
-            Reg("endtask","Команда «Завершить задачу»","Команда в меню приложения на панели задач.",Platform.Advanced+@"\TaskbarDeveloperSettings","TaskbarEndTask",1,0,0,"TraySettings").MinBuild=22621;
+            EndTask(Platform.Advanced+@"\TaskbarDeveloperSettings");
             Reg("taskview","Представление задач","Показывать кнопку переключения рабочих столов.",Platform.Advanced,"ShowTaskViewButton",1,0,1,"TraySettings");
             Tweak("taskbar-left","Кнопки панели задач слева","Сдвинуть «Пуск» и значки приложений к левому краю.",22000);
             Tweak("day","День недели в дате","Формат «пн, 21.12.26» для коротких дат Windows. При отключении вернётся исходный формат.");
@@ -137,7 +152,7 @@ namespace Clicknwin {
             Ms("start-folders","Папки рядом с кнопкой питания","Значки параметров и личных каталогов в «Пуске».","personalization-start-places");
 
             sec="menu";group="Команды Проводника";
-            Switch("context-folder","Синий значок папки","Добавить в классическое контекстное меню папки команду Click’n’Win.",()=>ContextMenu.Active(false),b=>ContextMenu.Set(false,b));
+            Switch("context-folder","Изменить значок папки…","Выберите цвет и эмблему в контекстном меню папки.",()=>ContextMenu.Active(false),b=>ContextMenu.Set(false,b));
             Switch("context-path","Скопировать полный путь","Команда для файлов и папок в «Показать дополнительные параметры».",()=>ContextMenu.Active(true),b=>ContextMenu.Set(true,b));
             Tweak("classic-menu","Классическое контекстное меню","Запросить полное меню при правом клике. Нужен перезапуск Проводника. Зависит от сборки Windows.",22000);
             foreach(var item in ShellCommands.Titles){
@@ -166,7 +181,7 @@ namespace Clicknwin {
             Add("files-locked","Закрыть программу или удалить файл","Запросить закрытие удерживающего окна или переместить файл в корзину.","Выбрать файл");
             Add("locks","Кто использует файл","Найти удерживающее файл приложение через Windows Restart Manager.","Выбрать файл").Report=true;
             group="Работа с окнами";
-            Add("pin","Окно поверх других","Ctrl + Пробел закрепляет активное окно. Сочетание работает, пока открыт Click’n’Win.","Включить");
+            Add("pin","Окно поверх других","Ctrl + Пробел оставляет активное окно поверх остальных. Нажмите ещё раз, чтобы снять закрепление.","Включить");
             group="Управление командами";
             Switch("shell-shift","Показывать команды только с Shift","Удерживайте Shift при правом клике. Применяется к командам Click’n’Win в классическом меню.",
                 ()=>ShellCommands.Option("ShiftOnly"),b=>ShellCommands.SetOption("ShiftOnly",b));
@@ -219,7 +234,7 @@ namespace Clicknwin {
             Switch("disk-ac","Не отключать диски при простое","Для активной схемы. Снятие галочки вернёт прежний таймер или 20 минут, если копии нет.",()=>IdleTimeout.Disabled(true),on=>IdleTimeout.Change(true,on)).Question="Расход энергии может вырасти. Питание от батареи не меняется.";
             group="Конфиденциальность и поиск";
             Tweak("web-search","Убрать Bing из поиска Windows","Отключить веб-подсказки. В некоторых сборках изменится и история запросов Проводника.",19041);
-            Tweak("diagnostics-basic","Только обязательная диагностика","Ограничить диагностические данные Windows на этом ПК. Для поддерживаемых редакций Pro и выше.",19041);
+            Tweak("diagnostics-basic","Только обязательная диагностика","Windows будет отправлять обязательные данные без дополнительных сведений об использовании приложений. Для поддерживаемых редакций Pro и выше.",19041);
             Tweak("ad-id","Отключить рекламный идентификатор","Приложения не смогут использовать рекламный идентификатор этого профиля.");
             Tweak("recall-off","Отключить снимки Recall","Только для поддерживаемых ПК с Recall. Windows удалит прежние снимки.",26100).Question="Windows удалит сохранённые снимки Recall. Отмена политики не восстановит их.";
             Tweak("copilot-legacy","Отключить встроенный Copilot","Для старой боковой панели. Отдельное приложение Copilot можно удалить в «Компонентах».",22621);
@@ -258,7 +273,7 @@ namespace Clicknwin {
             Add("driver-remove","Удаление пакета OEM","Просмотреть сведения и удалить выбранный пакет штатной командой PnPUtil.","Выбрать");
             Console("devices-scan","Поиск оборудования","Повторно просканировать подключённые устройства.","Найти");
             group="Устройства и обновления";
-            Tool("devices","Диспетчер устройств","Обновление, откат и удаление выбранного драйвера.","mmc.exe",Platform.Quote(Platform.SystemExe("devmgmt.msc")));
+            Tool("devices","Диспетчер устройств","Здесь можно найти устройство с ошибкой, обновить драйвер или вернуть предыдущую версию.","mmc.exe",Platform.Quote(Platform.SystemExe("devmgmt.msc")));
             Install("driver-store","Driver Store Explorer","lostindark.DriverStoreExplorer");
             Tweak("drivers-manual","Ручное обновление драйверов","Исключить драйверы из обычных обновлений и отключить автоматический поиск. Нужны права администратора.");
             Ms("optional-updates","Необязательные обновления","Драйверы и дополнительные пакеты Центра обновления.","windowsupdate-optionalupdates");
@@ -278,7 +293,7 @@ namespace Clicknwin {
             Add("store-restore","Восстановить Microsoft Store","Проверить наличие пакета и запросить установку, если магазин отсутствует.","Восстановить").Question=
                 "Если Microsoft Store отсутствует, Windows попробует установить его через WSReset. Потребуется интернет.";
             group="Среды выполнения";
-            Console("vc-install","Microsoft Visual C++ v14","Установить недостающие библиотеки x86 и x64 в фоне. Обе версии проверяются после установки.","Установить");
+            Console("vc-install","Microsoft Visual C++ v14","Нужен программам и играм, которые сообщают об отсутствии VCRUNTIME140 или MSVCP140. Установятся недостающие библиотеки.","Установить");
             Console("vc-update","Обновить Visual C++ v14","Применить сборку 14.52.37029 для x86 и x64, если установленная версия старее.","Обновить");
             Add("vc-visibility","Видимость пакетов Visual C++","Скрыть или вернуть записи в разделе «Установленные приложения».","Настроить").Admin=true;
             Add("vc-legacy","Visual C++ 2005–2013","Установить библиотеки x86 и x64 для старых программ через WinGet. Нужен интернет.","Установить").Question=
@@ -286,11 +301,11 @@ namespace Clicknwin {
             Console("dx-install","DirectX для старых игр","Тихая установка официального пакета June 2010. Скачанная копия работает офлайн.","Установить",true,
                 "Установить компоненты DirectX June 2010 по условиям Microsoft? Click’n’Win выполнит распаковку и установку в фоне.");
             Console("packages-cache","Подготовить офлайн-пакеты","Сохранить проверенные установщики Visual C++ и DirectX на этом компьютере. Первая загрузка около 120 МБ.","Подготовить");
-            Add("vs-install","Visual Studio Community","Установить среду разработки через WinGet в фоне. Нужен интернет.","Установить").Question=
+            Add("vs-install","Visual Studio Community","Среда для создания и отладки программ на C#, C++ и других языках. Для установки нужно несколько гигабайт.","Установить").Question=
                 "Установить Visual Studio Community по условиям Microsoft? WinGet загрузит среду разработки. Может потребоваться несколько гигабайт.";
             Add("icaros","Эскизы Icaros","Установить расширение для предпросмотра медиафайлов через WinGet. Нужен интернет.","Установить").Question=
                 "Установить Icaros через WinGet по условиям издателя Xanashi?";
-            Console("net481",".NET Framework 4.8.1","Проверить версию и при необходимости запустить веб-установщик Microsoft в фоне.","Установить",true,
+            Console("net481",".NET Framework 4.8.1","Компонент Windows для запуска программ на .NET Framework. Если приложение требует версию 4.8.1, установите её здесь.","Установить",true,
                 "Установить .NET Framework 4.8.1 по условиям Microsoft, если он отсутствует? Для загрузки компонентов нужен интернет.");
             Console("net-repair","Восстановление .NET Framework","Официальный инструмент Microsoft в тихом режиме без отправки отзывов.","Исправить",true,
                 "Запустить .NET Framework Repair Tool? Утилита проверит установку и применит доступные исправления. Для получения файлов может потребоваться интернет.");
@@ -303,11 +318,7 @@ namespace Clicknwin {
             Install("ffmpeg","FFmpeg","Gyan.FFmpeg");
             Install("yt-dlp","yt-dlp","yt-dlp.yt-dlp");
             Install("powertoys","Microsoft PowerToys","Microsoft.PowerToys");
-            group="Дополнительные утилиты";
-            Install("dupes","Czkawka · поиск дубликатов","qarmin.czkawka.gui");
-            Install("shutdown-timer","Shutdown Timer Classic · таймер выключения","LukasLangrock.ShutdownTimerClassic");
             Install("dns-jumper","DNS Jumper · выбор DNS-сервера","sordum.DnsJumper");
-            Install("sys-autoruns","Autoruns · управление автозагрузкой","Microsoft.Sysinternals.Autoruns");
 
             sec="tools";group="Быстрые действия";
             Add("awake","Не переходить в спящий режим","Временно оставить компьютер включённым без изменения схемы питания.","Настроить");
@@ -321,12 +332,13 @@ namespace Clicknwin {
             Switch("desktop-watch","Автообновление рабочего стола","Обновлять значки после загрузки и переименования файлов, пока открыт Click’n’Win.",()=>DesktopWatch.Enabled,DesktopWatch.Change);
             Add("power-timer","Таймер выключения и перезагрузки","Задать время до завершения работы. Таймер доступен и в трее.","Настроить");
             group="Диагностика";
+            Link("security","Безопасность Windows","Откроет центр защиты. В разделе «Защита от вирусов и угроз» можно запустить быструю проверку.","windowsdefender:");
             Console("device-issues","Устройства с ошибками","Показать подключённые устройства, коды ошибок и пояснения Windows.","Проверить",false);
             Tool("reliability","История сбоев","Найти по дате сбои приложений и Windows в мониторе стабильности.","perfmon.exe","/rel");
             Ms("update-history","История обновлений","Посмотреть, какие обновления Windows установлены и когда.","windowsupdate-history");
             Console("image-check","Проверить файлы образа Windows","DISM сообщит, отмечено ли хранилище компонентов как повреждённое. Файлы останутся без изменений.","Проверить");
             Tool("dxdiag","Диагностика DirectX","Сведения о графике, звуке и драйверах.","dxdiag.exe");
-            Tool("resmon","Монитор ресурсов","Нагрузка на процессор, память, диск и сеть.","resmon.exe");
+            Tool("resmon","Монитор ресурсов","Покажет, какая программа загружает процессор, использует память, диск или сеть.","resmon.exe");
             Tool("taskmgr","Диспетчер задач","Процессы и производительность компьютера.","taskmgr.exe");
             group="Сервис Windows";
             Add("check-disk","Проверить и исправить диски","Выбор локальных дисков, проверка файловой системы и отдельное подтверждение исправления ошибок.","Выбрать");
@@ -337,14 +349,13 @@ namespace Clicknwin {
             Tool("connections","Сетевые адаптеры","Свойства подключений и сетевых протоколов.","control.exe","ncpa.cpl");
             Tool("desktop-icons","Значки рабочего стола","Этот компьютер, корзина, сеть и папки пользователя.","control.exe","desk.cpl,,0");
             Tool("accounts","Тип учётной записи","Откройте свойства пользователя и вкладку «Членство в группах».","netplwiz.exe");
-            Ms("security","Безопасность Windows","Открыть состояние защиты этого устройства.","windowsdefender");
             group="Восстановление";
             Add("restore-create","Создать точку восстановления","Сохранить параметры Windows перед изменениями и проверить новую точку.","Создать").Admin=true;
             Tool("restorepoint","Точки восстановления","Создание точки и параметры защиты дисков.","SystemPropertiesProtection.exe");
             Add("firmware","Войти в UEFI при перезагрузке","Открыть настройки прошивки на совместимом ПК. Потребуется подтверждение.","Перезагрузить").Admin=true;
             Add("recovery-boot","Безопасный режим","Разовая загрузка меню восстановления с выбором безопасного режима.","Перезагрузить").Admin=true;
             Ms("uefi","Особые варианты загрузки","Доступ к параметрам встроенного ПО UEFI и среде восстановления.","recovery");
-            Tool("restore","Восстановление системы","Открыть мастер выбора точки восстановления.","rstrui.exe");
+            Tool("restore","Восстановление системы","Вернуть драйверы и системные настройки к выбранной дате. Установленные позже программы могут удалиться.","rstrui.exe");
         }
     }
 }

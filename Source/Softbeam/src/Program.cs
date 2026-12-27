@@ -12,9 +12,9 @@ using System.Windows.Markup;
 [assembly: AssemblyCopyright("© Jabrail Khalilov")]
 [assembly: AssemblyDescription("Monitor lighting for video calls")]
 [assembly: AssemblyProduct("Softbeam")]
-[assembly: AssemblyVersion("1.2.3.0")]
-[assembly: AssemblyFileVersion("1.2.3.0")]
-[assembly: AssemblyInformationalVersion("1.2.3")]
+[assembly: AssemblyVersion("1.2.4.0")]
+[assembly: AssemblyFileVersion("1.2.4.0")]
+[assembly: AssemblyInformationalVersion("1.2.4")]
 [assembly: TargetFramework(".NETFramework,Version=v4.8")]
 
 namespace Softbeam

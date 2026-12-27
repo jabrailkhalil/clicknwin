@@ -74,7 +74,10 @@ namespace Clicknwin {
             return raw.Substring(0,start)+translated+raw.Substring(start+key.Length);
         }
         internal static string Keywords(string raw){
-            return raw+" "+Translate(raw,"en")+" "+Translate(raw,"zh")+" "+Translate(raw,Code);
+            if(String.IsNullOrEmpty(raw))return "";
+            // This index lives longer than the current display language.
+            string en=Translate(raw,"en");
+            return raw+" "+en+" "+Translate(raw,"zh")+" "+European(en,"de")+" "+European(en,"fr")+" "+European(en,"es");
         }
         internal static XmlLanguage Tag {get{return XmlLanguage.GetLanguage(Code=="de"?"de-DE":Code=="fr"?"fr-FR":Code=="es"?"es-ES":S("ru-RU","en-US","zh-CN"));}}
     }

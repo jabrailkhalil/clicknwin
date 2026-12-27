@@ -61,7 +61,7 @@ namespace Clicknwin {
             var row=V.Grid(-1,38);
             var box=new TextBox{Text=value,ToolTip=PathPrompt+"  ·  Ctrl+L",MaxLength=32767,Padding=new Thickness(10,6,8,6)};
             address=box;V.Name(box,"space-address",PathPrompt);V.At(row,box);
-            var hint=Short(PathPrompt,13,"Muted");hint.IsHitTestVisible=false;hint.Margin=new Thickness(11,0,9,0);
+            var hint=Short(PathPrompt,13,"Muted");hint.IsHitTestVisible=false;hint.Margin=new Thickness(18,0,9,0);
             hint.Visibility=value.Length==0?Visibility.Visible:Visibility.Collapsed;V.At(row,hint);
             box.TextChanged+=(s,e)=>hint.Visibility=box.Text.Length==0?Visibility.Visible:Visibility.Collapsed;
             box.PreviewKeyDown+=(s,e)=>{
