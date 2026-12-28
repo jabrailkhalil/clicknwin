@@ -235,15 +235,17 @@ namespace Clicknwin {
             try{Choices.Save(IgnoreList,ids);}
             catch(Exception e){Error(L.T("Обновить"),e);return;}
             if(ignore)pickedUpdates.RemoveWhere(key=>key.StartsWith(id+"\n",StringComparison.OrdinalIgnoreCase));
-            if(ids.Count==0)showIgnored=false;
+            if(ids.Count==0&&SkippedReleases().Count==0)showIgnored=false;
             Render(true);
         }
         void DrawUpdates(){
             var ignored=Choices.Load(IgnoreList);
-            if(ignored.Count==0)showIgnored=false;
+            var skipped=SkippedReleases();
+            int ignoredCount=ignored.Count+skipped.Count;
+            if(ignoredCount==0)showIgnored=false;
             if(!showIgnored)DrawSelfUpdate();
-            if(ignored.Count>0){
-                string title=L.S("Игнорируемые","Ignored","已忽略")+" · "+ignored.Count;
+            if(ignoredCount>0){
+                string title=L.S("Игнорируемые","Ignored","已忽略")+" · "+ignoredCount;
                 string text=showIgnored?L.S("К обновлениям","Back to updates","返回更新"):title;
                 var heading=V.Grid(-1,0);heading.Margin=V.M(1,8);
                 var toggle=V.Flat(V.Text(text,13,"Accent",true),()=>{showIgnored=!showIgnored;Render();},text);
@@ -252,6 +254,20 @@ namespace Clicknwin {
                 V.At(heading,OneLine(showIgnored?title:source,14,"Ink",true));V.At(heading,toggle,1);body.Children.Add(heading);
                 if(showIgnored){
                     var list=new StackPanel();body.Children.Add(V.Box(list));
+                    foreach(var release in skipped.OrderByDescending(x=>new Version(x))){
+                        var line=V.Grid(44,-1,0);line.Margin=new Thickness(14,10,12,10);
+                        V.At(line,Brand.Mark(30));
+                        V.At(line,V.Stack(OneLine(Brand.DisplayName,14,"Ink",true),OneLine(release,12,"Muted")),1);
+                        var restore=V.Btn(L.S("Вернуть","Restore","恢复"),()=>{
+                            if(SetReleaseIgnored(release,false)){
+                                Render(true);
+                                CheckForNewVersion();
+                            }
+                        });
+                        V.Name(restore,"unignore-release-"+release,restore.Content+" · "+Brand.DisplayName+" "+release);
+                        V.At(line,restore,2);
+                        if(list.Children.Count>0)list.Children.Add(V.Rule());list.Children.Add(line);
+                    }
                     foreach(var id in ignored.OrderBy(x=>x)){
                         var saved=availableUpdates==null?null:availableUpdates.FirstOrDefault(x=>String.Equals(x.Id,id,StringComparison.OrdinalIgnoreCase));
                         var line=V.Grid(44,-1,0);line.Margin=new Thickness(14,10,12,10);

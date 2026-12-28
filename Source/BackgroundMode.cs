@@ -165,8 +165,8 @@ namespace Clicknwin {
                 },null,Timeout.Infinite,false);
                 try{
                     win.Dispatcher.BeginInvoke(new Action(()=>{try{win.DesktopBindings();StartSelected(hidden);}catch(Exception e){HostError(Brand.DisplayName,e);win.SetStatus(e.Message);}}));
+                    win.Dispatcher.BeginInvoke(new Action(win.StartUpdates));
                     if(!hidden){
-                        win.Loaded+=(sender,args)=>win.CheckForNewVersion();
                         if(StayInTray())win.EnsureTray();
                         if(startupError!=null)win.SetStatus(startupError);
                         return app.Run(win);

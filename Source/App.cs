@@ -17,7 +17,7 @@ using Microsoft.Win32;
 [assembly:System.Reflection.AssemblyTitle(Clicknwin.Brand.DisplayName)]
 [assembly:System.Reflection.AssemblyProduct(Clicknwin.Brand.DisplayName)]
 [assembly:System.Reflection.AssemblyDescription("Локальная настройка Windows")]
-[assembly:System.Reflection.AssemblyVersion("0.22.1.0")]
+[assembly:System.Reflection.AssemblyVersion("0.22.2.0")]
 [assembly:System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 namespace Clicknwin {
     internal class Program {
@@ -36,7 +36,7 @@ namespace Clicknwin {
                         return 0;
                     }catch(Exception){return 1;}
                 }
-                if(args.Length==1&&args[0]=="--apply-release")return AppRelease.Apply();
+                if(args.Length==1&&(args[0]=="--apply-release"||args[0]=="--apply-release-tray"))return AppRelease.Apply(args[0]=="--apply-release-tray");
                 L.Initialize();
                 if(args.Length==3 && args[0]=="--worker")return Worker.Serve(args[1],args[2]);
                 if(args.Length==1 && (args[0]==TaskbarEngine.Command||args[0]==TaskbarEngine.GlassCommand))return TaskbarEngine.Run(args[0]==TaskbarEngine.GlassCommand);

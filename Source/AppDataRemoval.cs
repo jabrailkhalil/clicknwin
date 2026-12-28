@@ -13,7 +13,7 @@ namespace Clicknwin {
             "store-favorites.txt","wheel-mode.txt","reviewed-removals.txt","ignored-updates.txt","clean-selection.txt","language.txt","journal.tsv","my-setup.json","search-key.txt","keep-in-tray.txt",
             "background-services.txt","taskbar-style.txt","music-source.txt","music-launch.txt","music-excluded.txt","start-search.txt",
             "music-layout.txt","page-tips.txt","update-day.txt","latest-release.txt","skip-release.txt",
-            "update-check.txt","previews.lock","theme.lock","winget-install.lock","explorer-icons.xml.lock"
+            "update-check.txt","download-only-release.txt","previews.lock","theme.lock","winget-install.lock","explorer-icons.xml.lock"
         };
         static IEnumerable<string> Paths(string root){
             foreach(var name in Settings)yield return Path.Combine(root,name);

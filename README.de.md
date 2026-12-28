@@ -26,7 +26,7 @@ Click’n’Win [erkennt den Windows-Build](Source/Platform.cs) bei jedem Start,
 | **[Windows 11](Source/Catalog.cs)** | Kontextmenü des Explorers und Ausrichtung der Taskleiste anpassen. Der Befehl „Task beenden“ in der Taskleiste ist ab Build `22621.2361` verfügbar. |
 | **[Windows 11 Build](Source/TaskbarChoices.cs)** | Separate Schaltflächen für jedes Fenster ab `22621.2361`, kleine Taskleistensymbole ab `26100.4484`. |
 
-Die ersten Änderungen für **0.22.1** wurden unter Windows 10 22H2 x64 getestet. Die automatische Auswahl haben wir unter Windows 11 x64 mit echten und simulierten Buildnummern geprüft. Ein Test dieses Updates unter Windows 10 steht noch aus. Die veröffentlichte Version kann abweichen.
+**0.22.2** wurde unter Windows 11 mit echten und simulierten Buildnummern getestet. Ein Test direkt unter Windows 10 steht noch aus. Wir haben 0.22.1 nach einer Warnung von Microsoft Defender zur EXE zurückgezogen. Stellen Sie keine Dateien aus der Quarantäne wieder her.
 
 ## Erste Schritte
 
@@ -39,9 +39,11 @@ Die ersten Änderungen für **0.22.1** wurden unter Windows 10 22H2 x64 getestet
 
 🌐 Im Globusmenü wählst du die Windows-Sprache oder eine feste Sprache. Neue Übersetzungen sind in der Beta.
 
-### Apps → Updates
+### Click’n’Win aktualisieren
 
-Click’n’Win prüft GitHub beim Start einmal täglich. Bestätige das Update, überspringe eine Version oder lade sie manuell. Die Prüfung lässt sich deaktivieren. Vor dem Neustart werden Signatur, Version und SHA-256 geprüft.
+Wähle über den Downloadpfeil oben im Fenster einen Modus aus. Standardmäßig prüft Click’n’Win GitHub beim Start und alle 6 Stunden und meldet neue Versionen. Im automatischen Modus installiert es Updates im Infobereich und kehrt dorthin zurück, sobald Search geschlossen ist. Im manuellen Modus sucht es nur beim Öffnen des Updatefensters nach Updates.
+
+Die portable Version nutzt ZIP, die installierte Version MSI. Search wird mit Click’n’Win aktualisiert. Vor der Installation prüft die App die Signatur der Dateiliste, die Version und SHA-256.
 
 > [!IMPORTANT]
 > Beta mit selbstsigniertem Zertifikat. Windows kann einen unbekannten Herausgeber melden. Prüfe den Download. Bei einer Bedrohungsmeldung abbrechen und melden.

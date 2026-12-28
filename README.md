@@ -26,7 +26,7 @@ Click’n’Win [checks the Windows build](Source/Platform.cs) at every launch, 
 | **[Windows 11](Source/Catalog.cs)** | Customize the File Explorer context menu and taskbar alignment. The taskbar’s End task command requires build `22621.2361` or later. |
 | **[Windows 11 build](Source/TaskbarChoices.cs)** | Separate taskbar buttons for each window require `22621.2361` or later. Small taskbar icons require `26100.4484` or later. |
 
-The original **0.22.1** changes were tested on Windows 10 22H2 x64. We checked automatic selection on Windows 11 x64 using real and simulated build numbers. A native Windows 10 test of this update is still pending. The published release may differ.
+**0.22.2** was tested on Windows 11 with real and simulated build numbers. A native Windows 10 test is pending. We withdrew 0.22.1 after Microsoft Defender flagged its executable. Do not restore quarantined files.
 
 ## Get started
 
@@ -39,9 +39,11 @@ The original **0.22.1** changes were tested on Windows 10 22H2 x64. We checked a
 
 🌐 The globe menu follows Windows or sets a language manually. New translations are in beta.
 
-### Apps → Updates
+### Update Click’n’Win
 
-Click’n’Win checks GitHub once a day at startup. Update after confirmation, skip a release or download it manually. You can turn checks off. The updater verifies the signed manifest, version and SHA-256 before restarting.
+Select the download arrow at the top of the window to choose a mode. By default, Click’n’Win checks GitHub at startup and every 6 hours and notifies you of new releases. Automatic mode installs updates and returns to the tray when Click’n’Win is in the tray and Search is closed. Manual mode checks only when you open the update window.
+
+Portable uses ZIP and installed copies use MSI. Search updates with Click’n’Win. The app verifies the manifest signature, version and SHA-256 before installation.
 
 > [!IMPORTANT]
 > Beta with a self-signed certificate. Windows may show an unknown publisher. Verify the download. If antivirus reports a threat, stop and report it.

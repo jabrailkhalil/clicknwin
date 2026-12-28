@@ -8,7 +8,6 @@ namespace Clicknwin {
     internal partial class Shell {
         void Home(){
             crumb.Text=L.T("Главная");
-            if(Newer(availableRelease))DrawSelfUpdate();
             var lead=V.Grid(0,-1,0);lead.Margin=new Thickness(12,10,16,10);
             var welcome=ActivityArt.Welcome();welcome.Margin=new Thickness(0,0,12,0);V.At(lead,welcome);
             var title=V.Text(Platform.Windows.IsWindows10?L.T("Настройки для Windows 10"):L.T("Базовая настройка"),17,"Ink",true);

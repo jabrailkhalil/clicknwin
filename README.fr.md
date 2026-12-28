@@ -26,7 +26,7 @@ Click’n’Win [détecte la version de Windows](Source/Platform.cs) à chaque d
 | **[Windows 11](Source/Catalog.cs)** | Personnalisation du menu contextuel de l’Explorateur et de l’alignement de la barre des tâches. La commande « Fin de tâche » de la barre des tâches est disponible à partir de la build `22621.2361`. |
 | **[Build de Windows 11](Source/TaskbarChoices.cs)** | Boutons distincts pour chaque fenêtre à partir de la build `22621.2361`. Petites icônes de la barre des tâches à partir de la build `26100.4484`. |
 
-Les premières modifications de la version **0.22.1** ont été testées sous Windows 10 22H2 x64. Nous avons vérifié la sélection automatique sous Windows 11 x64 avec des numéros de build réels et simulés. Cette mise à jour reste à tester directement sous Windows 10. La version publiée peut différer.
+Nous avons testé **0.22.2** sous Windows 11 avec des numéros de build réels et simulés. Le test sous Windows 10 reste à faire. Nous avons retiré la version 0.22.1 après une alerte de Microsoft Defender sur son exécutable. Ne restaurez pas les fichiers mis en quarantaine.
 
 ## Prise en main
 
@@ -39,9 +39,11 @@ Les premières modifications de la version **0.22.1** ont été testées sous Wi
 
 🌐 Le menu du globe permet de suivre Windows ou de choisir une langue. Les nouvelles traductions sont en bêta.
 
-### Applications → Mises à jour
+### Mettre à jour Click’n’Win
 
-Au démarrage, Click’n’Win interroge GitHub une fois par jour. Confirmez, ignorez une version ou téléchargez-la vous-même. La recherche est facultative. La signature du manifeste, la version et le SHA-256 sont vérifiés avant le redémarrage.
+Cliquez sur la flèche de téléchargement en haut de la fenêtre pour choisir un mode. Par défaut, Click’n’Win consulte GitHub au démarrage puis toutes les 6 heures et signale les nouvelles versions. En mode automatique, la mise à jour se fait dans la zone de notification une fois Search fermé. En mode manuel, la vérification se fait à l’ouverture de la fenêtre de mise à jour.
+
+La version portable utilise le ZIP et la version installée le MSI. Search est mis à jour avec Click’n’Win. Avant l’installation, l’application vérifie la signature du manifeste, la version et le SHA-256.
 
 > [!IMPORTANT]
 > Bêta avec certificat autosigné. Windows peut indiquer un éditeur inconnu. Vérifiez le fichier. Si l’antivirus signale une menace, arrêtez et signalez-la.

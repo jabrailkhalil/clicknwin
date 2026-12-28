@@ -212,7 +212,7 @@ namespace Clicknwin {
             foot.Children.Add(MakeNav("journal",L.T("Журнал действий"),"\uE81C"));
             foot.Children.Add(MakeNav("device",L.T("Об устройстве"),"\uE950"));
             V.At(side,foot,0,3);side.SizeChanged+=(s,e)=>FitSidebar();
-            main=new Grid();main.MaxWidth=1050;V.Rows(main,59,-1,0);V.At(layout,main,1);
+            main=new Grid();main.MaxWidth=1050;V.Rows(main,0,-1,0);V.At(layout,main,1);
             main.Background=Brushes.Transparent;EnableStartupDrop(main,false);
             var header=V.Grid(-1,37,37,37,37,37);V.At(header,languageButton,5);header.Margin=new Thickness(19,1,15,0);
             crumb=V.Text(L.T("Главная"),22,"Ink",true);crumb.FontFamily=new FontFamily("Segoe UI Variable Display, Segoe UI");crumb.Margin=new Thickness(0,0,8,0);
@@ -252,7 +252,9 @@ namespace Clicknwin {
             V.Name(refreshButton,"RefreshState",L.T("Перечитать состояние Windows (F5)"));V.At(header,refreshButton,4);
             var appUpdates=V.IconButton("\uE896",UpdateTitle,OpenUpdates);
             V.Name(appUpdates,"app-update",UpdateTitle);V.At(header,appUpdates,1);
-            V.At(main,header);
+            header.Height=58;
+            releaseBar=new Border{Margin=new Thickness(19,0,19,12),Visibility=Visibility.Collapsed};
+            V.At(main,V.Stack(header,releaseBar));
             body=new StackPanel{Margin=new Thickness(19,0,19,24)};
             var center=V.Grid(-1);V.Rows(center,0,-1,0);V.At(main,center,0,1);
             purchaseBar=new Border{Margin=new Thickness(19,5,19,12),Visibility=Visibility.Collapsed};V.At(center,purchaseBar,0,2);
@@ -308,8 +310,10 @@ namespace Clicknwin {
         void Go(string id){
             if(busy)return;
             if(id=="icons"){appearanceFilter="Значки";id="appearance";}
+            bool toUpdates=id=="app-updates";
+            if(toUpdates){id="tray";showIgnored=false;}
             if(page!=id)ResetPage();
-            if(id=="tray"){programSection=0;CancelInspection();inspectionError=null;}
+            if(id=="tray"){programSection=toUpdates?2:0;CancelInspection();inspectionError=null;}
             page=id;
             messageBar.Visibility=Visibility.Collapsed;
             // Clearing the search field already invokes Render via TextChanged.
@@ -336,6 +340,7 @@ namespace Clicknwin {
                 storeSearch=null;refreshStore=null;refreshLaunchButtons=null;loadMoreStore=null;
                 purchaseBar.Visibility=Visibility.Collapsed;purchaseBar.Child=null;
                 body.Children.Clear();shelf.Children.Clear();UpdateNav();string query=search.Text.Trim();
+                RefreshReleaseBar();
                 main.AllowDrop=page=="startup" && query.Length==0;
                 bool disk=SpaceVisible;
                 ShowGuide(query);

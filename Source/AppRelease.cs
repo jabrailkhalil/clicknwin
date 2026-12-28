@@ -101,21 +101,64 @@ namespace Clicknwin {
                 if(!File.Exists(path)||new Version(FileVersionInfo.GetVersionInfo(path).FileVersion)!=version)throw Invalid();
             }
         }
+        static byte[] FetchVerified(Version version,string name,out byte[] manifest,out byte[] sig){
+            manifest=Fetch(DownloadUrl(version,Index),4096);
+            sig=Fetch(DownloadUrl(version,Index+".p7s"),32768);
+            var bytes=Fetch(DownloadUrl(version,name),48000000);
+            Verify(manifest,sig,bytes,name,version);
+            return bytes;
+        }
+        internal static string DownloadOnly(Version version,string directory){
+            if(version==null||version<Current)throw Invalid();
+            if(String.IsNullOrEmpty(directory)||!Directory.Exists(directory))throw new DirectoryNotFoundException(directory);
+            string name=Package;
+            byte[] manifest,sig;
+            var bytes=FetchVerified(version,name,out manifest,out sig);
+            return SaveDownload(directory,Path.GetFileNameWithoutExtension(name)+"-"+version.ToString(3),Path.GetExtension(name),bytes);
+        }
+        static string SaveDownload(string directory,string stem,string ext,byte[] bytes){
+            string temp=Path.Combine(directory,"clicknwin-"+Guid.NewGuid().ToString("N")+".tmp");
+            using(var file=new FileStream(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None)){
+                try{file.Write(bytes,0,bytes.Length);file.Flush(true);}
+                catch{file.Dispose();File.Delete(temp);throw;}
+            }
+            try{
+                for(int i=0;i<1000;i++){
+                    string target=Path.Combine(directory,stem+(i==0?"":" ("+i+")")+ext);
+                    if(File.Exists(target)){
+                        try{
+                            Platform.EnsureNormal(target);
+                            if(new FileInfo(target).Length==bytes.Length&&Hash(Read(target,48000000))==Hash(bytes))return target;
+                        }catch(IOException){}catch(UnauthorizedAccessException){}
+                        continue;
+                    }
+                    try{File.Move(temp,target);return target;}
+                    catch(IOException){if(!File.Exists(target))throw;}
+                }
+                throw new IOException(directory);
+            }finally{if(File.Exists(temp))File.Delete(temp);}
+        }
         internal static string Stage(Version version){
             if(version<=Current)throw Invalid();
             CheckSearchClosed(Platform.AppDir);
             string stage=Path.Combine(Platform.AppDir,".clicknwin-update");
             Platform.EnsureNormal(stage);Directory.CreateDirectory(stage);
             string name=Package;
-            var manifest=Fetch(DownloadUrl(version,Index),4096);
-            var sig=Fetch(DownloadUrl(version,Index+".p7s"),32768);
-            var bytes=Fetch(DownloadUrl(version,name),48000000);
-            Verify(manifest,sig,bytes,name,version);
+            // Reuse a verified download if the user reopened the window before restart.
+            string helper=Path.Combine(stage,"apply.exe");
+            try{
+                if(File.Exists(helper)&&Encoding.ASCII.GetString(Read(Path.Combine(stage,"version.txt"),30))==version.ToString(3)
+                    &&Hash(Read(helper,48000000))==Hash(Read(Platform.Exe,48000000))){
+                    Verify(Read(Path.Combine(stage,Index),4096),Read(Path.Combine(stage,Index+".p7s"),32768),Read(Path.Combine(stage,name),48000000),name,version);
+                    return helper;
+                }
+            }catch(Exception error){Trace.TraceWarning(error.Message);}
+            byte[] manifest,sig;
+            var bytes=FetchVerified(version,name,out manifest,out sig);
             Platform.AtomicWrite(Path.Combine(stage,Index),manifest);
             Platform.AtomicWrite(Path.Combine(stage,Index+".p7s"),sig);
             Platform.AtomicWrite(Path.Combine(stage,name),bytes);
             Platform.AtomicWrite(Path.Combine(stage,"version.txt"),Encoding.ASCII.GetBytes(version.ToString(3)));
-            string helper=Path.Combine(stage,"apply.exe");
             Platform.AtomicWrite(helper,File.ReadAllBytes(Platform.Exe));
             return helper;
         }
@@ -145,7 +188,8 @@ namespace Clicknwin {
                 throw;
             }
         }
-        internal static int Apply(){
+        internal static int Apply(bool background){
+            string restart=null;
             try{
                 var stage=new DirectoryInfo(Platform.AppDir);
                 if(stage.Name!=".clicknwin-update"||stage.Parent==null)throw Invalid();
@@ -164,19 +208,39 @@ namespace Clicknwin {
                         try{using(File.Open(exe,FileMode.Open,FileAccess.ReadWrite,FileShare.None)){}break;}
                         catch(IOException){if(i>120)throw;Thread.Sleep(150);}
                     }
+                    restart=exe;
                     CheckSearchClosed(root);
                     if(installed){
-                        using(var p=Process.Start(new ProcessStartInfo(Platform.SystemExe("msiexec.exe"),"/i "+Platform.Quote(file)+" /passive /norestart"){UseShellExecute=true})){
+                        using(var p=Process.Start(new ProcessStartInfo(Platform.SystemExe("msiexec.exe"),"/i "+Platform.Quote(file)+(background?" /quiet /norestart":" /passive /norestart")){UseShellExecute=true})){
                             p.WaitForExit();if(p.ExitCode==3010)return 0;if(p.ExitCode!=0)throw new IOException("Windows Installer · "+p.ExitCode);
                         }
                     }else ReplacePortable(root,data,version);
                 }
                 ValidateSet(root,version);
-                Process.Start(new ProcessStartInfo(exe){UseShellExecute=true,WorkingDirectory=root});return 0;
+                Process.Start(new ProcessStartInfo(exe,background?Shell.TrayCommand:""){UseShellExecute=true,WorkingDirectory=root});return 0;
             }catch(Exception e){
+                if(background){
+                    try{
+                        if(restart!=null&&Hash(Read(restart,48000000))==Hash(Read(Platform.Exe,48000000))){
+                            Platform.AtomicWrite(Path.Combine(Platform.AppDir,"failed.txt"),Encoding.UTF8.GetBytes(e.GetBaseException().Message));
+                            Process.Start(new ProcessStartInfo(restart,Shell.TrayCommand){UseShellExecute=true,WorkingDirectory=Path.GetDirectoryName(restart)});
+                        }
+                    }catch(Exception error){Trace.TraceError(error.Message);}
+                    return 1;
+                }
                 System.Windows.MessageBox.Show("Update failed. "+e.GetBaseException().Message+"\n"+Releases+"latest",Brand.DisplayName);
                 return 1;
             }
+        }
+        internal static string LastFailure(){
+            string stage=Path.Combine(Platform.AppDir,".clicknwin-update");
+            if(!Directory.Exists(stage))return null;
+            Platform.EnsureNormal(stage);
+            string failure=Path.Combine(stage,"failed.txt");
+            if(!File.Exists(failure))return null;
+            string detail=Encoding.UTF8.GetString(Read(failure,32768));
+            File.Delete(failure);
+            return detail;
         }
         internal static void ClearStage(){
             string stage=Path.Combine(Platform.AppDir,".clicknwin-update");
@@ -185,7 +249,7 @@ namespace Clicknwin {
                 Platform.EnsureNormal(stage);
                 // Only retire a completed stage belonging to this release.
                 if(Encoding.ASCII.GetString(Read(Path.Combine(stage,"version.txt"),30))!=Current.ToString(3))return;
-                foreach(string file in new[]{"apply.exe",Index,Index+".p7s",Installer,Zip,"version.txt"}){
+                foreach(string file in new[]{"apply.exe",Index,Index+".p7s",Installer,Zip,"failed.txt","version.txt"}){
                     var path=Path.Combine(stage,file);Platform.EnsureNormal(path);File.Delete(path);
                 }
                 Directory.Delete(stage,false);

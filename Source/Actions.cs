@@ -25,7 +25,7 @@ namespace Clicknwin {
             thread.SetApartmentState(ApartmentState.STA);thread.Start();return t.Task;
         }
         void EnableControls(bool enable){
-            removalHost.IsEnabled=purchaseBar.IsEnabled=guideButton.IsEnabled=shelf.IsEnabled=body.IsEnabled=navigation.IsEnabled=themeButton.IsEnabled=search.IsEnabled=enable;refreshButton.IsEnabled=languageButton.IsEnabled=enable;
+            releaseBar.IsEnabled=removalHost.IsEnabled=purchaseBar.IsEnabled=guideButton.IsEnabled=shelf.IsEnabled=body.IsEnabled=navigation.IsEnabled=themeButton.IsEnabled=search.IsEnabled=enable;refreshButton.IsEnabled=languageButton.IsEnabled=enable;
             progress.Visibility=enable?Visibility.Collapsed:Visibility.Visible;
         }
         async void RunAction(string name,Func<Task<Outcome>> work){

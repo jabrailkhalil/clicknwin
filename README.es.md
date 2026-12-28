@@ -26,7 +26,7 @@ Click’n’Win [detecta la compilación de Windows](Source/Platform.cs) al inic
 | **[Windows 11](Source/Catalog.cs)** | Personaliza el menú contextual del Explorador y la alineación de la barra de tareas. La opción «Finalizar tarea» de la barra está disponible desde la compilación `22621.2361`. |
 | **[Compilación de Windows 11](Source/TaskbarChoices.cs)** | Botones separados para cada ventana desde la compilación `22621.2361`. Iconos pequeños en la barra de tareas desde la compilación `26100.4484`. |
 
-Los primeros cambios de **0.22.1** se probaron en Windows 10 22H2 x64. Verificamos la selección automática en Windows 11 x64 con números de compilación reales y simulados. Aún falta probar esta actualización directamente en Windows 10. La versión publicada puede variar.
+Probamos **0.22.2** en Windows 11 con números de compilación reales y simulados. Falta la prueba en Windows 10. Retiramos 0.22.1 tras una alerta de Microsoft Defender sobre su ejecutable. No restaures archivos de la cuarentena.
 
 ## Primeros pasos
 
@@ -39,9 +39,11 @@ Los primeros cambios de **0.22.1** se probaron en Windows 10 22H2 x64. Verificam
 
 🌐 Usa el menú del globo para seguir el idioma de Windows o elegir otro. Las traducciones nuevas están en fase beta.
 
-### Aplicaciones → Actualizaciones
+### Actualizar Click’n’Win
 
-Al iniciar, Click’n’Win consulta GitHub una vez al día. Confirma la actualización, omite la versión o descárgala manualmente. Puedes desactivar la consulta. Antes de reiniciar se validan la firma del manifiesto, la versión y el SHA-256.
+Pulsa la flecha de descarga en la parte superior para elegir un modo. Por defecto, Click’n’Win consulta GitHub al iniciar y cada 6 horas y avisa si hay una nueva versión. El modo automático instala la actualización y vuelve a la bandeja cuando Click’n’Win está en la bandeja y Search está cerrado. El modo manual solo busca actualizaciones al abrir la ventana de actualización.
+
+La versión portátil usa ZIP y la instalada usa MSI. Search se actualiza junto con Click’n’Win. Antes de instalar se comprueban la firma del manifiesto, la versión y el SHA-256.
 
 > [!IMPORTANT]
 > Beta con certificado autofirmado. Windows puede indicar un editor desconocido. Verifica el archivo. Si el antivirus detecta una amenaza, detente e informa del problema.
