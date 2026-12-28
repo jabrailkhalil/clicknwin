@@ -1,9 +1,9 @@
 <div align="center">
   <img src="Source/Assets/brand.png" alt="" width="84">
   <h1>Click’n’Win</h1>
-  <strong>Make Windows 11 your own</strong>
+  <strong>One app for Windows 10 and 11</strong>
   <p>Set up your apps, find files and see what fills your drives. Save your choices in one profile for your next PC.</p>
-  <p>Windows 11 x64 · .NET Framework 4.8 · Free · 6 languages</p>
+  <p>Windows 11 x64 · Windows 10 x64 · .NET Framework 4.8 · Free · 6 languages</p>
 
 **English** &nbsp; · &nbsp; [Русский](README.ru.md) &nbsp; · &nbsp; [Deutsch](README.de.md) &nbsp; · &nbsp; [Français](README.fr.md) &nbsp; · &nbsp; [Español](README.es.md) &nbsp; · &nbsp; [简体中文](README.zh-CN.md)
 
@@ -11,13 +11,24 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/home-dark-en.png">
-  <img alt="Click’n’Win · Make Windows 11 your own" src="docs/home-light-en.png" width="100%">
+  <img alt="Click’n’Win · One app for Windows 10 and 11" src="docs/home-light-en.png" width="100%">
 </picture>
 </div>
 
+## Windows compatibility
+
+| Version | Click’n’Win features |
+| --- | --- |
+| **Windows 10 and 11** | File search, cache cleanup, app removal and updates, and player source exclusions. You can opt in to open a separate search window when typing in Start. |
+| **[Windows 10](Source/FolderIcons.cs)** | Regular folders, ZIP files and File Explorer shortcuts use standalone ICO files. Changing regular folder icons system-wide requires administrator rights. |
+| **[Windows 11](Source/Catalog.cs)** | Customize the File Explorer context menu and taskbar alignment. The taskbar’s End task command requires build `22621` or later. |
+| **[Windows 11 build](Source/TaskbarChoices.cs)** | Separate taskbar buttons for each window require `22621.2361` or later. Small taskbar icons require `26100.4484` or later. |
+
+These labels describe the **0.22.1** source on `main`. We tested this build on Windows 10 22H2 x64. Windows 11 testing is still pending. The latest published release may have a different feature set.
+
 ## Get started
 
-| Windows 11 x64 | Pick a format |
+| Windows x64 | Pick a format |
 | --- | --- |
 | [**MSI**](https://github.com/jabrailkhalil/clicknwin/releases/latest/download/clicknwin-setup.msi) | Adds Click’n’Win and Search to Start and registers the uninstaller in Windows. Run as a regular user. |
 | [**Portable ZIP**](https://github.com/jabrailkhalil/clicknwin/releases/latest/download/clicknwin-portable.zip) | Extract the entire ZIP into a writable folder and run clicknwin.exe. Settings stay in Data. No automatic startup or installer registration. Keep portable.txt beside the app. |

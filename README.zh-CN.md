@@ -1,9 +1,9 @@
 <div align="center">
   <img src="Source/Assets/brand.png" alt="" width="84">
   <h1>Click’n’Win</h1>
-  <strong>让 Windows 11 更合你心意</strong>
+  <strong>一款应用，适用于 Windows 10 和 11</strong>
   <p>安装应用、查找文件、查看磁盘空间占用。把你的选择保存为配置文件，在新电脑上继续使用。</p>
-  <p>Windows 11 x64 · .NET Framework 4.8 · 免费 · 支持 6 种语言</p>
+  <p>Windows 11 x64 · Windows 10 x64 · .NET Framework 4.8 · 免费 · 支持 6 种语言</p>
 
 [English](README.md) &nbsp; · &nbsp; [Русский](README.ru.md) &nbsp; · &nbsp; [Deutsch](README.de.md) &nbsp; · &nbsp; [Français](README.fr.md) &nbsp; · &nbsp; [Español](README.es.md) &nbsp; · &nbsp; **简体中文**
 
@@ -11,13 +11,24 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/home-dark-zh.png">
-  <img alt="Click’n’Win · 让 Windows 11 更合你心意" src="docs/home-light-zh.png" width="100%">
+  <img alt="Click’n’Win · 一款应用，适用于 Windows 10 和 11" src="docs/home-light-zh.png" width="100%">
 </picture>
 </div>
 
+## Windows 兼容性
+
+| 版本 | Click’n’Win 功能 |
+| --- | --- |
+| **Windows 10 和 11** | 搜索文件、清理缓存、卸载和更新应用、排除播放器来源。可选择在开始菜单中输入时打开独立的搜索窗口。 |
+| **[Windows 10](Source/FolderIcons.cs)** | 普通文件夹、ZIP 文件和文件资源管理器快捷方式使用独立的 ICO 文件。更改全系统的普通文件夹图标需要管理员权限。 |
+| **[Windows 11](Source/Catalog.cs)** | 自定义文件资源管理器右键菜单和任务栏对齐方式。任务栏的“结束任务”命令需要内部版本 `22621` 或更高版本。 |
+| **[Windows 11 内部版本](Source/TaskbarChoices.cs)** | 为每个窗口显示独立按钮需要 `22621.2361` 或更高版本。使用小任务栏图标需要 `26100.4484` 或更高版本。 |
+
+以上说明适用于 `main` 分支的 **0.22.1** 源码。此版本已在 Windows 10 22H2 x64 上测试，尚未在 Windows 11 上测试。最新发布版的功能可能有所不同。
+
 ## 快速上手
 
-| Windows 11 x64 | 选择版本 |
+| Windows x64 | 选择版本 |
 | --- | --- |
 | [**MSI**](https://github.com/jabrailkhalil/clicknwin/releases/latest/download/clicknwin-setup.msi) | 在开始菜单添加 Click’n’Win 和搜索，并在 Windows 中注册卸载项。请以普通用户身份运行。 |
 | [**Portable ZIP**](https://github.com/jabrailkhalil/clicknwin/releases/latest/download/clicknwin-portable.zip) | 完整解压 ZIP 到可写文件夹，运行 clicknwin.exe。设置保存在 Data 目录，不自动注册安装信息或开机启动。请保留同目录的 portable.txt。 |

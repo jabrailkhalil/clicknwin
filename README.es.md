@@ -1,9 +1,9 @@
 <div align="center">
   <img src="Source/Assets/brand.png" alt="" width="84">
   <h1>Click’n’Win</h1>
-  <strong>Windows 11 a tu manera</strong>
+  <strong>Una sola aplicación para Windows 10 y 11</strong>
   <p>Instala aplicaciones, busca archivos y descubre qué ocupa espacio. Guarda tus preferencias en un perfil para tu próximo PC.</p>
-  <p>Windows 11 x64 · .NET Framework 4.8 · Gratis · 6 idiomas</p>
+  <p>Windows 11 x64 · Windows 10 x64 · .NET Framework 4.8 · Gratis · 6 idiomas</p>
 
 [English](README.md) &nbsp; · &nbsp; [Русский](README.ru.md) &nbsp; · &nbsp; [Deutsch](README.de.md) &nbsp; · &nbsp; [Français](README.fr.md) &nbsp; · &nbsp; **Español** &nbsp; · &nbsp; [简体中文](README.zh-CN.md)
 
@@ -11,13 +11,24 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/home-dark-es.png">
-  <img alt="Click’n’Win · Windows 11 a tu manera" src="docs/home-light-es.png" width="100%">
+  <img alt="Click’n’Win · Una sola aplicación para Windows 10 y 11" src="docs/home-light-es.png" width="100%">
 </picture>
 </div>
 
+## Compatibilidad con Windows
+
+| Versión | Funciones de Click’n’Win |
+| --- | --- |
+| **Windows 10 y 11** | Búsqueda de archivos, limpieza de caché, desinstalación y actualización de programas y exclusión de fuentes en el reproductor. Puedes activar la opción de abrir una ventana de búsqueda independiente al escribir en Inicio. |
+| **[Windows 10](Source/FolderIcons.cs)** | Las carpetas normales, los archivos ZIP y los accesos directos del Explorador usan archivos ICO independientes. Cambiar los iconos de carpetas en todo el sistema requiere permisos de administrador. |
+| **[Windows 11](Source/Catalog.cs)** | Personaliza el menú contextual del Explorador y la alineación de la barra de tareas. La opción «Finalizar tarea» de la barra está disponible desde la compilación `22621`. |
+| **[Compilación de Windows 11](Source/TaskbarChoices.cs)** | Botones separados para cada ventana desde la compilación `22621.2361`. Iconos pequeños en la barra de tareas desde la compilación `26100.4484`. |
+
+Estas indicaciones corresponden al código fuente de **0.22.1** en la rama `main`. Hemos probado esta versión en Windows 10 22H2 x64. Las pruebas en Windows 11 están pendientes. La última versión publicada puede ofrecer funciones distintas.
+
 ## Primeros pasos
 
-| Windows 11 x64 | Elige un formato |
+| Windows x64 | Elige un formato |
 | --- | --- |
 | [**MSI**](https://github.com/jabrailkhalil/clicknwin/releases/latest/download/clicknwin-setup.msi) | Añade Click’n’Win y el buscador a Inicio y registra el desinstalador en Windows. Usa una cuenta normal. |
 | [**Portable ZIP**](https://github.com/jabrailkhalil/clicknwin/releases/latest/download/clicknwin-portable.zip) | Extrae todo el ZIP en una carpeta con permisos de escritura y abre clicknwin.exe. Los ajustes se guardan en Data. Sin registro de instalación ni inicio automático. Conserva portable.txt junto a la aplicación. |

@@ -1,9 +1,9 @@
 <div align="center">
   <img src="Source/Assets/brand.png" alt="" width="84">
   <h1>Click’n’Win</h1>
-  <strong>Windows 11 à votre façon</strong>
+  <strong>Une seule application pour Windows 10 et 11</strong>
   <p>Installez vos applications, retrouvez vos fichiers et repérez ce qui prend de la place. Gardez votre sélection dans un profil pour votre prochain PC.</p>
-  <p>Windows 11 x64 · .NET Framework 4.8 · Gratuit · 6 langues</p>
+  <p>Windows 11 x64 · Windows 10 x64 · .NET Framework 4.8 · Gratuit · 6 langues</p>
 
 [English](README.md) &nbsp; · &nbsp; [Русский](README.ru.md) &nbsp; · &nbsp; [Deutsch](README.de.md) &nbsp; · &nbsp; **Français** &nbsp; · &nbsp; [Español](README.es.md) &nbsp; · &nbsp; [简体中文](README.zh-CN.md)
 
@@ -11,13 +11,24 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/home-dark-fr.png">
-  <img alt="Click’n’Win · Windows 11 à votre façon" src="docs/home-light-fr.png" width="100%">
+  <img alt="Click’n’Win · Une seule application pour Windows 10 et 11" src="docs/home-light-fr.png" width="100%">
 </picture>
 </div>
 
+## Compatibilité Windows
+
+| Version | Fonctions de Click’n’Win |
+| --- | --- |
+| **Windows 10 et 11** | Recherche de fichiers, nettoyage du cache, désinstallation et mise à jour des applications, exclusion de sources dans le lecteur. Une option permet d’ouvrir une fenêtre de recherche distincte quand vous tapez dans le menu Démarrer. |
+| **[Windows 10](Source/FolderIcons.cs)** | Les dossiers ordinaires, les fichiers ZIP et les raccourcis de l’Explorateur utilisent des fichiers ICO distincts. La modification des icônes de dossiers pour tout le système nécessite des droits administrateur. |
+| **[Windows 11](Source/Catalog.cs)** | Personnalisation du menu contextuel de l’Explorateur et de l’alignement de la barre des tâches. La commande « Fin de tâche » de la barre des tâches est disponible à partir de la build `22621`. |
+| **[Build de Windows 11](Source/TaskbarChoices.cs)** | Boutons distincts pour chaque fenêtre à partir de la build `22621.2361`. Petites icônes de la barre des tâches à partir de la build `26100.4484`. |
+
+Ces indications concernent le code source de la version **0.22.1** sur la branche `main`. Nous avons testé cette version sous Windows 10 22H2 x64. Les tests sous Windows 11 restent à faire. La dernière version publiée peut proposer des fonctions différentes.
+
 ## Prise en main
 
-| Windows 11 x64 | Choisir un format |
+| Windows x64 | Choisir un format |
 | --- | --- |
 | [**MSI**](https://github.com/jabrailkhalil/clicknwin/releases/latest/download/clicknwin-setup.msi) | Ajoute Click’n’Win et la recherche au menu Démarrer et enregistre la désinstallation dans Windows. Utilisez un compte standard. |
 | [**Portable ZIP**](https://github.com/jabrailkhalil/clicknwin/releases/latest/download/clicknwin-portable.zip) | Extrayez le ZIP dans un dossier accessible en écriture et lancez clicknwin.exe. Les réglages restent dans Data. Aucun démarrage ni enregistrement automatique. Gardez portable.txt à côté de l’application. |

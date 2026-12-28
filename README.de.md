@@ -1,9 +1,9 @@
 <div align="center">
   <img src="Source/Assets/brand.png" alt="" width="84">
   <h1>Click’n’Win</h1>
-  <strong>Windows 11 nach deinem Geschmack</strong>
+  <strong>Eine App für Windows 10 und 11</strong>
   <p>Installiere Apps, finde Dateien und sieh, was auf deiner Festplatte Platz braucht. Speichere deine Auswahl für den nächsten PC.</p>
-  <p>Windows 11 x64 · .NET Framework 4.8 · Kostenlos · 6 Sprachen</p>
+  <p>Windows 11 x64 · Windows 10 x64 · .NET Framework 4.8 · Kostenlos · 6 Sprachen</p>
 
 [English](README.md) &nbsp; · &nbsp; [Русский](README.ru.md) &nbsp; · &nbsp; **Deutsch** &nbsp; · &nbsp; [Français](README.fr.md) &nbsp; · &nbsp; [Español](README.es.md) &nbsp; · &nbsp; [简体中文](README.zh-CN.md)
 
@@ -11,13 +11,24 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/home-dark-de.png">
-  <img alt="Click’n’Win · Windows 11 nach deinem Geschmack" src="docs/home-light-de.png" width="100%">
+  <img alt="Click’n’Win · Eine App für Windows 10 und 11" src="docs/home-light-de.png" width="100%">
 </picture>
 </div>
 
+## Windows-Kompatibilität
+
+| Version | Funktionen von Click’n’Win |
+| --- | --- |
+| **Windows 10 und 11** | Dateien suchen, Cache leeren, Programme entfernen und aktualisieren, Quellen im Player ausschließen. Auf Wunsch öffnet sich beim Tippen im Startmenü ein eigenes Suchfenster. |
+| **[Windows 10](Source/FolderIcons.cs)** | Für normale Ordner, ZIP-Dateien und Explorer-Verknüpfungen werden separate ICO-Dateien verwendet. Für die systemweite Änderung der Ordnersymbole sind Administratorrechte erforderlich. |
+| **[Windows 11](Source/Catalog.cs)** | Kontextmenü des Explorers und Ausrichtung der Taskleiste anpassen. Der Befehl „Task beenden“ in der Taskleiste ist ab Build `22621` verfügbar. |
+| **[Windows 11 Build](Source/TaskbarChoices.cs)** | Separate Schaltflächen für jedes Fenster ab `22621.2361`, kleine Taskleistensymbole ab `26100.4484`. |
+
+Die Angaben beziehen sich auf den Quellcode von **0.22.1** im Branch `main`. Wir haben diesen Build unter Windows 10 22H2 x64 getestet. Der Test unter Windows 11 steht noch aus. Die zuletzt veröffentlichte Version kann andere Funktionen enthalten.
+
 ## Erste Schritte
 
-| Windows 11 x64 | Paket wählen |
+| Windows x64 | Paket wählen |
 | --- | --- |
 | [**MSI**](https://github.com/jabrailkhalil/clicknwin/releases/latest/download/clicknwin-setup.msi) | Fügt Click’n’Win und die Suche zum Startmenü hinzu und registriert die Deinstallation in Windows. Als normaler Benutzer starten. |
 | [**Portable ZIP**](https://github.com/jabrailkhalil/clicknwin/releases/latest/download/clicknwin-portable.zip) | ZIP vollständig in einen beschreibbaren Ordner entpacken und clicknwin.exe starten. Einstellungen bleiben in Data. Kein automatischer Start und kein Installationseintrag. portable.txt neben der App lassen. |

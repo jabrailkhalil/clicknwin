@@ -1,9 +1,9 @@
 <div align="center">
   <img src="Source/Assets/brand.png" alt="" width="84">
   <h1>Click’n’Win</h1>
-  <strong>Windows 11 под себя</strong>
+  <strong>Windows 10 и 11 в одном приложении</strong>
   <p>Установи нужные программы, найди файлы и посмотри, чем занят диск. Сохрани свой набор в одном профиле для следующего ПК.</p>
-  <p>Windows 11 x64 · .NET Framework 4.8 · Бесплатно · 6 языков</p>
+  <p>Windows 11 x64 · Windows 10 x64 · .NET Framework 4.8 · Бесплатно · 6 языков</p>
 
 [English](README.md) &nbsp; · &nbsp; **Русский** &nbsp; · &nbsp; [Deutsch](README.de.md) &nbsp; · &nbsp; [Français](README.fr.md) &nbsp; · &nbsp; [Español](README.es.md) &nbsp; · &nbsp; [简体中文](README.zh-CN.md)
 
@@ -11,13 +11,24 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/home-dark.png">
-  <img alt="Click’n’Win · Windows 11 под себя" src="docs/home-light.png" width="100%">
+  <img alt="Click’n’Win · Windows 10 и 11 в одном приложении" src="docs/home-light.png" width="100%">
 </picture>
 </div>
 
+## Совместимость с Windows
+
+| Версия | Возможности Click’n’Win |
+| --- | --- |
+| **Windows 10 и 11** | Поиск файлов, очистка кэша, удаление и обновление программ, исключение источников в плеере. Открытие отдельного окна поиска при вводе в «Пуске» включается по желанию. |
+| **[Windows 10](Source/FolderIcons.cs)** | Для обычных папок, ZIP и ярлыков Проводника используются отдельные файлы ICO. Для смены значков обычных папок во всей системе нужны права администратора. |
+| **[Windows 11](Source/Catalog.cs)** | Настройки контекстного меню Проводника и расположения кнопок панели задач. Команда «Завершить задачу» на панели задач доступна со сборки `22621`. |
+| **[Сборка Windows 11](Source/TaskbarChoices.cs)** | Раздельные кнопки окон — с `22621.2361`. Маленькие значки панели задач — с `26100.4484`. |
+
+Отметки относятся к исходникам **0.22.1** в ветке `main`. Эту сборку проверили на Windows 10 22H2 x64. На Windows 11 её ещё не тестировали. В последнем опубликованном выпуске набор функций может отличаться.
+
 ## С чего начать
 
-| Windows 11 x64 | Выбери формат |
+| Windows x64 | Выбери формат |
 | --- | --- |
 | [**MSI**](https://github.com/jabrailkhalil/clicknwin/releases/latest/download/clicknwin-setup.msi) | Добавляет Click’n’Win и поиск в «Пуск», а удаление в список приложений Windows. Запускай с обычными правами. |
 | [**Portable ZIP**](https://github.com/jabrailkhalil/clicknwin/releases/latest/download/clicknwin-portable.zip) | Распакуй весь ZIP в папку с правом записи и запусти clicknwin.exe. Настройки останутся в Data. Нет регистрации установщика и автоматического запуска при входе. Оставь portable.txt рядом с программой. |
