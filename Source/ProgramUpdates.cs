@@ -12,6 +12,19 @@ using System.Windows.Controls;
 namespace Clicknwin {
     internal sealed class ProgramUpdateInfo {
         internal string Name,Id,Current,Available;
+        // The Windows AnyDesk installer registers "ad 9.8.6", while its
+        // WinGet manifest uses "9.8.6". Preserve strict equality for other IDs.
+        static string VersionText(string id,string version){
+            return String.Equals(id,"AnyDesk.AnyDesk",StringComparison.OrdinalIgnoreCase)&&
+                Regex.IsMatch(version??"",@"\Aad [0-9]+(?:\.[0-9]+){1,3}\z",RegexOptions.IgnoreCase)
+                ?version.Substring(3):version;
+        }
+        internal string Versions{get{return VersionText(Id,Current)+"  →  "+Available;}}
+        internal string Caption{get{
+            if(String.IsNullOrEmpty(Current))return Name;
+            string clean=Regex.Replace(Name,@"\s+(?:(?:version|версия)\s+)?"+Regex.Escape(Current)+@"\z","",RegexOptions.IgnoreCase);
+            return clean.Length==0?Name:clean;
+        }}
         internal System.Windows.Media.Imaging.BitmapSource Image;
         internal static readonly string Query="list --upgrade-available --source winget --disable-interactivity";
         // WinGet TableOutput pads display columns, not UTF-16 offsets. Count a
@@ -174,7 +187,7 @@ namespace Clicknwin {
                 if(cells==null&&!hasSource&&columns.Length==4)cells=Cells(line,columns.Take(3).ToArray());
                 if(cells==null||!String.Equals(cells[1],package,StringComparison.OrdinalIgnoreCase))continue;
                 if(cells[2]==""||(hasSource&&!String.Equals(cells[cells.Length-1],source,StringComparison.OrdinalIgnoreCase)))return false;
-                if(found||(expected!=null&&!String.Equals(cells[2],expected,StringComparison.Ordinal)))return false;
+                if(found||(expected!=null&&!String.Equals(VersionText(package,cells[2]),VersionText(package,expected),StringComparison.Ordinal)))return false;
                 found=true;
             }
             return found;
@@ -189,15 +202,18 @@ namespace Clicknwin {
             var fresh=QueryUpdates(cancellation).SingleOrDefault(x=>x.Id==Id&&x.Available==Available&&x.Current==Current);
             // A cancellation during the version check must not start an installer.
             cancellation.ThrowIfCancellationRequested();
-            if(fresh==null)throw UninstallCatalog.Changed();
+            if(fresh==null){
+                // A previous installer in this queue may already have updated the package.
+                if(Installed(Packages.ReadWinget(Packages.WinGetPath(),"list --id "+Id+" --exact --source winget --disable-interactivity",cancellation).Checked()))return false;
+                throw UninstallCatalog.Changed();
+            }
             var update=Packages.RunWinget(Packages.WinGetPath(),"upgrade --id "+fresh.Id+" --exact --version "+Platform.Quote(fresh.Available)+
                 " --source winget --disable-interactivity");
             Packages.CheckRestartFailure(update.Code);
             if(Packages.NeedsRestart(update.Code)){Packages.MarkRestart(Id);return true;}
             update.Checked();
             var verify=Packages.ReadWinget(Packages.WinGetPath(),"list --id "+fresh.Id+" --exact --source winget --disable-interactivity",CancellationToken.None).Checked();
-            if(!fresh.Installed(verify))throw UninstallCatalog.Changed();
-            if(Check().Any(x=>x.Id==Id&&x.Current==Current))throw UninstallCatalog.Changed();
+            if(!fresh.Installed(verify))throw new IOException(L.S("WinGet не подтвердил новую версию. Обновите список.","WinGet could not confirm the new version. Refresh the list.","WinGet 未确认新版本，请刷新列表。"));
             return false;
         }
     }
@@ -303,7 +319,7 @@ namespace Clicknwin {
                 check.ToolTip=L.T("Выбрать для обновления · ")+item.Name;
                 V.Name(check,"pick-update-"+item.Id,check.ToolTip+" · "+item.Available);
                 checks.Add(item,check);V.OnCheck(check,()=>{if(!marking)sync();});
-                var label=V.Stack(OneLine(item.Name,14,"Ink",true),OneLine(item.Current+"   →   "+item.Available,12,"Muted"));
+                var label=V.Stack(OneLine(item.Caption,14,"Ink",true),OneLine(item.Versions,12,"Muted"));
                 label.ToolTip=item.Name+"\n"+item.Id+"\n"+item.Current+" → "+item.Available;
                 label.Margin=new Thickness(0,0,9,0);
                 string error;
@@ -358,11 +374,41 @@ namespace Clicknwin {
                 current.ToolTip=detail;
             };
         }
+        Sheet UpdateReport(string summary,string log,ProgramUpdateInfo[] items,Dictionary<string,string> failures,HashSet<string> restart,List<ProgramUpdateInfo> pending){
+            string titleText=L.T("Обновления программ");
+            var sheet=new Sheet(this,titleText,summary,true);
+            foreach(var item in items.OrderByDescending(x=>failures.ContainsKey(x.Id))){
+                string problem;
+                bool failed=failures.TryGetValue(item.Id,out problem),reboot=restart.Contains(item.Id),skipped=pending.Contains(item);
+                string tone=failed?"Alert":reboot||skipped?"Muted":"Good";
+                string status=failed?L.T("Ошибка"):reboot?Packages.AwaitingRestart:skipped?
+                    L.S("Не запущено","Not started","未启动"):L.S("Обновлено","Updated","已更新");
+                var row=V.Grid(42,-1,0);row.Margin=new Thickness(10,11,10,11);
+                V.At(row,item.Image==null?PackageArt.Logo(item.Id,item.Name):InstalledIcon(item.Image));
+                var title=OneLine(item.Caption,14,"Ink",true);title.ToolTip=item.Name+" · "+item.Id;
+                var label=V.Stack(title,OneLine(item.Versions,12,"Muted"));label.Margin=new Thickness(0,0,10,0);
+                if(failed){
+                    var reason=OneLine(problem.Split('\r','\n').FirstOrDefault()??"",12,"Alert");
+                    reason.ToolTip=problem;label.Children.Add(reason);
+                }
+                V.At(row,label,1);
+                var badge=V.Grid(23,0);
+                V.At(badge,V.Icon(failed?"\uE783":reboot?"\uE777":skipped?"\uE823":"\uE73E",15,tone));
+                V.At(badge,V.Text(status,13,tone,true),1);V.At(row,badge,2);
+                if(sheet.Body.Children.Count!=0)sheet.Body.Children.Add(V.Rule());
+                sheet.Body.Children.Add(row);
+            }
+            sheet.Actions.Children.Add(V.Btn(L.S("Подробнее","Details","详情"),()=>Sheet.Report(sheet,titleText,log)));
+            sheet.ActionButton(L.T("Закрыть"),true,true).IsDefault=true;
+            return sheet;
+        }
         async Task<Outcome> RunUpdates(ProgramUpdateInfo[] items){
             using(var cancel=new CancellationTokenSource()){
                 var show=PackageProgress(cancel,items.Length,true);
                 int updated=0,failed=0,waiting=0;
                 var log=new List<string>();
+                var errors=new Dictionary<string,string>();var restart=new HashSet<string>();
+                var shown=new List<ProgramUpdateInfo>();
                 var pending=new List<ProgramUpdateInfo>(items);
                 foreach(var item in items){
                     if(cancel.IsCancellationRequested)break;
@@ -372,16 +418,16 @@ namespace Clicknwin {
                     show(updated+failed+waiting,item.Name,detail);
                     try{
                         bool reboot=await Task.Run(()=>item.UpgradeAndVerify(cancel.Token));
-                        if(reboot)waiting++;else updated++;
+                        if(reboot){waiting++;restart.Add(item.Id);}else updated++;
                         pickedUpdates.Remove(key);updateErrors.Remove(key);
                         log.Add(detail+"\n"+(reboot?L.T("Требуется перезагрузка."):L.S("Обновлено","Updated","已更新")));
                     }catch(Exception e){
                         if(e is OperationCanceledException&&cancel.IsCancellationRequested)break;
                         string message=e.GetBaseException().Message;
-                        updateErrors[key]=message;failed++;
+                        updateErrors[key]=errors[item.Id]=message;failed++;
                         log.Add(detail+"\n"+L.T("Ошибка")+" · "+message);
                     }
-                    pending.Remove(item);
+                    shown.Add(item);pending.Remove(item);
                 }
                 string notStarted=L.S("Не запущено","Not started","未启动");
                 if(pending.Count>0)log.Add(notStarted+"\n"+String.Join("\n",pending.Select(x=>x.Name+"  ·  "+x.Id)));
@@ -392,7 +438,9 @@ namespace Clicknwin {
                 show(updated+failed+waiting,null,summary);
                 availableUpdates=null;installed=null;
                 bool partial=failed>0||pending.Count>0;
-                return new Outcome(summary+"\n\n"+String.Join("\n\n",log),summary,partial||waiting>0){Partial=partial};
+                var result=new Outcome(summary+"\n\n"+String.Join("\n\n",log),summary){Partial=partial};
+                if(partial||waiting>0)result.Present=()=>UpdateReport(summary,result.Detail,shown.Concat(pending).ToArray(),errors,restart,pending).ShowDialog();
+                return result;
             }
         }
         void Upgrade(ProgramUpdateInfo picked){

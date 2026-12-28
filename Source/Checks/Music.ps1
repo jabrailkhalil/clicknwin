@@ -6,6 +6,16 @@ $flags=[Reflection.BindingFlags]'Static,NonPublic'
 $inst=[Reflection.BindingFlags]'Instance,NonPublic,Public'
 $space=$asm.GetType('Clicknwin.MusicSpace')
 $pick=$space.GetMethod('Choose',$flags)
+$cover=$space.GetMethod('CoversMonitor',$flags)
+$screen=[Drawing.Rectangle]::new(-1920,0,1920,1080)
+if(!$cover.Invoke($null,@($screen,$screen,'GameWindow')) -or
+   !$cover.Invoke($null,@([Drawing.Rectangle]::new(-1920,0,1920,1079),$screen,'GameWindow')) -or
+   $cover.Invoke($null,@([Drawing.Rectangle]::new(-1920,0,1920,1032),$screen,'Browser')) -or
+   $cover.Invoke($null,@([Drawing.Rectangle]::new(0,0,1920,1080),$screen,'GameWindow')) -or
+   $cover.Invoke($null,@($screen,$screen,'WorkerW')) -or $cover.Invoke($null,@($screen,$screen,'Progman'))){
+    throw 'Wrong full screen detection'
+}
+'PASS fullscreen, borderless, maximized, desktop and adjacent monitor'
 function Get-Slot([Drawing.Rectangle]$bounds,[Drawing.Rectangle[]]$buttons,[double]$dpi){
     $pick.Invoke($null,@($bounds,$buttons,$dpi))
 }
@@ -68,6 +78,24 @@ try{
         [IO.File]::WriteAllText((Join-Path $path 'music-launch.txt'),'unknown.exe')
         if($choice.Invoke($null,$null)){throw 'Invalid preference'}
         'PASS music launcher preference and unknown value fallback'
+        $track.GetField('SourceId',$inst).SetValue($sessions[0],'Browser.Test')
+        $track.GetField('SourceId',$inst).SetValue($sessions[1],'Player.Test')
+        $track.GetField('Key',$inst).SetValue($sessions[0],'Browser.Test#2')
+        $track.GetField('Playing',$inst).SetValue($sessions[0],$true)
+        $excluded=$music.GetMethod('Excluded',$flags).Invoke($null,$null)
+        $save=$asm.GetType('Clicknwin.Choices').GetMethod('Save',$flags)
+        $excludeFile=$music.GetField('Exclusions',$flags).GetRawConstantValue()
+        $allowed=$music.GetMethod('Allowed',$flags)
+        [void]$excluded.Add('browser.test')
+        $save.Invoke($null,@($excludeFile,$excluded))
+        $again=$music.GetMethod('Excluded',$flags).Invoke($null,$null)
+        $keep=$allowed.Invoke($null,@($sessions,$again))
+        if($keep.Length -ne 1 -or $select.Invoke($null,@($keep,'Browser.Test#2','Browser.Test#2',$null)) -ne $sessions[1]){throw 'Ignored preferred session'}
+        [void]$again.Add('Player.Test')
+        if($allowed.Invoke($null,@($sessions,$again)).Length -ne 0){throw 'All sources blocked'}
+        $again.Clear();$save.Invoke($null,@($excludeFile,$again))
+        if($allowed.Invoke($null,@($sessions,$music.GetMethod('Excluded',$flags).Invoke($null,$null))).Length -ne 2){throw 'Sources not restored'}
+        'PASS per-app media exclusions, multiple session IDs, preferred fallback, persistence and restore'
         if(!('ClickNWinTransportFixture' -as [type])){
             Add-Type -TypeDefinition @"
 using System;

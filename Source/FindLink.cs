@@ -125,7 +125,16 @@ namespace Clicknwin {
             }catch(Exception){return null;} // Unavailable on some unpackaged or older Windows builds.
         }
         internal sealed class Session:IDisposable {
-            static readonly string Channel=@"Local\ClickNWin.Find."+System.Security.Principal.WindowsIdentity.GetCurrent().User.Value;
+            // Both executables in one bundle share an index. Another bundle
+            // (including an installed release in the tray) must not intercept it.
+            static string ChannelFor(string directory){
+                string path=Path.GetFullPath(directory).TrimEnd('\\').ToUpperInvariant();
+                using(var hash=System.Security.Cryptography.SHA256.Create()){
+                    string key=BitConverter.ToString(hash.ComputeHash(Encoding.UTF8.GetBytes(path)),0,16).Replace("-","");
+                    return @"Local\ClickNWin.Find."+System.Security.Principal.WindowsIdentity.GetCurrent().User.Value+"."+key;
+                }
+            }
+            static readonly string Channel=ChannelFor(Platform.AppDir);
             readonly EventWaitHandle signal,request;
             readonly RegisteredWaitHandle listener;
             bool disposed;

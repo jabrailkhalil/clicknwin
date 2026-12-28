@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Text;
 using System.Xml.Linq;
@@ -13,6 +14,20 @@ namespace Clicknwin {
     }
     internal static class FolderIcons {
         internal const string ShellKey=Platform.Explorer+@"\Shell Icons";
+        // Windows 10 has a different imageres layout. Use standalone files,
+        // never the Windows 11 resource offsets or its thumbnail layers.
+        internal static bool Classic {get{return Platform.Build>=10240&&Platform.Build<22000;}}
+        internal static string ClassicIcon(string id,string tone){return Asset(true,id,tone)+",0";}
+        static string ClassicTone(RegistryKey hive){
+            using(var key=hive.OpenSubKey(ShellKey)){
+                if(key==null)return null;
+                string closed=key.GetValue("3") as string,open=key.GetValue("4") as string;
+                return IconPalette.Tones.FirstOrDefault(t=>Matches(closed,Asset(true,"folder",t))&&Matches(open,Asset(true,"folder-open",t)));
+            }
+        }
+        internal static string SystemTone(){
+            return Classic?ClassicTone(Registry.LocalMachine):WindowsIconFile.IsInstalled()?WindowsIconFile.Tone():null;
+        }
         internal static readonly string LegacyRoot=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),"clicknwindows");
         static string Store(bool system){return system?Platform.MachineStore:Platform.UserStore;}
         static string Asset(bool system,string id,string tone="blue",string mark=""){
@@ -64,11 +79,16 @@ namespace Clicknwin {
             return (Matches(current,Asset(machine,t.Id,tone)) || tone=="blue" && machine && Matches(current,Path.Combine(LegacyRoot,"BlueIcon",t.Id+".ico"))) &&
                 (File.GetAttributes(t.Path)&(FileAttributes.ReadOnly|FileAttributes.System))!=0;
         }
+        internal static string PersonalTone(FolderTarget t){
+            string current=Platform.IniGet(Ini(t.Path),"IconResource");
+            if(String.IsNullOrEmpty(current)||(File.GetAttributes(t.Path)&(FileAttributes.ReadOnly|FileAttributes.System))==0)return null;
+            return IconPalette.Tones.FirstOrDefault(v=>Matches(current,Asset(false,t.Id,v)));
+        }
         internal static List<Tuple<string,bool>> Status(string tone="blue"){
             var result=new List<Tuple<string,bool>>();
-            bool system=WindowsIconFile.IsInstalled() && WindowsIconFile.Tone()==tone;
+            bool system=SystemTone()==tone;
             result.Add(Tuple.Create(L.T("Системный набор"),system));
-            result.Add(Tuple.Create(L.T("Проводник"),system && ExplorerIcons.Configured()));
+            result.Add(Tuple.Create(L.T("Проводник"),system && ExplorerIcons.Configured(tone)));
             using(var k=Registry.LocalMachine.OpenSubKey(ShellKey)){
                 foreach(string id in new[]{"folder","folder-open"}){
                     string slot=id=="folder"?"3":"4";
@@ -91,7 +111,11 @@ namespace Clicknwin {
         static void InstallAsset(bool machine,string id,string tone,string mark=""){
             string path=Asset(machine,id,tone,mark);
             string symbol=mark==""&&!machine&&FolderMarks.Personal(id)?id:mark;
-            byte[] bytes=symbol!=""?FolderMarks.Build(tone,symbol):Platform.Resource(id+".ico");
+            byte[] bytes;
+            if(machine&&id=="archive"){
+                using(var data=new MemoryStream(Platform.Resource("BlueIcon.zip")))
+                using(var zip=new ZipArchive(data,ZipArchiveMode.Read))bytes=BlueResources.Entry(zip,"174.ico");
+            }else bytes=symbol!=""?FolderMarks.Build(tone,symbol):Platform.Resource(id+".ico");
             if(symbol==""&&id!="blank")bytes=IconPalette.Recolor(bytes,tone);
             Platform.EnsureNormal(path);
             if(!File.Exists(path)||!File.ReadAllBytes(path).SequenceEqual(bytes))Platform.AtomicWrite(path,bytes);
@@ -165,8 +189,9 @@ namespace Clicknwin {
             var done=new List<string>();var failed=new List<string>();
             using(var guard=new FileStream(Path.Combine(root,"theme.lock"),FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None)){
                 var state=File.Exists(journal)?XElement.Load(journal):new XElement("theme");
-                var old=machine?Legacy():null;
-                if(machine)ProcessSlots(state,journal,old,undo,tone);
+                bool classic=machine&&Classic;
+                var old=machine&&!classic?Legacy():null;
+                if(machine)ProcessSlots(Registry.LocalMachine,state,journal,old,undo,tone,classic);
                 foreach(var t in targets){
                     if(!single && (String.IsNullOrEmpty(t.Path)||!Directory.Exists(t.Path)))continue;
                     try{
@@ -215,16 +240,25 @@ namespace Clicknwin {
             }
             return row;
         }
-        static void ProcessSlots(XElement state,string journal,XElement old,bool undo,string tone){
+        static void ProcessSlots(RegistryKey hive,XElement state,string journal,XElement old,bool undo,string tone,bool classic){
             bool empty=false;
-            using(var existing=Registry.LocalMachine.OpenSubKey(ShellKey)){
+            string[] slots=classic?new[]{"3","4"}:new[]{"3","4","179"};
+            using(var existing=hive.OpenSubKey(ShellKey)){
                 if(undo && existing==null)return;
                 if(state.Attribute("hadKey")==null)state.SetAttributeValue("hadKey",old!=null && LegacyEntry(old,"keyExisted")!=null?(bool)LegacyEntry(old,"keyExisted"):existing!=null);
+                if(!undo&&existing!=null)foreach(string name in slots){
+                    object value=existing.GetValue(name,null,RegistryValueOptions.DoNotExpandEnvironmentNames);
+                    if(value!=null&&!(value is string))throw new IOException(L.T("Неизвестный тип настройки значка ")+name+".");
+                }
             }
-            using(var k=Registry.LocalMachine.CreateSubKey(ShellKey)){
-                foreach(string slot in new[]{"3","4","179"}){
+            if(classic&&!undo){
+                InstallAsset(true,"explorer",tone);
+                InstallAsset(true,"archive",tone);
+            }
+            using(var k=hive.CreateSubKey(ShellKey)){
+                foreach(string slot in slots){
                     string id=slot=="3"?"folder":slot=="4"?"folder-open":"blank";string file=Asset(true,id,tone);
-                    string current=k.GetValue(slot) as string;bool legacy=Matches(current,Path.Combine(LegacyRoot,"BlueIcon",id+".ico"));
+                    string current=k.GetValue(slot) as string;bool legacy=!classic&&Matches(current,Path.Combine(LegacyRoot,"BlueIcon",id+".ico"));
                     var saved=state.Elements("slot").FirstOrDefault(r=>(string)r.Attribute("id")==slot);
                     if(undo){
                         if(saved==null && legacy)saved=SlotBackup(k,slot,old,true);
@@ -247,9 +281,14 @@ namespace Clicknwin {
                 }
                 empty=k.ValueCount==0&&k.SubKeyCount==0;
             }
-            if(undo && empty && (bool?)state.Attribute("hadKey")==false)Registry.LocalMachine.DeleteSubKey(ShellKey,false);
+            if(undo && empty && (bool?)state.Attribute("hadKey")==false)hive.DeleteSubKey(ShellKey,false);
         }
         internal static string Machine(bool undo,string tone="blue"){
+            if(Classic){
+                if(!Platform.Admin)throw new UnauthorizedAccessException(L.T("Для системной темы нужны права администратора."));
+                ProcessFolders(true,undo,new List<FolderTarget>(),false,tone);
+                return L.T("Обычные папки")+" · Windows 10";
+            }
             var resource=WindowsIconFile.Change(undo,tone);
             return resource+"\r\n"+ProcessFolders(true,undo,MachineFolders(),false,tone);
         }

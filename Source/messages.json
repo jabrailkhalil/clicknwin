@@ -1,4 +1,12 @@
 {
+  "Можно отмечать готовые категории. Очистка станет доступна после проверки.": ["Select categories as they appear. Cleanup will be available when the scan finishes.", "可以先勾选已显示的类别。扫描完成后即可清理。"],
+  "Windows 10 использует отдельные файлы ICO. Для обычных папок нужны права администратора. Системные файлы Windows останутся без изменений.": ["Windows 10 uses separate ICO files. Changing standard folders requires administrator rights. Windows system files stay unchanged.", "Windows 10 使用独立的 ICO 文件。更改普通文件夹需要管理员权限。不会修改 Windows 系统文件。"],
+  "Обычные папки": ["Standard folders", "普通文件夹"],
+  "Текущий пользователь": ["Current user", "当前用户"],
+  "Ярлыки Проводника и ZIP-архивы": ["File Explorer shortcuts and ZIP archives", "文件资源管理器快捷方式和 ZIP 压缩包"],
+  "Если остались прежние значки, выйдите из учётной записи и войдите снова.": ["If you still see the previous icons, sign out and back in.", "若仍显示原来的图标，请注销后重新登录。"],
+  "Windows 10 · Отдельные ICO. Нужны права администратора. Папки с эскизами могут сохранить прежний вид.": ["Windows 10 · Separate ICO files. Requires administrator rights. Folders with thumbnails may keep their original appearance.", "Windows 10 · 使用独立 ICO 文件，需要管理员权限。带缩略图的文件夹可能保持原样。"],
+  "Обычные папки, ZIP и ярлыки Проводника": ["Standard folders, ZIP files and File Explorer shortcuts", "普通文件夹、ZIP 文件和文件资源管理器快捷方式"],
   "Среда для создания и отладки программ на C#, C++ и других языках. Для установки нужно несколько гигабайт.": ["Write and debug code in C#, C++ and other languages. Installation needs several gigabytes.", "编写和调试 C#、C++ 等语言的程序。安装需要数 GB 空间。"],
   "Компонент Windows для запуска программ на .NET Framework. Если приложение требует версию 4.8.1, установите её здесь.": ["Runs Windows apps built for .NET Framework. Install this if an app requires 4.8.1.", "运行基于 .NET Framework 的 Windows 应用。如果应用需要 4.8.1，请安装此版本。"],
   "Нужен программам и играм, которые сообщают об отсутствии VCRUNTIME140 или MSVCP140. Установятся недостающие библиотеки.": ["Installs missing libraries for apps and games that report VCRUNTIME140 or MSVCP140 errors.", "为提示缺少 VCRUNTIME140 或 MSVCP140 的应用和游戏安装必要的库。"],

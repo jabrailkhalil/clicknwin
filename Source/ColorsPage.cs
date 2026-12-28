@@ -9,7 +9,15 @@ using System.Windows.Media;
 
 namespace Clicknwin {
     internal partial class Shell {
-        string selectedTone=WindowsIconFile.Tone();
+        // A locked Shell Icons key must not prevent startup. Applying a theme
+        // still reads the actual setting strictly in ChangeTheme.
+        static string DisplayTone(){
+            try{return FolderIcons.SystemTone();}
+            catch(IOException){return null;}
+            catch(UnauthorizedAccessException){return null;}
+            catch(System.Security.SecurityException){return null;}
+        }
+        string selectedTone=FolderIcons.Classic?DisplayTone()??"blue":WindowsIconFile.Tone();
         readonly HashSet<string> paletteTargets=new HashSet<string>();
         bool restartIcons;
         static Image Sample(string id,string tone,int size){
@@ -85,9 +93,18 @@ namespace Clicknwin {
             return w;
         }
         void IconsPage(){
+            string installed=DisplayTone();
             var headingTop=V.Grid(-1,0,0);headingTop.Margin=V.M(0,4);
             V.At(headingTop,V.Text(L.T("Цвет папок"),17,"Ink",true));
-            var appButton=V.Btn(L.T("Значки программ"),()=>ProgramColors(DirectInstall.ReadPrograms()));
+            Button appButton=null;
+            appButton=V.Btn(L.T("Значки программ"),async()=>{
+                appButton.IsEnabled=false;
+                try{
+                    var programs=await Sta(DirectInstall.ReadPrograms);
+                    if(appButton.IsLoaded&&!busy)ProgramColors(programs);
+                }catch(Exception e){if(appButton.IsLoaded)SetStatus(e.GetBaseException().Message,"Alert");}
+                finally{appButton.IsEnabled=true;}
+            });
             V.Name(appButton,"open-program-art",L.T("Цветные и контурные значки программ"));V.At(headingTop,appButton,1);
             var cache=V.Btn(L.S("Обновить кэш","Refresh cache","刷新缓存"),()=>Operate(Item("refresh"),null));
             V.Name(cache,"refresh-icons",Item("refresh").Title);cache.ToolTip=Item("refresh").Detail;
@@ -169,7 +186,6 @@ namespace Clicknwin {
             var restart=Choice(L.T("Перезапустить Проводник и сбросить кэш"),restartIcons);restart.Margin=new Thickness(45,0,10,12);
             restart.ToolTip=L.T("Обычно значки обновляются без перезапуска. Включите один раз, если остались старые эскизы.");
             V.Name(restart,"refresh-after-theme",L.T("Перезапустить Проводник и сбросить кэш"));V.OnCheck(restart,()=>restartIcons=Marked(restart));
-            bool installed=WindowsIconFile.IsInstalled();
             Action<string,string,string,string> add=(id,icon,label,desc)=>{
                 var line=V.Grid(46,-1);var image=Sample(icon,selectedTone,38);samples[icon]=image;V.At(line,image);
                 var caption=V.Stack(V.Text(label,14,"Ink",true),V.Text(desc,12,"Muted"));caption.Margin=new Thickness(5,0,0,0);V.At(line,caption,1);
@@ -178,10 +194,13 @@ namespace Clicknwin {
                 V.Name(box,"theme-"+id,label);V.OnCheck(box,()=>{if(!batching)update();});checks[id]=box;
                 if(pile.Children.Count>0)pile.Children.Add(V.Rule());pile.Children.Add(box);
             };
-            add("global","explorer",L.T("Обычные папки, архивы и Проводник"),(installed?L.T("Сейчас · ")+IconPalette.Label(WindowsIconFile.Tone())+". ":"")+L.T("Системный набор для всех пользователей. Нужны права администратора."));
+            string description=FolderIcons.Classic?L.T("Windows 10 · Отдельные ICO. Нужны права администратора. Папки с эскизами могут сохранить прежний вид."):
+                L.T("Системный набор для всех пользователей. Нужны права администратора.");
+            add("global","explorer",FolderIcons.Classic?L.T("Обычные папки, ZIP и ярлыки Проводника"):L.T("Обычные папки, архивы и Проводник"),
+                (installed!=null?L.T("Сейчас · ")+IconPalette.Label(installed)+". ":"")+description);
             pile.Children.Add(restart);
             foreach(var t in all){
-                string current=IconPalette.Tones.FirstOrDefault(v=>FolderIcons.Configured(t,false,v));
+                string current=FolderIcons.PersonalTone(t);
                 add(t.Id,t.Id,t.Name,current==null?L.T("Свой значок Windows"):L.T("Сейчас · ")+IconPalette.Label(current));
             }
             update=()=>{

@@ -8,6 +8,7 @@ using System.Threading;
 namespace Clicknwin {
     internal sealed partial class SpaceScan {
         internal bool FromMft;
+        internal FindIndex NameIndex;
         internal string Fallback;
         internal NtfsVolume.Cursor Journal;
         static bool CanReadTable(string root){
@@ -15,13 +16,14 @@ namespace Clicknwin {
         }
         // Keep the result private until every page has been verified. A failed
         // read may not contribute rows or partial totals to the directory scan.
-        static SpaceScan Table(string root,CancellationToken cancel,Action<SpaceProgress> progress,ManualResetEventSlim gate){
+        static SpaceScan Table(string root,CancellationToken cancel,Action<SpaceProgress> progress,ManualResetEventSlim gate,bool namesOnly,bool notifications){
             using(var volume=new NtfsVolume(root)){
                 var scan=new SpaceScan(root,cancel,progress){running=gate,FromMft=true};
                 try{
                     try{scan.Journal=volume.Checkpoint();}catch(IOException){}catch(InvalidDataException){}
-                    new MftReader(scan,volume).Read();
-                    scan.Sum(true);
+                    new MftReader(scan,volume).Read(namesOnly,notifications);
+                    if(namesOnly)scan.NameIndex.FinishTable(scan,cancel);
+                    else scan.Sum(true);
                     return scan;
                 }finally{scan.running=null;scan.progress=null;}
             }
@@ -172,8 +174,12 @@ namespace Clicknwin {
                 var parent=Directory(Resolve(item.Parent),depth+1);
                 if(parent==null)return null;
                 var child=new SpaceFolder(item.Name,parent){Identity=Reference(index)};
-                if(parent.Children==null)parent.Children=new List<SpaceFolder>();
-                parent.Children.Add(child);parent.Folders++;scan.Folders++;
+                if(scan.NameIndex!=null)scan.NameIndex.TableFolder(child);
+                else{
+                    if(parent.Children==null)parent.Children=new List<SpaceFolder>();
+                    parent.Children.Add(child);parent.Folders++;
+                }
+                scan.Folders++;
                 return folders[index]=child;
             }
             void Add(int number,long parentId,string name){
@@ -186,12 +192,14 @@ namespace Clicknwin {
                     scan.Skip(parent,parent.Location,name,r.Attributes);scan.Skipped++;return;
                 }
                 if(r.Directory)return;
-                scan.Record(parent,null,name,r.Attributes,r.Size,r.Allocation,r.Time,Reference(number));
+                if(scan.NameIndex!=null)scan.NameIndex.TableFile(parent,name,r.Size);
+                else scan.Record(parent,null,name,r.Attributes,r.Size,r.Allocation,r.Time,Reference(number));
                 scan.Files++;scan.Bytes+=r.Size;
             }
-            internal void Read(){
+            internal void Read(bool namesOnly,bool notifications){
                 volume.Blocks(ParseBlock,scan.cancel);
                 scan.Check();
+                long estimate=scan.Files+scan.Folders+names.Count,dirs=scan.Folders;
                 scan.Files=scan.Folders=scan.Bytes=0;
                 foreach(var pair in extra){
                     int n=Resolve(pair.Key);
@@ -199,6 +207,7 @@ namespace Clicknwin {
                 }
                 NtfsVolume.Require(records[RootId].Directory&&records[RootId].Name==".");
                 folders[RootId]=scan.Root;scan.Root.Identity=Reference(RootId);
+                if(namesOnly)scan.NameIndex=new FindIndex(scan,estimate,dirs,notifications);
                 for(int i=0;i<names.Count;i++){
                     var alias=names[i];int target=Resolve(alias.Target);
                     if(target==0||records[target].Name!=null)continue;
@@ -211,7 +220,7 @@ namespace Clicknwin {
                 }
                 // Keep hard-link attribution consistent with directory scans.
                 Comparison<SpaceFolder> byName=(a,b)=>StringComparer.OrdinalIgnoreCase.Compare(a.Name,b.Name);
-                for(int i=0;i<folders.Length;i++){
+                if(!namesOnly)for(int i=0;i<folders.Length;i++){
                     if((i&4095)==0)scan.Check();
                     var f=folders[i];
                     if(f!=null&&f.Children!=null&&f.Children.Count>1)f.Children.Sort(byName);

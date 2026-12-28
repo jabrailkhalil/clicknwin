@@ -72,9 +72,12 @@ namespace Clicknwin {
                     mask.GradientStops.Add(new GradientStop(Colors.White,.64));
                     mask.GradientStops.Add(new GradientStop(Colors.Transparent,.65));
                     fill.OpacityMask=mask;
-                    if(SystemParameters.ClientAreaAnimation&&!SystemParameters.HighContrast)
-                        motion.BeginAnimation(TranslateTransform.XProperty,new System.Windows.Media.Animation.DoubleAnimation(
-                            -.65,.65,TimeSpan.FromSeconds(1.7)){RepeatBehavior=System.Windows.Media.Animation.RepeatBehavior.Forever});
+                    if(SystemParameters.ClientAreaAnimation&&!SystemParameters.HighContrast){
+                        var slide=new System.Windows.Media.Animation.DoubleAnimation(
+                            -.65,.65,TimeSpan.FromSeconds(1.7)){RepeatBehavior=System.Windows.Media.Animation.RepeatBehavior.Forever};
+                        if(RenderCapability.Tier==0)System.Windows.Media.Animation.Timeline.SetDesiredFrameRate(slide,15);
+                        motion.BeginAnimation(TranslateTransform.XProperty,slide);
+                    }
                 };
             }
             return bar;
@@ -144,7 +147,11 @@ namespace Clicknwin {
             var box=new TextBox{Text=message,IsReadOnly=true,TextWrapping=TextWrapping.Wrap,AcceptsReturn=true,MinHeight=compact?54:80,
                 Height=compact?Double.NaN:Math.Max(120, Math.Min(322,SystemParameters.WorkArea.Height-295)),FontFamily=new FontFamily("Segoe UI Variable Text, Segoe UI"),
                 FontSize=13,Padding=new Thickness(12),VerticalScrollBarVisibility=ScrollBarVisibility.Auto,
-                HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,VerticalContentAlignment=VerticalAlignment.Top,BorderThickness=new Thickness(1)};
+                HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,VerticalContentAlignment=VerticalAlignment.Top,BorderThickness=new Thickness(0),
+                Background=Brushes.Transparent,FocusVisualStyle=null};
+            box.SetResourceReference(Control.ForegroundProperty,"Ink");
+            box.Padding=new Thickness(0,4,8,4);
+            box.SetValue(TextBlock.LineHeightProperty,21d);
             if(searchable){
                 var filter=new TextBox{Padding=new Thickness(9,6,9,6),Margin=V.M(0,8),ToolTip=L.T("Фильтр по тексту отчёта")};
                 AutomationProperties.SetName(filter,L.T("Найти в списке"));var lbl=V.Text(L.T("Фильтр по списку"),12,"Muted");lbl.Margin=V.M(0,4);w.Body.Children.Add(lbl);w.Body.Children.Add(filter);
@@ -153,7 +160,9 @@ namespace Clicknwin {
                     String.Join(Environment.NewLine,lines.Where(l=>l.IndexOf(filter.Text,StringComparison.CurrentCultureIgnoreCase)>=0));
             }
             w.Body.Children.Add(box);var copy=V.Btn(L.T("Скопировать"),()=>{try{Clipboard.SetDataObject(box.Text,true);}catch(System.Runtime.InteropServices.COMException){box.SelectAll();box.Focus();}});
-            w.Actions.Children.Add(copy);w.ActionButton(L.T("Закрыть"),true,true).IsDefault=true;w.ShowDialog();
+            w.Actions.Children.Add(copy);var close=w.ActionButton(L.T("Закрыть"),true,true);close.IsDefault=true;
+            if(!searchable)w.Loaded+=(s,e)=>close.Focus();
+            w.ShowDialog();
         }
     }
 }

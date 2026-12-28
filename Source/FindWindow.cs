@@ -572,7 +572,7 @@ namespace Clicknwin {
                 var catalog=await Task.Run(()=>FindApps.Catalog(ct),ct);
                 if(!closed)programs=catalog;
             }catch(OperationCanceledException){}catch(Exception e){if(!closed)Message(e.GetBaseException().Message);}
-            finally{loadingApps=false;if(!closed&&(kind==3||kind==0&&query.Text.Length>0))Search(false);}
+            finally{loadingApps=false;if(!closed&&(kind==3||kind==0&&IncludesApps(query.Text.Trim())))Search(false,results.Items.Count>0);}
         }
         void Highlight(){
             SyncToggle();
@@ -610,6 +610,11 @@ namespace Clicknwin {
             e.Handled=true;
         }
         internal void FocusSearch(){query.Focus();query.SelectAll();}
+        internal void StartQuery(string text){
+            if(kind!=0||folder!=null)ResetBar();
+            if(folder!=null)ChangeScope(null);
+            query.Focus();query.Text=text;query.Select(query.Text.Length,0);
+        }
         internal void RefreshIndex(){ReadApps();if(building==null&&kind!=3)Load(null);}
         static string[] Fixed(){
             return DriveInfo.GetDrives().Where(d=>d.DriveType==DriveType.Fixed&&d.IsReady).Select(d=>d.Name).ToArray();
@@ -717,7 +722,12 @@ namespace Clicknwin {
             if(kind!=3&&warning==null)info.ToolTip=summary+"\n"+Reload;
         }
         async void Tick(object sender,EventArgs e){
-            if(closed||(!resident&&!IsVisible)||syncing||building!=null||sources.Count==0)return;
+            if(closed||(!resident&&!IsVisible)||syncing||sources.Count==0)return;
+            if(building!=null){
+                // A final preview batch can arrive during an earlier query.
+                if(pendingUpdate&&searching==null&&IsVisible)RefreshMatches();
+                return;
+            }
             int version=generation;
             syncing=true;
             var current=sources.ToArray();var token=lifetime.Token;
@@ -786,16 +796,42 @@ namespace Clicknwin {
                 foreach(string path in paths){
                     ct.ThrowIfCancellationRequested();
                     if(volumes.ContainsKey(path))continue;
-                    Detail(L.S("Читаем имена","Reading names","正在读取名称")+"  ·  "+path);
+                    string reading=L.S("Читаем имена","Reading names","正在读取名称")+"  ·  "+path;
+                    Detail(reading);
+                    FindIndex preview=null;
+                    bool finished=false;
                     try{
                         bool notify=fallback.Contains(path),paused=manual.Contains(path);
                         bool cache=path.Length==3&&new DriveInfo(path).DriveType==DriveType.Fixed;
-                        var index=await Task.Run(()=>FindIndex.Open(path,scan,ct,notify,paused));
+                        Action<FindIndex> publish=partial=>Dispatcher.BeginInvoke(new Action(()=>{
+                            if(closed||finished||building!=source||ct.IsCancellationRequested)return;
+                            if(preview!=partial){
+                                if(preview!=null)sources.Remove(preview);
+                                preview=partial;sources.Add(partial);
+                            }
+                            Detail(reading+"  ·  "+partial.Count.ToString("N0"));
+                            if(IsVisible&&kind!=3&&!String.IsNullOrWhiteSpace(query.Text)){
+                                pendingUpdate=true;
+                                if(searching==null)RefreshMatches();
+                            }
+                        }),System.Windows.Threading.DispatcherPriority.Background);
+                        Action<SpaceProgress> progress=state=>Dispatcher.BeginInvoke(new Action(()=>{
+                            if(!closed&&!finished&&building==source&&!ct.IsCancellationRequested)
+                                Detail(state.Location+"  ·  "+(state.Files+state.Folders).ToString("N0"));
+                        }),System.Windows.Threading.DispatcherPriority.Background);
+                        var index=await Task.Run(()=>FindIndex.OpenProgress(path,scan,ct,notify,paused,publish,progress));
                         if(ct.IsCancellationRequested){index.Dispose();ct.ThrowIfCancellationRequested();}
                         if(cache)volumes[path]=index;
-                        sources.Add(index);Search(false);
+                        if(preview!=null)sources.Remove(preview);
+                        sources.Add(index);
+                        preview=null;
+                        Search(false,results.Items.Count>0);
                     }catch(OperationCanceledException){throw;}
                     catch(Exception ex){ct.ThrowIfCancellationRequested();warning=path+"  ·  "+ex.GetBaseException().Message;}
+                    finally{
+                        finished=true;
+                        if(preview!=null&&building==source){sources.Remove(preview);preview.Dispose();}
+                    }
                 }
             }catch(OperationCanceledException){if(building==source)warning=L.S("Поиск остановлен. F5 — обновить.","Scan stopped. Press F5 to refresh.","扫描已停止。按 F5 刷新。");}
             catch(Exception e){if(building==source)warning=e.GetBaseException().Message;}
@@ -803,11 +839,15 @@ namespace Clicknwin {
                 source.Dispose();
                 if(!closed&&building==source){
                     building=null;refresh.Padding=new Thickness(0);refresh.Content=V.Icon("\uE72C");refresh.ToolTip=Reload;V.Name(refresh,"find-refresh",Reload);
-                    Summary();Search(false);
+                    Summary();Search(false,results.Items.Count>0);
                 }
             }
         }
+        bool IncludesApps(string term){
+            return folder==null&&term.Length>0&&term.IndexOfAny(new[]{'*','?','\\',':','/'})<0;
+        }
         async void Search(bool delay,bool live=false){
+            pendingUpdate=false;
             if(searching!=null){searching.Cancel();searching=null;}
             if(!live){results.ItemsSource=null;empty.Visibility=Visibility.Visible;}
             string term=query.Text.Trim();
@@ -818,16 +858,16 @@ namespace Clicknwin {
             bool appsOnly=kind==3;
             if(appsOnly)Detail(AppsLabel);
             else if(building==null&&info.Text.StartsWith(AppsLabel+" · "))Summary();
-            bool useApps=appsOnly||kind==0&&folder==null&&term.Length>0&&term.IndexOfAny(new[]{'*','?','\\',':','/'})<0;
+            bool useApps=appsOnly||kind==0&&IncludesApps(term);
             var words=useApps?FindIndex.Terms(term):null;
             var appMatches=useApps?programs.Where(p=>words.All(t=>
                     (p.Name.IndexOf(t.Text,StringComparison.CurrentCultureIgnoreCase)>=0)!=t.Exclude))
                 .OrderByDescending(p=>p.Name.Equals(term,StringComparison.CurrentCultureIgnoreCase)).ThenByDescending(p=>p.Name.StartsWith(term,StringComparison.CurrentCultureIgnoreCase)).ToList():new List<FindIndex.Hit>();
             if(sources.Count==0&&!appsOnly&&appMatches.Count==0){
                 empty.Text=building==null?warning??L.S("Нет доступных дисков","No drives available","没有可用驱动器"):
-                    L.S("Готовим список файлов…\nМожно ввести запрос уже сейчас.","Collecting names…\nYou can start typing now.","正在收集名称…\n现在就可以输入搜索词。");
+                    L.S("Ищем файлы…","Looking for files…","正在查找文件…");
                 if(!blank)Expand(129);
-                Message(building!=null?L.S("Можно вводить запрос","Start typing to search","可开始输入搜索词"):empty.Text);return;
+                Message(building!=null?L.S("Идёт индексация","Indexing","正在编制索引"):empty.Text);return;
             }
             if(blank){
                 empty.Text=L.S("Быстрый поиск по формату","Find by file type","按类型快速查找");
@@ -853,7 +893,7 @@ namespace Clicknwin {
                     }
                 }
                 if(closed||searching!=task)return;
-                if(!live||!SameRows(found.Results)){
+                if(!live||!SameRows(found.Results)||found.Total==0){
                     var selected=results.SelectedItem as FindIndex.Hit;
                     results.ItemsSource=found.Results;
                     if(found.Total>0){
@@ -862,12 +902,16 @@ namespace Clicknwin {
                         results.SelectedIndex=Math.Max(0,keep);
                         if(keep<0||results.IsKeyboardFocusWithin)results.ScrollIntoView(results.SelectedItem);
                     }else{
-                        empty.Text=appsOnly&&loadingApps?L.S("Ищем программы…","Finding apps…","正在查找应用…"):L.S("Ничего не найдено","No matches","没有找到匹配项");
+                        empty.Text=!appsOnly&&building!=null?L.S("Поиск…","Searching…","搜索中…"):
+                            appsOnly&&loadingApps?L.S("Ищем программы…","Finding apps…","正在查找应用…"):L.S("Ничего не найдено","No matches","没有找到匹配项");
                         empty.Visibility=Visibility.Visible;
                     }
                 }
                 Expand(found.Results.Count==0?109:55+Math.Min(6,found.Results.Count)*46);
-                string text=L.S("Найдено ","Matches ","匹配 ")+found.Total.ToString("N0");
+                if(!appsOnly&&building!=null&&found.Total==0){
+                    Message(L.S("Идёт индексация","Indexing","正在编制索引"));return;
+                }
+                string text=(!appsOnly&&building!=null?L.S("Уже найдено ","Found so far ","目前找到 "):L.S("Найдено ","Matches ","匹配 "))+found.Total.ToString("N0");
                 if(found.Total>found.Results.Count)text+=L.S("   ·   Показано ","   ·   Showing ","   ·   显示 ")+found.Results.Count;
                 Message(text);if(found.Total>0)notice.ToolTip="Enter — "+(found.Results[0].App?LaunchText:Reveal)+"\nCtrl+C — "+Copy;
             }catch(OperationCanceledException){}

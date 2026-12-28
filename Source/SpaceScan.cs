@@ -14,6 +14,7 @@ namespace Clicknwin {
         internal long Bytes,Allocated,Files,Folders,Skipped;
         internal long Measure(bool disk){return disk?Allocated:Bytes;}
         internal bool Unreadable;
+        internal int SearchId;
         internal long Identity;
         internal SpaceFolder(string name,SpaceFolder parent){Name=name;Parent=parent;}
         internal string Location {
@@ -105,6 +106,7 @@ namespace Clicknwin {
         }
         readonly Stopwatch clock=Stopwatch.StartNew();
         Action<SpaceProgress> progress;
+        Action<SpaceFolder> publishDirectory;
         readonly CancellationToken cancel;
         SpaceScan(string path,CancellationToken ct,Action<SpaceProgress> report){
             Root=new SpaceFolder(path,null);cancel=ct;progress=report;
@@ -132,20 +134,30 @@ namespace Clicknwin {
             return Run(path,ct,report,null);
         }
         internal static SpaceScan Run(string path,CancellationToken ct,Action<SpaceProgress> report,ManualResetEventSlim gate){
+            return ReadCore(path,ct,report,gate,null);
+        }
+        internal static SpaceScan ReadNames(string path,CancellationToken ct,Action<SpaceFolder> publish,Action<SpaceProgress> progress,bool notifications){
+            return ReadCore(path,ct,progress,null,publish,notifications);
+        }
+        internal static void PreviewNames(string path,CancellationToken ct,Action<SpaceFolder> publish){
+            var scan=new SpaceScan(Validate(path),ct,null){publishDirectory=publish};
+            new Readers(scan,String.Equals(new DriveInfo(Path.GetPathRoot(path)).DriveFormat,"NTFS",StringComparison.OrdinalIgnoreCase)).Run(2);
+        }
+        static SpaceScan ReadCore(string path,CancellationToken ct,Action<SpaceProgress> report,ManualResetEventSlim gate,Action<SpaceFolder> publish,bool notifications=false){
             ct.ThrowIfCancellationRequested();
             string root=Validate(path),fallback=null;
             if(CanReadTable(root)){
-                try{return Table(root,ct,report,gate);}
+                try{return Table(root,ct,report,gate,publish!=null,notifications);}
                 catch(IOException e){fallback=e.Message;}
                 catch(InvalidDataException e){fallback=e.Message;}
                 catch(UnauthorizedAccessException e){fallback=e.Message;}
                 catch(OverflowException e){fallback=e.Message;}
                 ct.ThrowIfCancellationRequested();
             }
-            var scan=new SpaceScan(root,ct,report){Fallback=fallback};
+            var scan=new SpaceScan(root,ct,publish==null?report:null){Fallback=fallback,publishDirectory=publish};
             scan.running=gate;
             try{scan.Traverse();return scan;}
-            finally{scan.running=null;scan.progress=null;}
+            finally{scan.running=null;scan.progress=null;scan.publishDirectory=null;}
         }
         void Skip(SpaceFolder parent,string path,string name=null,uint attributes=0,int error=0){
             parent.Skipped++;
@@ -232,11 +244,13 @@ namespace Clicknwin {
                 internal string Parent;
             }
             readonly Stack<Visit> pending=new Stack<Visit>();
+            readonly string profile;
             readonly bool native;
             int active,waiting;
             Exception failure;
             internal Readers(SpaceScan scan,bool native){
                 this.scan=scan;this.native=native;pending.Push(new Visit{Folder=scan.Root});
+                if(scan.publishDirectory!=null)profile=Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
             }
             void Loop(){
                 try{
@@ -254,13 +268,30 @@ namespace Clicknwin {
                             var dir=visit.Folder;
                             string path=visit.Parent==null?dir.Name:visit.Parent+"\\"+dir.Name;
                             scan.ReadDirectory(buffer,dir,path,native);
+                            // Assign search IDs before other readers can take the children.
+                            // The index owns the names now, so discard the extra file list.
+                            if(scan.publishDirectory!=null){
+                                scan.publishDirectory(dir);
+                                dir.Leaves=null;
+                            }
                             SpaceProgress update=null;
                             lock(pending){
                                 active--;
                                 scan.Bytes+=dir.Bytes;scan.Files+=dir.Files;scan.Folders+=dir.Folders;scan.Skipped+=dir.Skipped;
                                 if(dir.Children!=null){
                                     string prefix=dir.Parent==null?path.TrimEnd('\\'):path;
-                                    foreach(var child in dir.Children)pending.Push(new Visit{Folder=child,Parent=prefix});
+                                    // The stack visits the last child first. Prioritize the
+                                    // user's own tree over system and package directories.
+                                    SpaceFolder first=null;
+                                    bool ancestor=profile!=null&&profile.StartsWith(prefix+"\\",StringComparison.OrdinalIgnoreCase);
+                                    foreach(var child in dir.Children){
+                                        if(ancestor&&(profile.Equals(prefix+"\\"+child.Name,StringComparison.OrdinalIgnoreCase)||
+                                            profile.StartsWith(prefix+"\\"+child.Name+"\\",StringComparison.OrdinalIgnoreCase))||
+                                            String.Equals(prefix,profile,StringComparison.OrdinalIgnoreCase)&&child.Name=="Desktop")first=child;
+                                        else pending.Push(new Visit{Folder=child,Parent=prefix});
+                                    }
+                                    if(first!=null)pending.Push(new Visit{Folder=first,Parent=prefix});
+                                    if(scan.publishDirectory!=null)dir.Children=null;
                                 }
                                 if(waiting!=0&&(pending.Count>0||active==0))Monitor.PulseAll(pending);
                                 if(scan.progress!=null&&scan.clock.ElapsedMilliseconds>=180){
@@ -324,7 +355,7 @@ namespace Clicknwin {
             Check();
             if(Root.Unreadable&&Root.Files+Root.Folders==0)throw InvalidFolder();
 
-            Sum(native);
+            if(publishDirectory==null)Sum(native);
         }
         void Sum(bool native){
             // Resolve links in the same depth-first order regardless of I/O completion order.

@@ -17,7 +17,7 @@ using Microsoft.Win32;
 [assembly:System.Reflection.AssemblyTitle(Clicknwin.Brand.DisplayName)]
 [assembly:System.Reflection.AssemblyProduct(Clicknwin.Brand.DisplayName)]
 [assembly:System.Reflection.AssemblyDescription("Локальная настройка Windows")]
-[assembly:System.Reflection.AssemblyVersion("0.22.0.0")]
+[assembly:System.Reflection.AssemblyVersion("0.22.1.0")]
 [assembly:System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 namespace Clicknwin {
     internal class Program {
@@ -28,6 +28,14 @@ namespace Clicknwin {
                     if(name!="AsmResolver" && name!="AsmResolver.PE" && name!="AsmResolver.PE.File")return null;
                     return System.Reflection.Assembly.Load(Platform.Resource(name+".dll"));
                 };
+                if(args.Length==1&&(args[0]=="--install-login"||args[0]=="--uninstall-login")){
+                    if(!AppRelease.Installed)return 2;
+                    try{
+                        if(args[0]=="--install-login")ServiceLogin.InitializeDefaults();
+                        else ServiceLogin.RemoveOwnLogin();
+                        return 0;
+                    }catch(Exception){return 1;}
+                }
                 if(args.Length==1&&args[0]=="--apply-release")return AppRelease.Apply();
                 L.Initialize();
                 if(args.Length==3 && args[0]=="--worker")return Worker.Serve(args[1],args[2]);

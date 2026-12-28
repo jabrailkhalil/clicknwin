@@ -19,8 +19,12 @@ namespace Clicknwin {
         }
         internal static bool Enabled {get{return Main.Login();}}
         internal static bool OptedOut {get{return File.Exists(Settings)&&!Enabled;}}
+        internal static void RemoveOwnLogin(){
+            // A portable copy can own the same display name. Require exact target and arguments.
+            if(Main.Linked(Link,true))File.Delete(Link);
+        }
         internal static bool InitializeDefaults(){
-            // Only on a normal first launch. Don't restore deleted links, take over another install,
+            // Fresh MSI install or first foreground launch. Don't restore deleted links, take over another install,
             // or override a decision in Windows Startup or a previous version.
             if(File.Exists(Settings)||File.Exists(Link)||!Approved(Link)||Pending().Length!=0||
                File.Exists(Path.Combine(Platform.UserStore,"keep-in-tray.txt")))return false;
@@ -36,6 +40,7 @@ namespace Clicknwin {
             if(selected.Contains("wheel"))effects.Add(L.S("Громкость колёсиком","Scroll for volume","滚轮音量"));
             if(Shell.SavedShortcut()!=0)effects.Add(L.S("Сочетание для поиска","Search shortcut","搜索快捷键"));
             if(selected.Contains("index"))effects.Add(IndexTitle);
+            if(StartSearch.Enabled)effects.Add(StartSearch.Title);
             if(!closing)foreach(var app in TrayApp.All)if(selected.Contains(app.Id))effects.Add(app.Name);
             effects.Add(L.S("Меню Click’n’Win в трее","Click’n’Win tray menu","Click’n’Win 托盘菜单"));
             string detail=closing?L.S("При закрытии окна остановятся","Closing the window will stop","关闭窗口将停止以下功能"):

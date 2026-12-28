@@ -36,9 +36,9 @@ namespace Clicknwin {
             if(!Safe(product))return L.S("Название неоднозначно. Изменений нет.","Ambiguous name. Nothing changed.","名称不明确，未更改。");
             var roots=new HashSet<string>(StringComparer.OrdinalIgnoreCase){product};
             string first=product.Split(' ')[0];
-            if(Safe(first)&&first.Length>=5)roots.Add(first);
-            if(Safe(vendor))roots.Add(vendor);
             var owners=new HashSet<string>(roots,StringComparer.OrdinalIgnoreCase);
+            if(Safe(first)&&first.Length>=5)owners.Add(first);
+            if(Safe(vendor))owners.Add(vendor);
             foreach(string brand in new[]{"Microsoft","Microsoft Corporation","OpenAI","Voidtools","Meishe","Insta360","Insta360 Studio","Adobe","Google","Mozilla","Valve","JetBrains","WindowsApps"})owners.Add(brand);
             var watch=new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
             var folders=new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -303,9 +303,9 @@ namespace Clicknwin {
             }catch(Exception e){Error(RemovalReports,e);}
         }
         Outcome Receipt(string done,string status,string details){
-            removalSummary=done+"   ·   "+status;
-            removalDetails=done+"\r\n"+status+"\r\n\r\n"+details;
-            return new Outcome(removalDetails,removalSummary,true);
+            removalSummary=String.IsNullOrEmpty(status)?done:done+"   ·   "+status;
+            removalDetails=String.IsNullOrWhiteSpace(details)?null:removalSummary+"\r\n\r\n"+details;
+            return new Outcome(removalDetails??removalSummary,removalSummary);
         }
     }
 }

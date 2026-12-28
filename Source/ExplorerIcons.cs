@@ -8,7 +8,7 @@ using System.Collections.Generic;
 using Microsoft.Win32;
 
 namespace Clicknwin {
-    // ApplyColor uses imageres group 5325 (zero-based index 265) for both shortcuts.
+    // Windows 11 uses imageres group 5325 (zero-based index 265) for both shortcuts.
     // Change only IconLocation. Preserve the shell PIDL, arguments and pin arrangement.
     internal static class ExplorerIcons {
         const string Icon=@"%SystemRoot%\SystemResources\imageres.dll.mun,265";
@@ -43,70 +43,80 @@ namespace Clicknwin {
                 }finally{Marshal.FinalReleaseComObject(link);}
             }finally{Marshal.FinalReleaseComObject(shell);}
         }
-        internal static bool Configured(){
-            try{var links=Links().ToArray();return links.Length!=0 && links.All(p=>Equal(Location(p),Icon));}
+        static string Desired(string id,string tone){
+            return FolderIcons.Classic?FolderIcons.ClassicIcon(id,tone):id=="explorer"?Icon:Archive;
+        }
+        static bool Owned(string current,string id){
+            return IconPalette.Tones.Any(t=>Equal(current,FolderIcons.ClassicIcon(id,t)))||
+                !FolderIcons.Classic&&Equal(current,id=="explorer"?Icon:Archive);
+        }
+        internal static bool Configured(string tone){
+            try{var links=Links().ToArray();return links.Length!=0 && links.All(p=>Equal(Location(p),Desired("explorer",tone)));}
             catch(IOException){return false;}catch(COMException){return false;}catch(UnauthorizedAccessException){return false;}
         }
         static void Save(XElement state){Platform.AtomicWrite(State,Encoding.UTF8.GetBytes(state.ToString()));}
-        static void SetLink(string path,XElement state,bool undo){
+        static void SetLink(string path,XElement state,bool undo,string icon){
             string current=Location(path);
             var entry=state.Elements("shortcut").FirstOrDefault(e=>Equal((string)e.Attribute("path"),path));
             if(undo && entry==null)return;
-            if(!Equal(current,Icon) && !undo){
+            bool ours=Owned(current,"explorer");
+            if(!undo&&!Equal(current,icon)&&(entry==null||!ours)){
                 if(entry!=null)entry.Remove();
                 entry=new XElement("shortcut",new XAttribute("path",path),current);state.Add(entry);Save(state);
             }
-            if(Equal(current,Icon)==undo){
-                string desired=undo?entry.Value:Icon;
+            if(undo?ours:!Equal(current,icon)){
+                string desired=undo?entry.Value:icon;
                 Location(path,desired);
                 if(!Equal(Location(path),desired))throw new IOException(L.T("Не удалось обновить ярлык ")+path+".");
             }
             Platform.Updated(path);
             if(undo){entry.Remove();Save(state);}
         }
-        static void SetArchive(string id,XElement state,bool undo){
+        static void SetArchive(RegistryKey user,string id,XElement state,bool undo,string icon){
             var entry=state.Elements("archive").FirstOrDefault(e=>(string)e.Attribute("id")==id);
             if(undo && entry==null)return;
             string parent=@"Software\Classes\"+id,sub=parent+@"\DefaultIcon";
-            using(var cls=Registry.CurrentUser.OpenSubKey(parent))
-            using(var key=Registry.CurrentUser.OpenSubKey(sub)){
+            using(var cls=user.OpenSubKey(parent))
+            using(var key=user.OpenSubKey(sub)){
                 object current=key==null?null:key.GetValue("",null,RegistryValueOptions.DoNotExpandEnvironmentNames);
-                bool ours=Equal(current as string,Archive);
+                bool ours=Owned(current as string,"archive");
                 if(!undo){
-                    if(!ours){
+                    if(Equal(current as string,icon))return;
+                    if(!ours||entry==null){
                         if(current!=null && !(current is string))throw new IOException(L.T("Неизвестный тип значка ")+id+".");
                         if(entry!=null)entry.Remove();
                         entry=new XElement("archive",new XAttribute("id",id),new XAttribute("hadClass",cls!=null),new XAttribute("hadKey",key!=null));
                         if(current!=null){entry.SetAttributeValue("kind",key.GetValueKind(""));entry.Value=(string)current;}
                         state.Add(entry);Save(state);
-                        using(var write=Registry.CurrentUser.CreateSubKey(sub)){
-                            write.SetValue("",Archive,RegistryValueKind.ExpandString);
-                            if(!Equal(write.GetValue("") as string,Archive))throw new IOException(L.T("Не сохранён значок ")+id+".");
-                        }
+                    }
+                    using(var write=user.CreateSubKey(sub)){
+                        write.SetValue("",icon,RegistryValueKind.ExpandString);
+                        if(!Equal(write.GetValue("") as string,icon))throw new IOException(L.T("Не сохранён значок ")+id+".");
                     }
                     return;
                 }
                 if(ours){
-                    using(var write=Registry.CurrentUser.OpenSubKey(sub,true)){
+                    using(var write=user.OpenSubKey(sub,true)){
                         if(entry.Attribute("kind")==null)write.DeleteValue("",false);
                         else write.SetValue("",entry.Value,(RegistryValueKind)Enum.Parse(typeof(RegistryValueKind),(string)entry.Attribute("kind")));
                     }
-                    if(!(bool)entry.Attribute("hadKey"))KnownFolderIcons.RemoveEmpty(sub);
-                    if(!(bool)entry.Attribute("hadClass"))KnownFolderIcons.RemoveEmpty(parent);
+                    if(!(bool)entry.Attribute("hadKey"))KnownFolderIcons.RemoveEmptyAt(user,sub);
+                    if(!(bool)entry.Attribute("hadClass"))KnownFolderIcons.RemoveEmptyAt(user,parent);
                 }
                 entry.Remove();Save(state);
             }
         }
-        internal static string Change(bool undo){
+        internal static string Change(bool undo,string tone){
             Platform.EnsureNormal(State);Directory.CreateDirectory(Platform.UserStore);
             using(var guard=new FileStream(State+".lock",FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None)){
                 var state=File.Exists(State)?XElement.Load(State):new XElement("icons");
                 var paths=Links().ToArray();
-                foreach(var path in paths)SetLink(path,state,undo);
-                foreach(string id in new[]{"CompressedFolder","ArchiveFolder"})SetArchive(id,state,undo);
+                foreach(var path in paths)SetLink(path,state,undo,Desired("explorer",tone));
+                var classes=FolderIcons.Classic?new[]{"CompressedFolder"}:new[]{"CompressedFolder","ArchiveFolder"};
+                foreach(string id in classes)SetArchive(Registry.CurrentUser,id,state,undo,Desired("archive",tone));
                 if(!state.HasElements && File.Exists(State))File.Delete(State);
                 Platform.SHChangeNotify(0x08000000,0,null,IntPtr.Zero);
-                return L.T("Проверено ярлыков Проводника: ")+paths.Length+L.T(". Обработаны значки архивов ZIP и других форматов.");
+                return L.T("Проверено ярлыков Проводника: ")+paths.Length+(FolderIcons.Classic?" · ZIP":L.T(". Обработаны значки архивов ZIP и других форматов."));
             }
         }
     }

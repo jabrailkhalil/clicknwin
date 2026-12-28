@@ -68,14 +68,40 @@ namespace Clicknwin {
             var hit=WindowFromPoint(point);
             return hit==tray||hit!=IntPtr.Zero&&GetAncestor(hit,2)==tray;
         }
+        [DllImport("user32.dll")]static extern bool IsIconic(IntPtr h);
+        [DllImport("dwmapi.dll")]static extern int DwmGetWindowAttribute(IntPtr h,uint attribute,out int value,int size);
+        internal static bool CoversMonitor(Rect window,Rect screen,string name){
+            if(name=="Progman"||name=="WorkerW"||name=="Shell_TrayWnd"||name=="Shell_SecondaryTrayWnd")return false;
+            // Some borderless games leave a pixel for the auto-hide edge.
+            return window.Left<=screen.Left+1&&window.Top<=screen.Top+1&&
+                window.Right>=screen.Right-1&&window.Bottom>=screen.Bottom-1;
+        }
+        static bool Fullscreen(IntPtr h,Rect screen){
+            Bounds bounds;
+            if(h==IntPtr.Zero||!IsWindowVisible(h)||IsIconic(h)||!GetWindowRect(h,out bounds)||
+               !CoversMonitor(bounds.Rect,screen,""))return false;
+            var name=new StringBuilder(128);
+            if(GetClassName(h,name,name.Capacity)==0||!CoversMonitor(bounds.Rect,screen,name.ToString()))return false;
+            int cloaked;
+            return DwmGetWindowAttribute(h,14,out cloaked,sizeof(int))!=0||cloaked==0;
+        }
         internal static bool Visible(Rect band){
             if(band.IsEmpty)return false;
             Rect screen=Screen.FromRectangle(band).Bounds;
             if(!screen.Contains(band.Left+band.Width/2,band.Top+band.Height/2))return false;
-            var fg=GetForegroundWindow();Bounds r;
-            if(fg==IntPtr.Zero||!GetWindowRect(fg,out r)||!r.Rect.Contains(screen))return true;
-            var name=new StringBuilder(128);GetClassName(fg,name,name.Capacity);
-            return name.ToString()=="Progman"||name.ToString()=="WorkerW"||name.ToString()=="Shell_TrayWnd";
+            var fg=GetForegroundWindow();
+            if(Fullscreen(fg,screen))return false;
+            // A game may cover the monitor before it owns keyboard focus.
+            // Sample visible windows, not the whole Z order: a game hidden
+            // behind a maximized app must not suppress the player after Alt+Tab.
+            IntPtr last=IntPtr.Zero;
+            for(int i=1;i<=3;i++){
+                int x=screen.Left+screen.Width*i/4,y=screen.Top+screen.Height*i/4;
+                var hit=GetAncestor(WindowFromPoint(new System.Drawing.Point(x,y)),2);
+                if(hit!=last&&hit!=fg&&Fullscreen(hit,screen))return false;
+                last=hit;
+            }
+            return true;
         }
         internal const int Width=286,Height=38;
         internal static Rect Choose(Rect band,Rect[] occupied,double scale){

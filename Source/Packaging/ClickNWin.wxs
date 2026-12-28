@@ -28,6 +28,14 @@
       </Directory>
     </StandardDirectory>
     <StandardDirectory Id="ProgramMenuFolder" />
+    <!-- Match the app's per-user toggle and StartupApproved checks. No elevated
+         execution and no second startup entry on repair or major upgrade. -->
+    <CustomAction Id="SetupTrayLogin" FileRef="WinExe" ExeCommand="--install-login" Execute="immediate" Impersonate="yes" Return="ignore"/>
+    <CustomAction Id="RemoveTrayLogin" FileRef="WinExe" ExeCommand="--uninstall-login" Execute="immediate" Impersonate="yes" Return="ignore"/>
+    <InstallExecuteSequence>
+      <Custom Action="SetupTrayLogin" After="InstallFinalize" Condition="NOT Installed AND NOT WIX_UPGRADE_DETECTED AND NOT REMOVE AND NOT REINSTALL AND NOT PATCH AND $Desktop=3"/>
+      <Custom Action="RemoveTrayLogin" Before="RemoveFiles" Condition="Installed AND REMOVE~=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE"/>
+    </InstallExecuteSequence>
     <Feature Id="Main" Title="Click’n’Win" Level="1"><ComponentRef Id="Desktop"/></Feature>
   </Package>
 </Wix>

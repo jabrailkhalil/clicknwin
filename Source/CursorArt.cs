@@ -7,6 +7,27 @@ using System.Runtime.InteropServices;
 using G=System.Windows.Media;
 
 namespace Clicknwin {
+    // Shared vector paths for cursors and folder emblems.
+    internal static class VectorArt {
+        internal static GraphicsPath Outline(string data){
+            var path=new GraphicsPath(FillMode.Alternate);
+            foreach(var f in G.Geometry.Parse(data).GetFlattenedPathGeometry(.042,G.ToleranceType.Absolute).Figures){
+                var last=f.StartPoint;path.StartFigure();
+                Action<System.Windows.Point> line=next=>{
+                    path.AddLine((float)last.X,(float)last.Y,(float)next.X,(float)next.Y);
+                    last=next;
+                };
+                foreach(var piece in f.Segments){
+                    var lines=piece as G.PolyLineSegment;
+                    if(lines!=null)foreach(var p in lines.Points)line(p);
+                    else line(((G.LineSegment)piece).Point);
+                }
+                if(f.IsClosed)path.CloseFigure();
+            }
+            return path;
+        }
+    }
+
     // All coordinates are in a 32-unit design space. The drawings are local
     // vector paths, independent of installed themes, fonts and other software.
     internal static class CursorArt {
@@ -35,37 +56,20 @@ namespace Clicknwin {
                 // Keep a visible rim around even the smallest pointer on low-DPI panels.
                 rimWidth=Math.Max(2.82f,2.15f/factor);
             }
-            static GraphicsPath Outline(string data){
-                var path=new GraphicsPath(FillMode.Alternate);
-                foreach(var f in G.Geometry.Parse(data).GetFlattenedPathGeometry(.042,G.ToleranceType.Absolute).Figures){
-                    var last=f.StartPoint;path.StartFigure();
-                    Action<System.Windows.Point> line=next=>{
-                        path.AddLine((float)last.X,(float)last.Y,(float)next.X,(float)next.Y);
-                        last=next;
-                    };
-                    foreach(var piece in f.Segments){
-                        var lines=piece as G.PolyLineSegment;
-                        if(lines!=null)foreach(var p in lines.Points)line(p);
-                        else line(((G.LineSegment)piece).Point);
-                    }
-                    if(f.IsClosed)path.CloseFigure();
-                }
-                return path;
-            }
             static Pen Stroke(Color tone,float thickness){
                 return new Pen(tone,thickness){StartCap=LineCap.Round,EndCap=LineCap.Round,LineJoin=LineJoin.Round};
             }
             void Shape(string path){
-                using(var shape=Outline(path))using(var rim=Stroke(Color.White,rimWidth)){
+                using(var shape=VectorArt.Outline(path))using(var rim=Stroke(Color.White,rimWidth)){
                     canvas.DrawPath(rim,shape);
                     canvas.FillPath(Brushes.Black,shape);
                 }
             }
             void White(string path,float w=1.6f){
-                using(var shape=Outline(path))using(var pen=Stroke(Color.White,w))canvas.DrawPath(pen,shape);
+                using(var shape=VectorArt.Outline(path))using(var pen=Stroke(Color.White,w))canvas.DrawPath(pen,shape);
             }
             void Line(string path,float w=2.3f){
-                using(var shape=Outline(path))using(var rim=Stroke(Color.White,w+rimWidth))using(var ink=Stroke(Color.Black,w)){
+                using(var shape=VectorArt.Outline(path))using(var rim=Stroke(Color.White,w+rimWidth))using(var ink=Stroke(Color.Black,w)){
                     canvas.DrawPath(rim,shape);canvas.DrawPath(ink,shape);
                 }
             }

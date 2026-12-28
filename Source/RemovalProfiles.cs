@@ -15,7 +15,7 @@ namespace Clicknwin {
         // (optionally with a version), with an unchanged, exclusive link to its executable.
         static ProductProfile InspectProfile(RegistryKey root,RemovalTrace trace,InstalledApp app){
             var evidence=new List<string>();
-            string exe=null;
+            string exe=null;bool exactDirectory=false;
             using(var key=root.OpenSubKey(trace.Path)){
                 if(key==null||key.GetSubKeyNames().Any(x=>!new[]{"Settings","Paths","Install","Configuration"}.Contains(x,StringComparer.OrdinalIgnoreCase)))return null;
                 foreach(string child in new[]{""}.Concat(key.GetSubKeyNames().OrderBy(x=>x))){
@@ -32,6 +32,7 @@ namespace Clicknwin {
                             if(!new[]{"Path","ExePath","Executable","ApplicationPath","AppPath","InstallDir","InstallPath","InstallLocation","ExecutablePath"}.Contains(n,StringComparer.OrdinalIgnoreCase))continue;
                             var file=Convert.ToString(part.GetValue(n)).Trim().Trim('"').TrimEnd('\\');
                             if(!UninstallCatalog.ValidLocal(file)||!Within(file,app.Folder))return null;
+                            if(Same(file,app.Folder))exactDirectory=true;
                             if(!file.EndsWith(".exe",StringComparison.OrdinalIgnoreCase))continue;
                             if(exe!=null&&!Same(file,exe))return null;
                             Platform.EnsureNormal(file);
@@ -40,6 +41,7 @@ namespace Clicknwin {
                     }
                 }
             }
+            if(exe==null&&exactDirectory)exe=app.Folder;
             return exe==null?null:new ProductProfile{Trace=trace,Target=exe,Evidence=evidence.ToArray()};
         }
         static List<ProductProfile> CaptureProfiles(InstalledApp app){
@@ -58,7 +60,7 @@ namespace Clicknwin {
                                     if(Fold(Product(owner))==slug&&Fold(app.Vendor)!=slug)paths=paths.Concat(new[]{path});
                                     foreach(string candidate in paths){
                                         var entry=InspectProfile(root,new RemovalTrace(machine,candidate),app);
-                                        if(entry!=null&&File.Exists(entry.Target))result.Add(entry);
+                                        if(entry!=null&&(Same(entry.Target,app.Folder)?Directory.Exists(entry.Target):File.Exists(entry.Target)))result.Add(entry);
                                     }
                                 }catch(Exception){/* Inaccessible or ambiguous vendor. */}
                             }

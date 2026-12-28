@@ -1,12 +1,11 @@
 using System;
 using System.IO;
-using System.Linq;
 using System.Collections.Generic;
+using System.Runtime.InteropServices;
 using System.Threading;
-using System.Windows;
-using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using D=System.Drawing;
 
 namespace Clicknwin {
     // All symbols are drawn locally. Keep a separate .ico for each choice so Explorer
@@ -106,26 +105,35 @@ namespace Clicknwin {
             }
         }
         internal static BitmapSource Paint(string tone,string mark,int size){
-            var surface=new DrawingVisual();
+            // RenderTargetBitmap can produce fully transparent frames on a
+            // software-only desktop. Scale with WIC and draw into the same
+            // premultiplied pixel buffer for both the picker and the ICO.
+            if(size<1||size>256)throw new ArgumentOutOfRangeException("size");
+            BitmapSource layer=Layer(tone);
+            if(size!=256)layer=new TransformedBitmap(layer,new ScaleTransform(size/256.0,size/256.0));
+            int stride=size*4;
+            var pixels=new byte[stride*size];
+            new FormatConvertedBitmap(layer,PixelFormats.Pbgra32,null,0).CopyPixels(pixels,stride,0);
             var rgb=IconPalette.ColorFor(tone);
-            var brush=new SolidColorBrush(Color.FromArgb(245,(byte)(rgb[0]*.43),(byte)(rgb[1]*.43),(byte)(rgb[2]*.43)));
-            var shape=Geometry.Parse(Shape(mark));
-            // The centre of the folder's front face is below the tab.
-            // Centre each drawing by its actual bounds, not its artboard.
-            Rect bounds=shape.Bounds;
-            double side=size*(size<=24?.42:.37);
-            double scale=side/Math.Max(bounds.Width,bounds.Height);
-            double x=size*.5-(bounds.Left+bounds.Width*.5)*scale;
-            double y=size*.555-(bounds.Top+bounds.Height*.5)*scale;
-            using(var g=surface.RenderOpen()){
-                g.DrawImage(Layer(tone),new Rect(0,0,size,size));
-                g.PushTransform(new TranslateTransform(x,y));
-                g.PushTransform(new ScaleTransform(scale,scale));
-                g.DrawGeometry(brush,null,shape);
-                g.Pop();g.Pop();
-            }
-            var frame=new RenderTargetBitmap(size,size,96,96,PixelFormats.Pbgra32);
-            frame.Render(surface);frame.Freeze();return frame;
+            var ink=D.Color.FromArgb(245,(int)(rgb[0]*.43),(int)(rgb[1]*.43),(int)(rgb[2]*.43));
+            var pin=GCHandle.Alloc(pixels,GCHandleType.Pinned);
+            try{
+                using(var bitmap=new D.Bitmap(size,size,stride,D.Imaging.PixelFormat.Format32bppPArgb,pin.AddrOfPinnedObject()))
+                using(var canvas=D.Graphics.FromImage(bitmap))
+                using(var brush=new D.SolidBrush(ink))
+                using(var shape=VectorArt.Outline(Shape(mark))){
+                    var bounds=shape.GetBounds();
+                    float scale=size*(size<=24?.42f:.37f)/Math.Max(bounds.Width,bounds.Height);
+                    canvas.SmoothingMode=D.Drawing2D.SmoothingMode.AntiAlias;
+                    canvas.PixelOffsetMode=D.Drawing2D.PixelOffsetMode.Half;
+                    canvas.TranslateTransform(size*.5f-(bounds.Left+bounds.Width*.5f)*scale,
+                        size*.555f-(bounds.Top+bounds.Height*.5f)*scale);
+                    canvas.ScaleTransform(scale,scale);
+                    canvas.FillPath(brush,shape);
+                }
+            }finally{pin.Free();}
+            var frame=BitmapSource.Create(size,size,96,96,PixelFormats.Pbgra32,null,pixels,stride);
+            frame.Freeze();return frame;
         }
         internal static byte[] Build(string tone,string mark){
             if(Thread.CurrentThread.GetApartmentState()!=ApartmentState.STA){

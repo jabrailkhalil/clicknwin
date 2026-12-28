@@ -27,7 +27,8 @@ namespace Clicknwin {
         internal static readonly string Exe = Assembly.GetExecutingAssembly().Location;
         internal static readonly Encoding Oem = Encoding.GetEncoding((int)GetOEMCP());
         internal static bool Admin { get { using(var id=WindowsIdentity.GetCurrent()) return new WindowsPrincipal(id).IsInRole(WindowsBuiltInRole.Administrator); } }
-        internal static int Build { get { return Int32.Parse(Convert.ToString(Registry.GetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows NT\CurrentVersion","CurrentBuildNumber","0"))); } }
+        static readonly Lazy<int> build=new Lazy<int>(()=>Int32.Parse(Convert.ToString(Registry.GetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows NT\CurrentVersion","CurrentBuildNumber","0"))));
+        internal static int Build { get { return build.Value; } }
         internal static string WindowsName {
             get {
                 const string key=@"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows NT\CurrentVersion";
@@ -105,17 +106,29 @@ namespace Clicknwin {
             if(ShellFlag(mask)!=value)throw new IOException(L.T("Проводник не подтвердил изменение."));
             Notify("ShellState");
         }
+        static readonly Dictionary<string,BitmapSource> icons=new Dictionary<string,BitmapSource>();
         internal static BitmapSource AssetIcon(string key,int pixels=96) {
+            string id=key+"|"+pixels;
+            BitmapSource cached;
+            lock(icons)if(icons.TryGetValue(id,out cached))return cached;
             using(var s=new MemoryStream(Resource(key+".ico"))){
                 var decoder=new IconBitmapDecoder(s,BitmapCreateOptions.PreservePixelFormat,BitmapCacheOption.OnLoad);
                 var frame=decoder.Frames.OrderBy(f=>Math.Abs(f.PixelWidth-pixels)).ThenByDescending(f=>f.Format.BitsPerPixel).First();
-                frame.Freeze();return frame;
+                frame.Freeze();
+                lock(icons){
+                    if(icons.Count>=32)icons.Clear();
+                    icons[id]=frame;
+                }
+                return frame;
             }
         }
         internal static string IniGet(string file,string key) {
-            const string missing="\x01";var b=new StringBuilder(32768);
-            GetPrivateProfileString(".ShellClassInfo",key,missing,b,b.Capacity,file);
-            return b.ToString()==missing?null:b.ToString();
+            const string missing="\x01";var b=new StringBuilder(512);
+            if(GetPrivateProfileString(".ShellClassInfo",key,missing,b,b.Capacity,file)==b.Capacity-1){
+                b=new StringBuilder(32768);
+                GetPrivateProfileString(".ShellClassInfo",key,missing,b,b.Capacity,file);
+            }
+            string value=b.ToString();return value==missing?null:value;
         }
         internal static void IniWrite(string file,string name,string value) {
             if(!WritePrivateProfileString(".ShellClassInfo",name,value,file))throw new Win32Exception();

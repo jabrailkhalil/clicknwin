@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Diagnostics;
 using System.Collections.Generic;
 
@@ -111,21 +112,39 @@ namespace Clicknwin {
             }catch(IOException){Skipped++;}catch(UnauthorizedAccessException){Skipped++;}
         }
         internal static CacheSweep[] Scan(CancellationToken ct){
-            var list=Inspect(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),ct).ToList();
+            return ScanProgress(ct,null);
+        }
+        static void Publish(CacheSweep item,CancellationToken ct,Action<CacheSweep> ready){
+            ct.ThrowIfCancellationRequested();
+            if(ready==null)return;
+            ready(item);
+            ct.ThrowIfCancellationRequested();
+        }
+        // Publish only finished categories. The dispatcher can safely display
+        // their file lists while the worker is still measuring other roots.
+        internal static CacheSweep[] ScanProgress(CancellationToken ct,Action<CacheSweep> ready,Action<string> starting=null){
+            var list=Collect(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),ct,null,ready,starting).ToList();
             foreach(string id in new[]{"windows-cache","edge-cache"}){
                 ct.ThrowIfCancellationRequested();
                 var f=Catalog.All.Single(x=>x.Id==id);
+                if(starting!=null)starting(f.Title);
                 var item=new CacheSweep(id,f.Title,L.T("Загрузки старше 7 дней. Нужны права администратора."),"\uE895",
                     id=="edge-cache"?"MicrosoftEdgeUpdate,MicrosoftEdgeUpdateCore":"MoUsoCoreWorker,TiWorker,SetupHost,wuauclt"){Manual=true};
                 try{
                     item.LoadAdmin(ct);
                 }catch(IOException){item.Skipped++;}catch(UnauthorizedAccessException){item.Skipped++;}
                 list.Add(item);
+                Publish(item,ct,ready);
             }
+            if(starting!=null)starting("NVIDIA");
             var copies=NvidiaCleanup.ScanCurrent(ct,true);
-            if(copies!=null)list.Add(copies);
-            list.Add(PersonalScan("downloads",ct));
-            list.Add(PersonalScan("recycle",ct));
+            if(copies!=null){list.Add(copies);Publish(copies,ct,ready);}
+            foreach(string id in new[]{"downloads","recycle"}){
+                if(starting!=null)starting(id=="downloads"?L.S("Загрузки","Downloads","下载"):L.S("Корзина","Recycle Bin","回收站"));
+                var item=PersonalScan(id,ct);list.Add(item);
+                Publish(item,ct,ready);
+            }
             return list.OrderByDescending(c=>c.Size).ToArray();
         }
         internal static CacheSweep[] Refresh(CacheSweep[] previous){
@@ -145,7 +164,7 @@ namespace Clicknwin {
             Busy=Running();Files.AddRange(AdminScan.Files);Skipped=AdminScan.Skipped;
             Locked.AddRange(AdminScan.Locked);TooRecent=AdminScan.Recent;Size=AdminScan.Bytes;
         }
-        static CacheSweep[] Collect(string local,string roaming,CancellationToken ct,string only){
+        static CacheSweep[] Collect(string local,string roaming,CancellationToken ct,string only,Action<CacheSweep> ready=null,Action<string> starting=null){
             ct.ThrowIfCancellationRequested();
             DateTime now=DateTime.UtcNow;
             if(String.IsNullOrEmpty(local)||String.IsNullOrEmpty(roaming))throw new IOException(L.T("Недоступен профиль пользователя."));
@@ -192,41 +211,92 @@ namespace Clicknwin {
             else list.RemoveAll(x=>x.roots.Count==0&&x.Skipped==0);
             var active=Processes();
             var excluded=CacheExclusions.Current();
+            var extra=list.FirstOrDefault(e=>e.Id=="temp-extra");
+            bool shared=extra!=null&&list.Contains(temp)&&temp.roots.Count==1&&temp.roots.SequenceEqual(extra.roots);
             foreach(var entry in list){
-                ct.ThrowIfCancellationRequested();
                 entry.sourceLocal=local;entry.sourceRoaming=roaming;
+            }
+            // Put large trees last. Temp and installer leftovers use disjoint
+            // filters and the same cutoff, so walk the identical root once.
+            foreach(var entry in list.OrderBy(e=>e==temp?3:e.Id.StartsWith("packages-",StringComparison.Ordinal)?2:e.processNames.Length>0?1:0)){
+                ct.ThrowIfCancellationRequested();
+                if(shared&&entry==extra)continue;
+                if(starting!=null)starting(entry.Name);
                 entry.Busy=entry.BlockedBy(active);
-                foreach(var root in entry.roots)entry.Measure(root,ct,now,excluded);
+                var paired=shared&&entry==temp?extra:null;
+                foreach(var root in entry.roots)entry.MeasureTree(root,ct,now,excluded,paired,true);
+                Publish(entry,ct,ready);
+                if(paired!=null)Publish(paired,ct,ready);
             }
             return list.OrderByDescending(x=>x.Size).ToArray();
         }
         void Measure(string root,CancellationToken ct,DateTime now,CacheExclusions excluded){
-            var queued=new Stack<string>();queued.Push(root);
+            MeasureTree(root,ct,now,excluded,null,false);
+        }
+        void SkipDirectory(CacheSweep paired){
+            Interlocked.Increment(ref Skipped);
+            if(paired!=null)Interlocked.Increment(ref paired.Skipped);
+        }
+        void MeasureTree(string root,CancellationToken ct,DateTime now,CacheExclusions excluded,CacheSweep paired,bool split){
             int days=Id=="temp"||Id.StartsWith("packages-",StringComparison.Ordinal)?7:Id=="shader"?1:Days;
             DateTime cutoff=now.AddDays(-days);
-            while(queued.Count>0){
-                ct.ThrowIfCancellationRequested();string path=queued.Pop();
-                try{
-                    if(excluded.Contains(path)||!TempFile.DirectoryMatches(path)){Skipped++;continue;}
-                    foreach(var item in new DirectoryInfo(path).EnumerateFileSystemInfos()){
-                        ct.ThrowIfCancellationRequested();
-                        try{
-                            if((item.Attributes&TempFile.Protected)!=0){Skipped++;continue;}
-                            if(item is DirectoryInfo){if(!topOnly)queued.Push(item.FullName);continue;}
-                            if((item.Attributes&Unsafe)!=0)continue;
-                            var file=(FileInfo)item;
-                            if(Id=="temp"&&!Extension(file,".tmp",".temp"))continue;
-                            if(Filter!=null&&!Filter(file))continue;
-                            if(file.LastWriteTimeUtc>=cutoff||file.CreationTimeUtc>=cutoff){TooRecent+=file.Length;continue;}
-                            var sample=new TempFile{SimpleCache=Discovered};
-                            var status=sample.Capture(file,Busy);
-                            if(status==TempFile.Probe.Locked){if(!Discovered)Locked.Add(sample);continue;}
-                            if(status!=TempFile.Probe.Ready){if(status!=TempFile.Probe.Protected)Skipped++;continue;}
-                            Files.Add(sample);Size+=sample.Length;
-                        }catch(IOException){Skipped++;}catch(UnauthorizedAccessException){Skipped++;}
-                    }
-                }catch(IOException){Skipped++;}catch(UnauthorizedAccessException){Skipped++;}
+            var level=new List<string>{root};
+            var readers=split?new Lazy<ParallelOptions>(()=>new ParallelOptions{
+                MaxDegreeOfParallelism=Math.Min(4,SpaceScan.ReaderCount(new DriveInfo(Path.GetPathRoot(root)))),CancellationToken=ct
+            }):null;
+            while(level.Count>0){
+                // Split each wide level instead of assigning an entire large
+                // subtree to one worker. Stay sequential on disks with seek cost.
+                ct.ThrowIfCancellationRequested();
+                var next=new List<string>();
+                if(level.Count>=16&&readers!=null&&readers.Value.MaxDegreeOfParallelism>1)
+                    Parallel.ForEach(level,readers.Value,path=>MeasureDirectory(path,ct,cutoff,excluded,paired,next,null));
+                else foreach(var path in level)MeasureDirectory(path,ct,cutoff,excluded,paired,next,readers);
+                level=next;
             }
+        }
+        void CaptureFile(FileInfo file){
+            try{
+                var sample=new TempFile{SimpleCache=Discovered};
+                var status=sample.Capture(file,Busy);
+                if(status==TempFile.Probe.Locked){if(!Discovered)lock(Locked)Locked.Add(sample);return;}
+                if(status!=TempFile.Probe.Ready){if(status!=TempFile.Probe.Protected)Interlocked.Increment(ref Skipped);return;}
+                lock(Files){Files.Add(sample);Size+=sample.Length;}
+            }catch(IOException){Interlocked.Increment(ref Skipped);}catch(UnauthorizedAccessException){Interlocked.Increment(ref Skipped);}
+        }
+        void MeasureDirectory(string path,CancellationToken ct,DateTime cutoff,CacheExclusions excluded,CacheSweep paired,List<string> next,Lazy<ParallelOptions> readers){
+            ct.ThrowIfCancellationRequested();
+            int candidates=0;
+            List<FileInfo> batch=null;
+            try{
+                if(excluded.Contains(path)||!TempFile.DirectoryMatches(path)){SkipDirectory(paired);return;}
+                foreach(var item in new DirectoryInfo(path).EnumerateFileSystemInfos()){
+                    ct.ThrowIfCancellationRequested();
+                    var owner=this;
+                    try{
+                        if((item.Attributes&TempFile.Protected)!=0){SkipDirectory(paired);continue;}
+                        if(item is DirectoryInfo){if(!topOnly)lock(next)next.Add(item.FullName);continue;}
+                        if((item.Attributes&Unsafe)!=0)continue;
+                        var file=(FileInfo)item;
+                        if(Id=="temp"&&!Extension(file,".tmp",".temp")){
+                            if(paired==null)continue;
+                            owner=paired;
+                        }
+                        if(owner.Filter!=null&&!owner.Filter(file))continue;
+                        if(file.LastWriteTimeUtc>=cutoff||file.CreationTimeUtc>=cutoff){Interlocked.Add(ref owner.TooRecent,file.Length);continue;}
+                        // Browser caches often have thousands of entries in one
+                        // directory. Never nest file and directory parallelism.
+                        if(owner!=this||readers==null||++candidates<=32||readers.Value.MaxDegreeOfParallelism==1){
+                            owner.CaptureFile(file);
+                            continue;
+                        }
+                        if(batch==null)batch=new List<FileInfo>(256);
+                        batch.Add(file);
+                        if(batch.Count==256){Parallel.ForEach(batch,readers.Value,CaptureFile);batch.Clear();}
+                    }catch(IOException){Interlocked.Increment(ref owner.Skipped);}catch(UnauthorizedAccessException){Interlocked.Increment(ref owner.Skipped);}
+                }
+            }catch(IOException){SkipDirectory(paired);}catch(UnauthorizedAccessException){SkipDirectory(paired);}
+            if(batch!=null&&batch.Count>0)Parallel.ForEach(batch,readers.Value,CaptureFile);
         }
         // Only files in the exact snapshot can be removed. Do not follow links or stop processes.
         internal string Clean(CancellationToken ct){return Execute(ct,null).Message;}

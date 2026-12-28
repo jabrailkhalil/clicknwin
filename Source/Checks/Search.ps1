@@ -46,6 +46,29 @@ try{
     $window.Height=520
     $window.Show()
     $search=Field 'search'
+    $start=$a.GetType('Clicknwin.StartSearch')
+    $hostPath=$start.GetMethod('SystemHost',$static)
+    foreach($path in 'Microsoft.Windows.Search_cw5n1h2txyewy\SearchApp.exe','MicrosoftWindows.Client.CBS_cw5n1h2txyewy\SearchHost.exe','Microsoft.Windows.Cortana_cw5n1h2txyewy\SearchUI.exe'){
+        if(!$hostPath.Invoke($null,@("$env:SystemRoot\SystemApps\$path")) -or $hostPath.Invoke($null,@("$env:TEMP\$path"))){throw 'Search process allowlist'}
+    }
+    $fieldCheck=$start.GetMethod('SearchField',$static)
+    if(!$fieldCheck.Invoke($null,@('SearchTextBox','RichEditBox')) -or !$fieldCheck.Invoke($null,@('SearchTextBox','CortanaRichSearchBox')) -or
+        $fieldCheck.Invoke($null,@('ExpandedFolderNameTextBox','TextBox')) -or $fieldCheck.Invoke($null,@('SearchTextBox','PasswordBox'))){throw 'Search field allowlist'}
+    $search.Text='Пуск';Wait-Layout
+    $startBox=Find-Control $window.Content 'start-search'
+    if($startBox -isnot [Windows.Controls.CheckBox] -or !$startBox.HasContent -or
+        ![Windows.Automation.AutomationProperties]::GetHelpText($startBox)){throw 'Missing Start opt-in checkbox or explanation'}
+    if($startBox.IsChecked -ne $start.GetProperty('Enabled',$static).GetValue($null)){throw 'Start checkbox mismatch'}
+    $store=$a.GetType('Clicknwin.Platform').GetField('UserStore',$static)
+    $original=$store.GetValue($null)
+    $fresh=[IO.Path]::Combine([IO.Path]::GetTempPath(),[Guid]::NewGuid().ToString('N'))
+    try{
+        $store.SetValue($null,$fresh)
+        $freshBox=$shell.GetMethod('StartSearchOption',$instance).Invoke($window,$null)
+        if($freshBox.IsChecked -ne $false -or [IO.Directory]::Exists($fresh)){throw 'Start redirect must be opt-in'}
+    }finally{$store.SetValue($null,$original)}
+    'PASS new profile leaves Windows Start search unchanged'
+    'PASS Start search setting, Win10 and Win11 host paths, search field and negative checks'
     if((Find-Control $window.Content 'nav-find') -or (Field 'navButtons').ContainsKey('find')){throw 'Search must not be a sidebar page'}
     foreach($q in 'Search',"Click’n’Win Search",'поиск файлов','file search','Dateisuche','buscar archivos','recherche de fichiers','文件搜索'){
         $search.Text=$q; Wait-Layout

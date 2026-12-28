@@ -36,9 +36,56 @@ namespace Clicknwin {
         readonly Dictionary<long,int> foldersById;
         NtfsVolume.Cursor cursor;
         internal readonly string Root;
-        internal readonly long Skipped;
+        internal long Skipped {get;private set;}
         internal readonly DateTime Started;
         internal int Count{get{return Volatile.Read(ref count);}}
+        internal FindIndex(SpaceScan scan,CancellationToken cancel):this(scan,cancel,false){}
+        FindIndex(string root){
+            Root=root;Started=DateTime.Now;
+            items=new Item[16384];
+            Append(new Item(root,-1,~0L));
+        }
+        // Build directly from the validated NTFS names. Search needs neither
+        // allocation accounting nor a second copy of every file in a SpaceFolder.
+        internal FindIndex(SpaceScan scan,long capacity,long directories,bool notifications){
+            Root=scan.Root.Name;Started=scan.Started;
+            if(!notifications)cursor=scan.Journal;
+            if(cursor.Valid)foldersById=new Dictionary<long,int>(checked((int)directories+1));
+            items=new Item[checked((int)capacity+1024)];
+            Append(new Item(Root,-1,~0L){Identity=scan.Root.Identity});
+        }
+        internal void TableFolder(SpaceFolder folder){
+            folder.SearchId=Append(new Item(folder.Name,folder.Parent.SearchId,~0L){Identity=folder.Identity});
+        }
+        internal void TableFile(SpaceFolder parent,string name,long bytes){
+            Append(new Item(name,parent.SearchId,bytes));
+            items[parent.SearchId].Size-=bytes;
+        }
+        internal void FinishTable(SpaceScan scan,CancellationToken token){
+            if(count!=scan.Files+scan.Folders)throw new InvalidDataException("NTFS index");
+            // Directory IDs precede files and every parent precedes its children.
+            for(int i=checked((int)scan.Folders);i>0;i--){
+                if((i&4095)==0)token.ThrowIfCancellationRequested();
+                items[items[i].Parent].Size-=~items[i].Size;
+            }
+            if(~items[0].Size!=scan.Bytes)throw new InvalidDataException("NTFS sizes");
+            Skipped=scan.Skipped;
+        }
+        // The parent has already been published. Only complete directory batches
+        // are visible to a query, and no filesystem read holds this lock.
+        void AddDirectory(SpaceFolder folder,CancellationToken token){
+            lock(this){
+                token.ThrowIfCancellationRequested();
+                int parent=folder.SearchId;
+                if(folder.Children!=null)foreach(var child in folder.Children)
+                    child.SearchId=Append(new Item(child.Name,parent,~0L){Identity=child.Identity});
+                if(folder.Leaves!=null)foreach(var file in folder.Leaves){
+                    if((count&1023)==0)token.ThrowIfCancellationRequested();
+                    Append(new Item(file.Name,parent,file.Bytes));
+                }
+                if(folder.Bytes!=0)Adjust(parent,folder.Bytes);
+            }
+        }
         // A 32-bit signature of adjacent character pairs skips most unrelated
         // names. A full ordinal comparison still decides every match.
         static uint Letters(string name){
@@ -53,7 +100,6 @@ namespace Clicknwin {
             }
             return mask;
         }
-        internal FindIndex(SpaceScan scan,CancellationToken cancel):this(scan,cancel,false){}
         FindIndex(SpaceScan scan,CancellationToken cancel,bool notifications){
             var root=scan.Root;Root=root.Name;Skipped=root.Skipped;Started=scan.Started;
             if(!notifications)cursor=scan.Journal;
@@ -81,7 +127,7 @@ namespace Clicknwin {
             int id;
             if(free!=0){id=free;free=items[id].Next;}
             else{
-                if(used==items.Length)Array.Resize(ref items,checked(used+Math.Max(4096,used/16)));
+                if(used==items.Length)Array.Resize(ref items,checked(used+Math.Max(4096,Math.Min(262144,used/2))));
                 id=used++;
             }
             if(item.Parent>=0){item.Next=items[item.Parent].First;items[item.Parent].First=id;count++;}

@@ -95,10 +95,20 @@ namespace Clicknwin {
             string product=Product(app.Name),slug=Fold(product);
             if(!Segment(product)||slug.Length<4||Reserved.Contains(slug))return false;
             // Do not remove settings of another edition, per-machine installation, or sibling version.
-            return !others.Any(a=>a.Key!=app.Key&&
-                (Fold(Product(a.Name)).StartsWith(slug,StringComparison.Ordinal)||
-                 (Fold(Product(a.Name)).Length>=4&&slug.StartsWith(Fold(Product(a.Name)),StringComparison.Ordinal))||
-                 Fold(a.Vendor)==slug));
+            foreach(var other in others){
+                if(other.Key==app.Key)continue;
+                string sibling=Fold(Product(other.Name));
+                if(sibling==slug||Fold(other.Vendor)==slug)return false;
+                if(!sibling.StartsWith(slug,StringComparison.Ordinal)&&
+                   !(sibling.Length>=4&&slug.StartsWith(sibling,StringComparison.Ordinal)))continue;
+                // A shared prefix is common ("Antigravity" and "Antigravity Manager").
+                // Require independent folders before considering these distinct.
+                try{
+                    if(!UninstallCatalog.ValidLocal(app.Folder)||!UninstallCatalog.ValidLocal(other.Folder)||
+                        Within(app.Folder,other.Folder)||Within(other.Folder,app.Folder))return false;
+                }catch(Exception){return false;}
+            }
+            return true;
         }
         // A past display name alone cannot authorize arbitrary registry paths.
         // Match a known per-user settings leaf, only while empty and with no other install.
@@ -115,7 +125,7 @@ namespace Clicknwin {
                     exe=plan.FileName;
                 }
                 string dir=Path.GetDirectoryName(exe);
-                if(!Same(Path.GetFileName(dir),Product(app.Name))||dir.Split('\\').Length<3||Within(dir,Platform.Win))return;
+                if(Fold(Path.GetFileName(dir))!=Fold(Product(app.Name))||dir.Split('\\').Length<3||Within(dir,Platform.Win))return;
                 Platform.EnsureNormal(exe);
                 app.Folder=dir;
             }catch(Exception){}
@@ -235,6 +245,16 @@ namespace Clicknwin {
                 }
             }
             return list;
+        }
+        // Scan rechecks the registration, path, executable disappearance and
+        // pre-uninstall evidence. Uncaptured matches remain manual only.
+        internal static RemovalTrace[] Automatic(InstalledApp app,List<RemovalTrace> matches){
+            var before=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if(app.Bindings!=null)foreach(var b in app.Bindings)before.Add(b.Trace.Location);
+            if(app.Profiles!=null)foreach(var profile in app.Profiles)before.Add(profile.Trace.Location);
+            if(app.RunBefore!=null)foreach(var row in app.RunBefore)
+                before.Add(new RemovalTrace(false,PersonalRunPath,row).Location);
+            return matches.Where(t=>(!t.Machine||Platform.Admin)&&before.Contains(t.Location)).ToArray();
         }
         static void ValidateTree(RegistryKey key,int depth,ref int count){
             if(key==null||depth>32||++count>1500||key.ValueCount>2000)throw UninstallCatalog.Changed();

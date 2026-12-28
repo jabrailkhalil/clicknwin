@@ -96,6 +96,20 @@ try{
     $shared=$a.GetType('Clicknwin.ServiceLogin')
     if($shared.GetProperty('Folder',$st).GetValue($null) -cne $dir -or $a.GetType('Clicknwin.Platform').GetField('UserStore',$st).GetValue($null) -cne $dir){throw 'Isolated profile required'}
     if(!$shared.GetMethod('InitializeDefaults',$st).Invoke($null,$null) -or !$shared.GetProperty('Enabled',$st).GetValue($null)){throw 'Missing first-run login'}
+    $startupFile=$shared.GetProperty('Link',$st).GetValue($null)
+    $shortcuts=New-Object -ComObject WScript.Shell
+    $testLink=$shortcuts.CreateShortcut($startupFile)
+    if($testLink.Arguments -cne '--background' -or $testLink.TargetPath -ine $a.Location){throw 'Wrong MSI login target'}
+    $testLink.TargetPath=[IO.Path]::Combine($dir,'other','clicknwin.exe')
+    $testLink.Save()
+    $shared.GetMethod('RemoveOwnLogin',$st).Invoke($null,$null)
+    if(![IO.File]::Exists($startupFile) -or $shared.GetMethod('InitializeDefaults',$st).Invoke($null,$null)){throw 'Foreign login lost'}
+    $testLink.TargetPath=$a.Location
+    $testLink.Save()
+    $shared.GetMethod('RemoveOwnLogin',$st).Invoke($null,$null)
+    if([IO.File]::Exists($startupFile) -or $shared.GetMethod('InitializeDefaults',$st).Invoke($null,$null)){throw 'Login restored after removal'}
+    $shared.GetMethod('Configure',$st).Invoke($null,@($true))
+    'PASS installer login in tray, removal checks exact target and preserves other copies'
     $portable=$a.GetType('Clicknwin.Platform').GetField('Portable',$st).GetValue($null)
     if($a.GetType('Clicknwin.Shell').GetMethod('StayInTray',$st).Invoke($null,$null) -eq $portable){throw 'Tray default must match package mode'}
     $shared.GetMethod('Configure',$st).Invoke($null,@($false))

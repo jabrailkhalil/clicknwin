@@ -15,6 +15,7 @@ namespace Clicknwin {
     internal partial class Shell {
         class Outcome {
             public string Detail,Short;public bool Show,Search,Partial;
+            public Action Present;
             public Outcome(string detail,string brief=null,bool show=false,bool search=false){Detail=detail;Short=brief;Show=show;Search=search;}
         }
         // Shell COM and native choosers need an STA. Maintenance never blocks the dispatcher.
@@ -24,7 +25,7 @@ namespace Clicknwin {
             thread.SetApartmentState(ApartmentState.STA);thread.Start();return t.Task;
         }
         void EnableControls(bool enable){
-            purchaseBar.IsEnabled=guideButton.IsEnabled=shelf.IsEnabled=body.IsEnabled=navigation.IsEnabled=themeButton.IsEnabled=search.IsEnabled=enable;refreshButton.IsEnabled=languageButton.IsEnabled=enable;
+            removalHost.IsEnabled=purchaseBar.IsEnabled=guideButton.IsEnabled=shelf.IsEnabled=body.IsEnabled=navigation.IsEnabled=themeButton.IsEnabled=search.IsEnabled=enable;refreshButton.IsEnabled=languageButton.IsEnabled=enable;
             progress.Visibility=enable?Visibility.Collapsed:Visibility.Visible;
         }
         async void RunAction(string name,Func<Task<Outcome>> work){
@@ -33,7 +34,8 @@ namespace Clicknwin {
                 var result=await work();if(result==null)throw new OperationCanceledException();
                 string summary=result.Short??result.Detail;
                 Record(name,result.Partial?L.T("Частично"):L.T("Готово"),result.Detail);SetStatus(summary,result.Partial?"Alert":"Good");
-                if(result.Show)Sheet.Report(this,name,result.Detail,result.Search);
+                if(result.Present!=null)result.Present();
+                else if(result.Show)Sheet.Report(this,name,result.Detail,result.Search);
             }catch(OperationCanceledException){SetStatus(L.T("Действие отменено."));}
             catch(Win32Exception ex){if(ex.NativeErrorCode==1223)SetStatus(L.T("Запрос прав отменён."));else Error(name,ex);}
             catch(Exception ex){Error(name,ex);}
@@ -166,10 +168,17 @@ namespace Clicknwin {
         void ChangeTheme(bool undo,string tone,bool system,bool restart,FolderTarget[] targets){
             if(busy||(!system&&targets.Length==0))return;
             string title=undo?L.T("Вернуть прежние значки"):L.T("Новый цвет · ")+IconPalette.Label(tone);
-            var ask=new Sheet(this,title,system?L.T("Для обычных папок и Проводника изменится графика системного ресурса imageres.dll.mun. Нужны права администратора. Обновление Windows может вернуть исходные значки."):L.T("Изменятся только выбранные личные папки."));
-            if(system)InformationRow(ask.Body,L.T("Для всех"),L.T("Папки, архивы, системные каталоги и ярлыки Проводника"));
+            bool classic=system&&FolderIcons.Classic;
+            string detail=classic?L.T("Windows 10 использует отдельные файлы ICO. Для обычных папок нужны права администратора. Системные файлы Windows останутся без изменений."):
+                system?L.T("Для обычных папок и Проводника изменится графика системного ресурса imageres.dll.mun. Нужны права администратора. Обновление Windows может вернуть исходные значки."):L.T("Изменятся только выбранные личные папки.");
+            var ask=new Sheet(this,title,detail);
+            if(classic){
+                InformationRow(ask.Body,L.T("Для всех"),L.T("Обычные папки"));
+                InformationRow(ask.Body,L.T("Текущий пользователь"),L.T("Ярлыки Проводника и ZIP-архивы"));
+            }else if(system)InformationRow(ask.Body,L.T("Для всех"),L.T("Папки, архивы, системные каталоги и ярлыки Проводника"));
             if(targets.Length>0)InformationRow(ask.Body,L.T("Личные папки"),String.Join(", ",targets.Select(t=>t.Name)));
             if(restart)InformationRow(ask.Body,L.T("Перезапуск"),L.T("Панель задач ненадолго исчезнет. Завершите копирование файлов. Раскладка вкладок может измениться."));
+            else if(classic)InformationRow(ask.Body,L.T("Проводник"),L.T("Если остались прежние значки, выйдите из учётной записи и войдите снова."));
             else if(system)InformationRow(ask.Body,L.T("Эскизы"),L.T("Обновим открытые папки без перезапуска Проводника."));
             ask.ActionButton(L.T("Отмена"),false,false).IsCancel=true;ask.ActionButton(undo?L.T("Восстановить"):L.T("Применить"),true,true);
             if(ask.ShowDialog()!=true)return;
@@ -178,8 +187,8 @@ namespace Clicknwin {
                 var ok=new List<string>();var fail=new List<string>();
                 if(system){
                     ok.Add(await Task.Run(()=>Worker.Elevated(undo?"icons-undo":"icons-tone-"+tone)));
-                    try{ok.Add(await Sta(()=>ExplorerIcons.Change(undo)));}catch(Exception e){fail.Add(e.Message);}
-                    if(BluePreviews.HasSaved){
+                    try{ok.Add(await Sta(()=>ExplorerIcons.Change(undo,tone)));}catch(Exception e){fail.Add(e.Message);}
+                    if(!classic&&BluePreviews.HasSaved){
                         try{ok.Add(await Sta(BluePreviews.Undo));}catch(Exception e){fail.Add(e.Message);}
                     }
                 }
@@ -187,9 +196,10 @@ namespace Clicknwin {
                     try{string r=await Task.Run(()=>FolderIcons.PersonalOnly(undo,tone,targets.Select(t=>t.Id).ToArray()));ok.Add(L.T("Личные папки: ")+(r==""?L.T("изменений не требовалось"):r));}
                     catch(Exception e){fail.Add(L.T("Личные папки: ")+e.Message);}
                 }
-                if(system && (WindowsIconFile.IsInstalled()==undo || !undo && WindowsIconFile.Tone()!=tone))fail.Add(L.T("Проверка системного набора не пройдена."));
                 if(system){
-                    try{ok.Add(restart && fail.Count==0?await Sta(ExplorerRefresh.Rebuild):await Task.Run(()=>FolderThumbnails.Refresh()));}
+                    string actual=await Task.Run(()=>FolderIcons.SystemTone());
+                    if(undo?actual!=null:actual!=tone)fail.Add(L.T("Проверка системного набора не пройдена."));
+                    try{ok.Add(restart && fail.Count==0?await Sta(ExplorerRefresh.Rebuild):classic?await Sta(ExplorerRefresh.RefreshOpenWindows):await Task.Run(()=>FolderThumbnails.Refresh()));}
                     catch(Exception e){
                         if(fail.Count>0)throw new IOException(String.Join("\r\n",fail.Concat(ok).Concat(new[]{e.Message})));
                         ok.Add(L.T("Настройки значков сохранены. ")+e.Message);

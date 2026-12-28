@@ -69,37 +69,47 @@ namespace Clicknwin {
             return null;
         }
         internal static void Resolve(List<InstalledApp> apps,CancellationToken token){
-            token.ThrowIfCancellationRequested();
+            new Resolver().Load(apps,token);
+        }
+        internal sealed class Resolver {
             List<FindIndex.Hit> menu;
-            try{menu=FindApps.Catalog(token);}
-            catch(OperationCanceledException){throw;}
-            catch(Exception){menu=new List<FindIndex.Hit>();}
-            var byTitle=menu.ToLookup(h=>Normalize(h.Name));
-            var cache=new Dictionary<string,BitmapSource>(StringComparer.OrdinalIgnoreCase);
-            foreach(var app in apps){
+            ILookup<string,FindIndex.Hit> byTitle;
+            readonly Dictionary<string,BitmapSource> cache=new Dictionary<string,BitmapSource>(StringComparer.OrdinalIgnoreCase);
+            internal void Load(IEnumerable<InstalledApp> apps,CancellationToken token){
                 token.ThrowIfCancellationRequested();
-                try{
-                    if(app.Store){
-                        var hit=menu.FirstOrDefault(h=>h.AppId.StartsWith(app.Family+"!",StringComparison.OrdinalIgnoreCase));
-                        app.Image=(hit==null?null:FindApps.Icon(hit))??Read(app.Logo,cache);
-                    }else{
-                        app.Image=Read(app.Icon,cache);
-                        if(app.Image==null&&app.Msi)app.Image=Read(InstallerIcon(app),cache);
-                        // The classic Python Launcher MSI can omit both DisplayIcon
-                        // and InstallLocation. Only read resources from known local paths.
-                        if(app.Image==null&&app.Name=="Python Launcher"&&app.Vendor=="Python Software Foundation"){
-                            var local=Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-                            if(!String.IsNullOrEmpty(local))app.Image=Read(Path.Combine(local,@"Programs\Python\Launcher\py.exe"),cache);
-                            if(app.Image==null)app.Image=Read(Path.Combine(Platform.Win,"py.exe"),cache);
+                if(menu==null){
+                    try{menu=FindApps.Catalog(token);}
+                    catch(OperationCanceledException){throw;}
+                    catch(Exception){menu=new List<FindIndex.Hit>();}
+                    byTitle=menu.ToLookup(h=>Normalize(h.Name));
+                }
+                foreach(var app in apps){
+                    if(app.ArtReady)continue;
+                    token.ThrowIfCancellationRequested();
+                    try{
+                        if(app.Store){
+                            var hit=menu.FirstOrDefault(h=>h.AppId.StartsWith(app.Family+"!",StringComparison.OrdinalIgnoreCase));
+                            app.Image=(hit==null?null:FindApps.Icon(hit))??Read(app.Logo,cache);
+                        }else{
+                            app.Image=Read(app.Icon,cache);
+                            if(app.Image==null&&app.Msi)app.Image=Read(InstallerIcon(app),cache);
+                            // The classic Python Launcher MSI can omit both DisplayIcon
+                            // and InstallLocation. Only read resources from known local paths.
+                            if(app.Image==null&&app.Name=="Python Launcher"&&app.Vendor=="Python Software Foundation"){
+                                var local=Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+                                if(!String.IsNullOrEmpty(local))app.Image=Read(Path.Combine(local,@"Programs\Python\Launcher\py.exe"),cache);
+                                if(app.Image==null)app.Image=Read(Path.Combine(Platform.Win,"py.exe"),cache);
+                            }
                         }
-                    }
-                    if(app.Image!=null)continue;
-                    string name=Normalize(app.Name);
-                    var candidates=byTitle[name];
-                    if(name.Length>=3&&candidates.Count()==1)app.Image=FindApps.Icon(candidates.First());
-                    if(app.Image==null&&!app.Store)app.Image=InFolder(app,name,cache,token);
-                }catch(OperationCanceledException){throw;}
-                catch(Exception){/* Inaccessible or missing artwork must not hide an app. */}
+                        if(app.Image!=null)continue;
+                        string name=Normalize(app.Name);
+                        var candidates=byTitle[name];
+                        if(name.Length>=3&&candidates.Count()==1)app.Image=FindApps.Icon(candidates.First());
+                        if(app.Image==null&&!app.Store)app.Image=InFolder(app,name,cache,token);
+                    }catch(OperationCanceledException){throw;}
+                    catch(Exception){/* Inaccessible or missing artwork must not hide an app. */}
+                    finally{app.ArtReady=true;}
+                }
             }
         }
     }

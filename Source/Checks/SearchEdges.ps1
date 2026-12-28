@@ -15,6 +15,15 @@ $shell = $assembly.GetType('Clicknwin.FindShell',$true)
 $token = [Threading.CancellationToken]::None
 $indexes = [Array]::CreateInstance($find,1)
 $query = $find.GetMethod('Search',$static)
+$session=$assembly.GetType('Clicknwin.FindLink+Session',$true)
+$channel=$session.GetMethod('ChannelFor',$static)
+$directory=[IO.Path]::GetDirectoryName($binary)
+$current=$session.GetField('Channel',$static).GetValue($null)
+if($current -cne $channel.Invoke($null,@($directory.ToLowerInvariant()+'\')) -or
+   $current -ceq $channel.Invoke($null,@([IO.Path]::Combine($directory,'different')))){
+    throw 'Search routed to wrong package'
+}
+'PASS search activation isolated by bundle, insensitive to path case and trailing separator'
 
 if (!('SearchEdgeFixture' -as [type])) {
     Add-Type -TypeDefinition @'
@@ -26,6 +35,7 @@ using System.Threading;
 using System.Threading.Tasks;
 
 public static class SearchEdgeFixture {
+    public static void Preview(object index) {}
     [DllImport("kernel32.dll",CharSet=CharSet.Unicode,ExactSpelling=true)]
     public static extern bool CreateDirectoryW(string path,IntPtr security);
     [DllImport("kernel32.dll",CharSet=CharSet.Unicode,ExactSpelling=true)]
@@ -113,6 +123,13 @@ try {
     $madeFile = [SearchEdgeFixture]::CopyFileW($sample,$prefix+$longFile,$true)
     if (!$madeFile -or $longFile.Length -le 512) { throw 'Missing long path fixture.' }
     $indexes[0] = $find.GetMethod('Open',$static).Invoke($null,@($root,$null,$token,$true,$false))
+    $originalCount=$find.GetProperty('Count',$instance).GetValue($indexes[0])
+    $indexes[0].Dispose()
+    $stream=$find.GetMethod('OpenProgress',$static)
+    $callback=[Delegate]::CreateDelegate($stream.GetParameters()[5].ParameterType,[SearchEdgeFixture].GetMethod('Preview'))
+    $indexes[0]=$stream.Invoke($null,@($root,$null,$token,$true,$false,$callback,$null))
+    if($find.GetProperty('Count',$instance).GetValue($indexes[0]) -ne $originalCount){throw 'Streaming lost entries'}
+    'PASS streaming directory index equals snapshot size'
     Assert-Search 'photo-?.jpg' 1 $filename
     Assert-Search 'photo-??.jpg' 1 'photo-ab.jpg'
     Assert-Search '*-?.jpg' 1 $filename

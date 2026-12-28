@@ -79,6 +79,14 @@ foreach($field in 'Available','Current','Id'){
     $prop.SetValue($sample,$prev)
 }
 'PASS update queue requires unchanged versions and ID, verifies actual installed column'
+$present=$updates.GetMethod('PackagePresent',$flags)
+$desk="Name    ID              Version`n--------------------------------`nAnyDesk AnyDesk.AnyDesk ad 9.8.6"
+if(!$present.Invoke($null,@($desk,'AnyDesk.AnyDesk','winget','9.8.6'))){throw 'AnyDesk ad prefix'}
+foreach($wrong in '9.8','9.8.60','9.6.11'){
+    if($present.Invoke($null,@($desk,'AnyDesk.AnyDesk','winget',$wrong))){throw 'Wrong AnyDesk version'}
+}
+if($present.Invoke($null,@($desk.Replace('AnyDesk.AnyDesk','Someone.AnyDesk'),'Someone.AnyDesk','winget','9.8.6'))){throw 'AnyDesk prefix applied to unrelated package'}
+'PASS AnyDesk installed ad version, strict product and full version'
 $parse=$updates.GetMethod('Parse',$flags)
 $nl=[Environment]::NewLine
 $dash='-'*56

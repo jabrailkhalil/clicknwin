@@ -26,7 +26,7 @@ namespace Clicknwin {
         }
         void ReleaseSearch(){
             CancelSearchTakeover();
-            if(searchHost!=null){searchHost.Dispose();searchHost=null;}
+            if(searchHost!=null&&startSearch==null){searchHost.Dispose();searchHost=null;}
             if(fileSearch!=null){fileSearch.Stop();fileSearch=null;}
         }
         void EnsureFindView(){
@@ -41,24 +41,28 @@ namespace Clicknwin {
                     return;
                 }
                 // Outside resident mode the search process can outlive the main window.
-                if(!searchResident){
+                if(!searchResident&&startSearch==null){
                     if(!FindLink.Session.Wake(pin))Platform.Open(FindLink.Target,pin?"--pin-search":"--find");
                     return;
                 }
                 if(!ClaimSearch(pin,true))return;
                 try{
                     EnsureFindView();
-                    fileSearch.KeepIndex(true);
-                    var win=new FindWindow(null,fileSearch);
-                    quickWindow=win;
-                    win.Closed+=(s,e)=>{
-                        quickWindow=null;
-                        if(!searchResident)ReleaseSearch();
-                    };
-                    win.Show();
+                    fileSearch.KeepIndex(searchResident);
+                    var win=OpenHostedSearch();
                     if(pin)win.PinSearch();else win.BringForward();
                 }catch{if(quickWindow!=null)quickWindow.Close();ReleaseSearch();throw;}
             }catch(Exception e){Error(SpaceView.FindTitle,e);}
+        }
+        FindWindow OpenHostedSearch(bool activate=true){
+            var win=new FindWindow(null,fileSearch){ShowActivated=activate};
+            quickWindow=win;
+            win.Closed+=(s,e)=>{
+                quickWindow=null;
+                if(!searchResident)ReleaseSearch();
+            };
+            win.Show();
+            return win;
         }
         void EnableSpaceDrop(Button button){
             button.AllowDrop=true;

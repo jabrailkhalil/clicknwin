@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Collections.Generic;
 using System.Threading;
+using System.Threading.Tasks;
 
 namespace Clicknwin {
     internal sealed partial class FindIndex:IDisposable {
@@ -54,6 +55,30 @@ namespace Clicknwin {
         public void Dispose(){disposed=true;if(feed!=null)feed.Dispose();}
 
         internal static FindIndex Open(string path,SpaceScan previous,CancellationToken cancel,bool notifications,bool manual=false){
+            return OpenProgress(path,previous,cancel,notifications,manual,null,null);
+        }
+        // MFT pages stay private until the full table is verified. For the first
+        // few seconds show a bounded, ordinary traversal of the user's folders.
+        static void PreviewNames(string path,CancellationTokenSource stop,Action<FindIndex> publish){
+            try{
+                var token=stop.Token;
+                var preview=new FindIndex(path);
+                var watch=System.Diagnostics.Stopwatch.StartNew();
+                bool sent=false;
+                SpaceScan.PreviewNames(path,token,dir=>{
+                    preview.AddDirectory(dir,token);
+                    lock(watch){
+                        bool full=preview.Count>=120000;
+                        if(full||watch.ElapsedMilliseconds>=(sent?500:100)){
+                            watch.Restart();sent=true;
+                            publish(preview);
+                        }
+                        if(full)stop.Cancel();
+                    }
+                });
+            }catch(OperationCanceledException){}catch(IOException){}catch(UnauthorizedAccessException){}
+        }
+        internal static FindIndex OpenProgress(string path,SpaceScan previous,CancellationToken cancel,bool notifications,bool manual,Action<FindIndex> publish,Action<SpaceProgress> progress){
             cancel.ThrowIfCancellationRequested();
             Feed listener=null;
             try{
@@ -64,8 +89,47 @@ namespace Clicknwin {
                     try{if(!manual)listener=new Feed(SpaceScan.Validate(path));}
                     catch(IOException){}catch(UnauthorizedAccessException){}catch(ArgumentException){}
                 }
-                var scan=previous??SpaceScan.Read(path,cancel,null);
-                var index=new FindIndex(scan,cancel,notifications);
+                FindIndex index;
+                if(previous==null&&publish!=null){
+                    var partial=new FindIndex(SpaceScan.Validate(path));
+                    var clock=System.Diagnostics.Stopwatch.StartNew();
+                    bool sent=false;
+                    SpaceScan scan;
+                    using(var stop=CancellationTokenSource.CreateLinkedTokenSource(cancel)){
+                        Task early=null;
+                        if(path.Length==3&&Platform.Admin&&new DriveInfo(path).DriveType==DriveType.Fixed){
+                            // Don't queue the preview behind the disk and app inventory
+                            // jobs on a busy pool. Its time budget starts with the reader.
+                            early=Task.Factory.StartNew(()=>{
+                                if(stop.IsCancellationRequested)return;
+                                stop.CancelAfter(8000);
+                                PreviewNames(path,stop,preview=>{
+                                    lock(clock)if(!stop.IsCancellationRequested)publish(preview);
+                                });
+                            },cancel,TaskCreationOptions.LongRunning,TaskScheduler.Default);
+                        }
+                        try{
+                            scan=SpaceScan.ReadNames(path,cancel,dir=>{
+                                if(early!=null&&!stop.IsCancellationRequested)stop.Cancel();
+                                partial.AddDirectory(dir,cancel);
+                                lock(clock){
+                                    if(clock.ElapsedMilliseconds<(sent?480:100))return;
+                                    clock.Restart();sent=true;
+                                    publish(partial);
+                                }
+                            },progress,notifications);
+                        }finally{
+                            stop.Cancel();
+                            if(early!=null)try{early.Wait();}catch(AggregateException){/* Optional preview. */}
+                        }
+                    }
+                    // A successful NTFS table scan is already complete and verified.
+                    if(scan.FromMft)index=scan.NameIndex;
+                    else{
+                        if(partial.Count!=scan.Files+scan.Folders)throw new IOException(L.S("Повторите сканирование.","Rescan the folder.","请重新扫描文件夹。"));
+                        partial.Skipped=scan.Skipped;index=partial;
+                    }
+                }else index=new FindIndex(previous??SpaceScan.Read(path,cancel,null),cancel,notifications);
                 if(!index.JournalActive){index.feed=listener;listener=null;}
                 return index;
             }finally{if(listener!=null)listener.Dispose();}

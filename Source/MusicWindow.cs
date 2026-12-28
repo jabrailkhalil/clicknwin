@@ -202,7 +202,10 @@ namespace Clicknwin {
             IntPtr h=MusicSpace.Tray;var b=MusicSpace.Band(h);
             // Explorer briefly removes/recreates the band while changing its pins and icons.
             // Keep the last safe slot only while the same screen geometry is valid.
-            if(b.IsEmpty&&!band.IsEmpty&&++missingBand<3)return;
+            if(b.IsEmpty&&!band.IsEmpty&&++missingBand<3){
+                if(IsVisible&&!MusicSpace.Visible(band))Hide();
+                return;
+            }
             if(!b.IsEmpty)missingBand=0;
             if(h!=tray||b!=band){
                 tray=h;band=b;poll=true;misses=0;

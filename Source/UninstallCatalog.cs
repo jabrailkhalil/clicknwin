@@ -19,7 +19,7 @@ namespace Clicknwin {
         internal List<RemovalTraces.Binding> Bindings;
         internal List<RemovalTraces.ProductProfile> Profiles;
         internal List<StartupRow> RunBefore;
-        internal bool Machine,X86,Msi,History,AutoClean;
+        internal bool Machine,X86,Msi,History,AutoClean,Recorded,ArtReady;
         internal long Size;
         internal bool Store {get{return Package!=null;}}
         internal bool WebApp {get{return UninstallWebApp.IsEntry(this);}}
@@ -83,7 +83,10 @@ namespace Clicknwin {
                     }catch(Exception){result.StorePartial=true;}
                 }
             }catch(OperationCanceledException){throw;}catch(Exception){result.StorePartial=true;}
-            UninstallIcons.Resolve(result.Apps,token);
+            foreach(var app in result.Apps){
+                token.ThrowIfCancellationRequested();
+                app.Recorded=InstallationLedger.Count(app)>=0;
+            }
             return result;
         }
         static bool Removable(Package p){

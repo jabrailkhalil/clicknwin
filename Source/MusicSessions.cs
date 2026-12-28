@@ -16,7 +16,7 @@ using Status=Windows.Media.Control.GlobalSystemMediaTransportControlsSessionPlay
 namespace Clicknwin {
     internal enum Transport { Previous, PlayPause, Next, Shuffle, Repeat }
     internal sealed class MusicTrack {
-        internal string Key,App,Title,Artist;
+        internal string Key,SourceId,App,Title,Artist;
         internal bool Playing,CanBack,CanNext,CanPlay;
         internal bool CanShuffle,CanRepeat,Shuffled;
         internal int RepeatMode;
@@ -42,6 +42,20 @@ namespace Clicknwin {
     // Session choice and taskbar probing adapted from RDirven/TaskbarPlayer (MIT).
     // See Libraries/TaskbarPlayer-LICENSE.txt, also included as a resource.
     internal sealed class MusicSessions {
+        internal const string Exclusions="music-excluded.txt";
+        internal static HashSet<string> Excluded(){return Choices.Load(Exclusions);}
+        internal static bool ValidId(string id){return !String.IsNullOrWhiteSpace(id)&&id.Length<=180&&!id.Any(Char.IsControl);}
+        internal static MusicTrack[] Allowed(IEnumerable<MusicTrack> tracks,HashSet<string> excluded){
+            return tracks.Where(t=>!excluded.Contains(t.SourceId)).ToArray();
+        }
+        internal static async Task<string[]> Sources(){
+            var manager=await Wait(Manager.RequestAsync());
+            var ids=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach(var session in manager.GetSessions()){
+                try{string id=session.SourceAppUserModelId;if(ValidId(id))ids.Add(id);}catch{ /* Session ended. */ }
+            }
+            return ids.ToArray();
+        }
         Manager manager;
         string last,coverKey;
         BitmapSource artwork;
@@ -128,14 +142,16 @@ namespace Clicknwin {
                 if(manager==null)manager=await Wait(Manager.RequestAsync());
                 var current=manager.GetCurrentSession();string active=null;
                 var all=new List<MusicTrack>();var sessions=new Dictionary<string,Session>();
+                var excluded=Excluded();
                 foreach(var session in manager.GetSessions()){
                     try{
+                        string app=session.SourceAppUserModelId??"",key=app;int i=1;
+                        if(excluded.Contains(app))continue;
                         var info=session.GetPlaybackInfo();var c=info.Controls;
                         if(info.PlaybackStatus==Status.Closed)continue;
-                        string app=session.SourceAppUserModelId??"",key=app;int i=1;
                         while(sessions.ContainsKey(key))key=app+"#"+(++i);
                         bool playing=info.PlaybackStatus==Status.Playing;
-                        var track=new MusicTrack{Key=key,App=Friendly(app),Playing=playing,
+                        var track=new MusicTrack{Key=key,SourceId=app,App=Friendly(app),Playing=playing,
                             CanPlay=c.IsPlayPauseToggleEnabled||(playing?c.IsPauseEnabled:c.IsPlayEnabled),
                             CanBack=c.IsPreviousEnabled,CanNext=c.IsNextEnabled,Command=action=>Send(session,action)};
                         if(session==current)active=key;

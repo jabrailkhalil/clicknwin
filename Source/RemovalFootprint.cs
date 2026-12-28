@@ -17,7 +17,8 @@ namespace Clicknwin {
         static readonly string[] Registrations={
             @"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths",
             @"SOFTWARE\Classes\Applications",
-            @"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\App Paths"
+            @"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\App Paths",
+            @"SOFTWARE\Classes"
         };
         static bool SingleChild(RegistryKey key,string child){
             return key!=null&&key.ValueCount==0&&key.SubKeyCount==1&&Same(key.GetSubKeyNames()[0],child);
@@ -27,7 +28,13 @@ namespace Clicknwin {
             using(var key=root.OpenSubKey(trace.Path)){
                 if(key==null)return null;
                 if(openWith){
-                    if(!SingleChild(key,"shell"))return null;
+                    bool protocol=Same(Path.GetDirectoryName(trace.Path),Registrations[3]);
+                    if(protocol){
+                        if(key.SubKeyCount!=1||!Same(key.GetSubKeyNames()[0],"shell")||
+                           key.ValueCount!=2||!Object.Equals(key.GetValue("URL Protocol"),""))return null;
+                        extra=key.GetValue("") as string;
+                        if(!Same(extra,"URL:"+Path.GetFileName(trace.Path)))return null;
+                    }else if(!SingleChild(key,"shell"))return null;
                     using(var shell=key.OpenSubKey("shell"))if(!SingleChild(shell,"open"))return null;
                     using(var open=key.OpenSubKey(@"shell\open"))if(!SingleChild(open,"command"))return null;
                     using(var cmd=key.OpenSubKey(@"shell\open\command")){
@@ -38,7 +45,7 @@ namespace Clicknwin {
                     int stop=raw.IndexOf('"',1);
                     if(stop<2||(stop+1<raw.Length&&raw[stop+1]!=' '))return null;
                     target=raw.Substring(1,stop-1);
-                    if(!Same(Path.GetFileName(trace.Path),Path.GetFileName(target)))return null;
+                    if(!protocol&&!Same(Path.GetFileName(trace.Path),Path.GetFileName(target)))return null;
                 }else{
                     if(key.SubKeyCount!=0||key.GetValueNames().Any(n=>n!=""&&!Same(n,"Path")))return null;
                     raw=key.GetValue("") as string;
@@ -74,10 +81,14 @@ namespace Clicknwin {
                             using(var group=root.OpenSubKey(parent)){
                                 if(group==null)continue;
                                 foreach(string leaf in group.GetSubKeyNames()){
-                                    if(!Segment(leaf)||!leaf.EndsWith(".exe",StringComparison.OrdinalIgnoreCase))continue;
+                                    bool protocol=parent==Registrations[3];
+                                    if(!Segment(leaf))continue;
+                                    if(protocol){
+                                        if(leaf.StartsWith(".")||Fold(leaf)!=Fold(Product(app.Name)))continue;
+                                    }else if(!leaf.EndsWith(".exe",StringComparison.OrdinalIgnoreCase))continue;
                                     try{
                                         var trace=new RemovalTrace(machine,parent+"\\"+leaf);
-                                        var b=InspectBinding(root,trace,parent==Registrations[1],app.Folder);
+                                        var b=InspectBinding(root,trace,protocol||parent==Registrations[1],app.Folder);
                                         if(b!=null&&File.Exists(b.Target))captured.Add(b);
                                     }catch(Exception){/* No positive evidence for this entry. */}
                                 }

@@ -20,6 +20,8 @@ The MSI uses a stable upgrade code, a local Programs directory and Start menu sh
 
 For the full bundle, add a Packages directory with verified Microsoft Visual C++ x86 and x64 redistributables, DirectX June 2010, .NET Framework 4.8.1 web installer, .NET repair tool and the pinned Click’n’Translate installer. Verify distributor signatures, sizes, hashes and redistribution terms before packaging. Use the same portable payload in both ZIP files. Network installers and WinGet can still require a connection.
 
+On a fresh per-user installation, the MSI runs the installed executable once with `--install-login` after the transaction succeeds. It creates the same visible Startup shortcut as the application switch, targeting `clicknwin.exe --background` for the next sign-in. Existing settings, other copies and Windows Startup preferences are respected. Repairs and upgrades skip initialization. Uninstall removes only a matching shortcut. Startup is optional and its failure does not invalidate the installation. The regular first launch retains the same fallback.
+
 ## Publishing
 
 Sign the MSI with the same project certificate as the executables. Use the Windows SDK SignTool with SHA-256. Keep the private key local. Generate SHA256SUMS.txt and SHA256SUMS.txt.p7s with `SignCommunity.ps1 -Mode Manifest -Directory $out`. The update verifier pins the DER certificate fingerprint, checks the detached signature, then checks the exact file and version hashes. No root store changes are needed. A key change requires a migration release.

@@ -13,9 +13,37 @@ namespace Clicknwin {
         string inspectionError,cleanResult;
         CacheSweep[] caches;
         bool discoverCaches;
-        CacheSweep[] FindCaches(CancellationToken token){
-            var standard=CacheSweep.Scan(token);
-            return discoverCaches?CacheSweep.WithDiscovery(standard,token):standard;
+        TextBlock scanLabel;
+        string scanCategory;
+        void UpdateScanLabel(){
+            if(scanLabel==null)return;
+            string title=scanCategory??(discoverCaches?CacheSweep.SmartLabel:L.T("Ищем кэш и временные файлы…"));
+            scanLabel.Text=title+(caches==null?"":"   ·   "+L.T("Категорий · ")+caches.Length);
+        }
+        CacheSweep[] ScanForPage(CancellationToken token,bool discover){
+            var finished=new List<CacheSweep>();
+            var clock=System.Diagnostics.Stopwatch.StartNew();
+            Func<bool> active=()=>!token.IsCancellationRequested&&inspection!=null&&inspection.Token==token&&page=="clean";
+            Action<string> starting=name=>Dispatcher.BeginInvoke(new Action(()=>{
+                if(!active())return;
+                scanCategory=name;
+                UpdateScanLabel();
+            }),System.Windows.Threading.DispatcherPriority.Background);
+            var standard=CacheSweep.ScanProgress(token,item=>{
+                finished.Add(item);
+                // Show the first result immediately, then batch updates so large
+                // catalogs don't cause one full WPF layout per completed row.
+                if(finished.Count>1&&clock.ElapsedMilliseconds<650)return;
+                var snapshot=finished.OrderByDescending(c=>c.Size).ToArray();
+                clock.Restart();
+                Dispatcher.BeginInvoke(new Action(()=>{
+                    if(!active())return;
+                    caches=snapshot;
+                    ScheduleRender();
+                }),System.Windows.Threading.DispatcherPriority.Background);
+            },starting);
+            if(discover)starting(CacheSweep.SmartLabel);
+            return discover?CacheSweep.WithDiscovery(standard,token):standard;
         }
         void DiscoverySwitch(){
             var box=new CheckBox{IsChecked=discoverCaches,VerticalContentAlignment=VerticalAlignment.Center,
@@ -29,7 +57,7 @@ namespace Clicknwin {
             var note=V.Text(hint,12,"Muted");note.Margin=new Thickness(30,3,6,0);
             var panel=V.Stack(box,note);panel.Margin=new Thickness(1,3,1,7);body.Children.Add(panel);
             V.OnCheck(box,()=>{
-                if(busy)return;
+                if(busy||inspection!=null)return;
                 discoverCaches=Marked(box);
                 checkedCaches.RemoveWhere(CacheSweep.IsDiscovery);
                 inspectionError=null;
@@ -37,7 +65,6 @@ namespace Clicknwin {
                     // Reuse the checked snapshot instead of rescanning every known
                     // browser, installer and personal location for this opt-in.
                     var snapshot=caches;
-                    caches=null;
                     InspectPage(token=>CacheSweep.WithDiscovery(snapshot,token),found=>caches=found);
                 }else caches=caches.Where(c=>!c.Discovered).ToArray();
                 ScheduleRender();
@@ -53,7 +80,10 @@ namespace Clicknwin {
             try{Choices.Save(CleanSelection,new HashSet<string>(checkedCaches.Where(CachePreference),StringComparer.OrdinalIgnoreCase));}catch(Exception e){SetStatus(e.Message,"Alert");}
         }
         readonly Dictionary<string,SweepResult> cleaned=new Dictionary<string,SweepResult>();
-        void CancelInspection(){if(inspection!=null){inspection.Cancel();inspection=null;}}
+        void CancelInspection(){
+            scanLabel=null;scanCategory=null;
+            if(inspection!=null){inspection.Cancel();inspection=null;}
+        }
         void ResetPage(){
             CancelInspection();inspectionError=null;availableUpdates=null;caches=null;installed=null;startups=null;driverEntries=null;pc=null;packageNames=null;
             discoverCaches=false;ClearPersonalSelection();cleaned.Clear();cleanResult=null;
@@ -68,7 +98,7 @@ namespace Clicknwin {
             catch(Exception e){if(!ticket.IsCancellationRequested)inspectionError=e.GetBaseException().Message;}
             finally{
                 if(inspection==ticket){
-                    inspection=null;
+                    inspection=null;scanLabel=null;scanCategory=null;
                     ScheduleRender();
                 }
                 ticket.Dispose();
@@ -78,7 +108,9 @@ namespace Clicknwin {
             var row=V.Grid(-1,0);row.Margin=new Thickness(16);
             var pending=V.Grid(inspectionError==null?74:0,-1);
             if(inspectionError==null)V.At(pending,page=="clean"?ActivityArt.Create(true):page=="drivers"?ActivityArt.Search():page=="tray"?ActivityArt.Updates():ActivityArt.Create(false));
-            V.At(pending,V.Text(inspectionError??text,14,"Muted"),1);V.At(row,pending);
+            var label=V.Text(inspectionError??text,14,"Muted");
+            if(page=="clean"&&inspectionError==null){scanLabel=label;UpdateScanLabel();}
+            V.At(pending,label,1);V.At(row,pending);
             if(inspectionError==null){
                 var bar=V.Meter();bar.Width=85;bar.Margin=new Thickness(8,0,14,0);V.At(row,bar,1);
                 if(inspection==null)InspectPage(request,done);
@@ -112,11 +144,13 @@ namespace Clicknwin {
         }
         void DrawClean(){
             Heading(L.T("Очистка"),null);
-            if(caches==null){Loading(L.T("Ищем кэш и временные файлы…"),FindCaches,v=>{
-                caches=v;
-            });
+            bool discover=discoverCaches;
+            if(caches==null||inspectionError!=null){
+                Loading(L.T("Ищем кэш и временные файлы…"),token=>ScanForPage(token,discover),v=>caches=v);
                 var note=V.Text(L.T("Пока идёт подсчёт, можно открыть системную очистку или посмотреть ОЗУ."),12,"Muted");note.Margin=V.M(10,9);body.Children.Add(note);
                 SystemClean();MemoryButton();return;}
+            bool scanning=inspection!=null;
+            var snapshot=caches;
             var controls=new Dictionary<CacheSweep,CheckBox>();var labels=new Dictionary<CacheSweep,TextBlock>();
             var top=V.Grid(0,0,-1,0,0);var total=V.Text("",13,"Muted");total.Margin=new Thickness(6,0,6,0);
             var apply=V.Btn(L.T("Очистить"),()=>{},true);V.Name(apply,"cache-clean",L.T("Очистить выбранные категории"));
@@ -161,14 +195,20 @@ namespace Clicknwin {
             update=()=>{
                 var selected=controls.Where(x=>x.Value.IsEnabled&&Marked(x.Value)).Select(x=>x.Key).ToList();
                 SetMaster(master,controls.Where(x=>!x.Key.Manual).Select(x=>x.Value));
-                clear.IsEnabled=checkedCaches.Count>0;apply.IsEnabled=selected.Count>0;
-                recommended.IsEnabled=controls.Any(x=>x.Value.IsEnabled&&suggested(x.Key)&&!Marked(x.Value));
+                clear.IsEnabled=checkedCaches.Count>0;apply.IsEnabled=!scanning&&selected.Count>0;
+                if(scanning)master.IsEnabled=false;
+                recommended.IsEnabled=!scanning&&controls.Any(x=>x.Value.IsEnabled&&suggested(x.Key)&&!Marked(x.Value));
                 long bytes=controls.Where(x=>x.Value.IsEnabled&&!x.Key.Personal).Sum(x=>x.Key.Size);
                 total.Text=selected.Count==0?L.T("Доступно ")+Platform.Size(bytes):L.T("Выбрано ")+selected.Count;
                 compactTotal.Text=total.Text;
                 apply.Content=selected.Any(x=>x.Personal||x.Nvidia!=null)?L.T("Очистить")+"…":selected.Count==0?L.T("Очистить"):L.T("Очистить · ")+Platform.Size(selected.Sum(x=>x.Size));
             };
-            var notice=V.Text(caches.Any(c=>c.Available)?L.S("Кэш удаляется сразу. Загрузки и корзину выбирайте отдельно, с подтверждением.","Cache files are deleted immediately. Downloads and the Recycle Bin require separate selection and review.","缓存文件将直接删除。下载和回收站需单独选择并确认。"):L.T("Доступных файлов для удаления сейчас нет."),13,"Muted");
+            if(scanning){
+                scanLabel=V.Text("",13,"Muted");UpdateScanLabel();
+                var progress=V.Stack(scanLabel,V.Meter(3));
+                progress.Margin=V.M(0,8);body.Children.Add(progress);
+            }
+            var notice=V.Text(scanning?L.T("Можно отмечать готовые категории. Очистка станет доступна после проверки."):caches.Any(c=>c.Available)?L.S("Кэш удаляется сразу. Загрузки и корзину выбирайте отдельно, с подтверждением.","Cache files are deleted immediately. Downloads and the Recycle Bin require separate selection and review.","缓存文件将直接删除。下载和回收站需单独选择并确认。"):L.T("Доступных файлов для удаления сейчас нет."),13,"Muted");
             notice.Margin=V.M(0,8);body.Children.Add(notice);
             long locked=caches.Where(c=>!c.Personal).Sum(c=>c.LockedSize);
             long activeBytes=caches.Where(c=>c.Busy).Sum(c=>c.Size);
@@ -180,7 +220,7 @@ namespace Clicknwin {
                     (recent>0?L.S("  ·  слишком новые файлы ","  ·  recent files ","  ·  新文件 ")+Platform.Size(recent):"");
                 var explanation=V.Text(reason,12,"Muted");explanation.Margin=V.M(0,8);body.Children.Add(explanation);
             }
-            DiscoverySwitch();
+            if(!scanning)DiscoverySwitch();
             var ordered=caches.GroupBy(c=>c.Discovered?7:c.Personal?6:c.DriverWaiting?5:cleaned.ContainsKey(c.Id)&&cleaned[c.Id].Done?4:c.Busy&&c.Size>0?2:c.Locked.Count>0&&!c.Available?5:!c.Available?3:c.Manual?1:0).OrderBy(g=>g.Key==7?-2:g.Key==6?-1:g.Key==5?1:g.Key);
             foreach(var group in ordered){
                 var pile=new StackPanel();
@@ -220,6 +260,7 @@ namespace Clicknwin {
                 }else Fold("cache-"+group.Key,titleGroup,L.T("Категорий · ")+group.Count()+"   •   "+Platform.Size(group.Sum(c=>c.Size)),pile);
             }
             apply.Click+=async(s,e)=>{
+                if(scanning||inspection!=null||caches!=snapshot||busy)return;
                 var selected=caches.Where(c=>Marked(controls[c])&&c.Available).OrderBy(c=>c.CleanOrder).ToArray();
                 if(selected.Length==0||busy)return;
                 var chosen=new HashSet<TempFile>();
@@ -257,7 +298,10 @@ namespace Clicknwin {
                         await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Background);
                     }
                     current.Text=L.T("Проверяем остаток…");stop.IsEnabled=false;
-                    caches=await Sta(()=>discoverCaches?FindCaches(CancellationToken.None):CacheSweep.Refresh(caches));
+                    caches=await Sta(()=>{
+                        var refreshed=CacheSweep.Refresh(snapshot);
+                        return discover?CacheSweep.WithDiscovery(refreshed,CancellationToken.None):refreshed;
+                    });
                     foreach(var c in caches){
                         SweepResult result;
                         if(cleaned.TryGetValue(c.Id,out result))result.Verify(c);

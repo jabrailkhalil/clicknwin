@@ -39,7 +39,19 @@ namespace Clicknwin {
         static bool ValidFile(){
             if(!File.Exists(FileName))return false;
             Platform.EnsureNormal(FileName);
-            return new FileInfo(FileName).Length==Required.Value.Length&&File.ReadAllBytes(FileName).SequenceEqual(Required.Value);
+            // Validate every byte without allocating another 2.5 MB image or
+            // using a pair of LINQ enumerators for each refresh of the page.
+            byte[] expected=Required.Value,buffer=new byte[32768];
+            using(var stream=File.OpenRead(FileName)){
+                if(stream.Length!=expected.Length)return false;
+                int offset=0,read;
+                while((read=stream.Read(buffer,0,buffer.Length))>0){
+                    if(read>expected.Length-offset)return false;
+                    for(int i=0;i<read;i++)if(buffer[i]!=expected[offset+i])return false;
+                    offset+=read;
+                }
+                return offset==expected.Length;
+            }
         }
         internal static bool Hidden(){
             object account=Setting(Registry.CurrentUser);

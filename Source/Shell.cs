@@ -23,6 +23,7 @@ namespace Clicknwin {
         Button guideButton;
         void SettingsFocus(){search.Focus();search.SelectAll();}
         StackPanel navigation,body,shelf;ScrollViewer scroll;
+        Border removalHost;
         TextBox search;TextBlock searchHint,crumb,status;Button themeButton,refreshButton,languageButton;
         Ellipse statusDot;ProgressBar progress;
         readonly Dictionary<string,Button> navButtons=new Dictionary<string,Button>();
@@ -55,12 +56,13 @@ namespace Clicknwin {
                     e.Cancel=true;MinimizeToTray();ExplainTrayOnce();
                 }
             };
-            Closed+=(s,e)=>{if(quickWindow!=null)quickWindow.Close();if(spaceView!=null)spaceView.Stop();ReleaseSearch();noticeTimer.Stop();SystemEvents.UserPreferenceChanged-=Preferences;StopTimer();StopAwake();DesktopWatch.Change(false);ReleaseTray();CancelInspection();};
+            Closed+=(s,e)=>{StartSearchMode(false,false);if(quickWindow!=null)quickWindow.Close();if(spaceView!=null)spaceView.Stop();ReleaseSearch();noticeTimer.Stop();SystemEvents.UserPreferenceChanged-=Preferences;StopTimer();StopAwake();DesktopWatch.Change(false);ReleaseTray();CancelInspection();};
             SystemEvents.UserPreferenceChanged+=Preferences;
             Build();Render();SizeChanged+=(s,e)=>{
                 sideCol.Width=new GridLength(ActualWidth<850?181:211);
                 FitSidebar();
-                if(e.WidthChanged && (page=="home"||page=="icons"||page=="tray"&&programSection==0&&(e.PreviousSize.Width<950)!=(e.NewSize.Width<950)||page=="appearance"&&(e.PreviousSize.Width<858)!=(e.NewSize.Width<858)) && !busy && IsLoaded)ScheduleRender();
+                // Grids on Home and the folder palette reflow on their own.
+                if(e.WidthChanged && (page=="tray"&&programSection==0&&(e.PreviousSize.Width<950)!=(e.NewSize.Width<950)||page=="appearance"&&appearanceFilter!="Значки"&&(e.PreviousSize.Width<858)!=(e.NewSize.Width<858)) && !busy && IsLoaded)ScheduleRender();
             };
             Activated+=(s,e)=>{
                 if(!IsLoaded||busy||updating||quickWindow!=null)return;
@@ -260,6 +262,7 @@ namespace Clicknwin {
                 if(!busy&&loadMoreStore!=null&&ev.VerticalChange>0&&scroll.ScrollableHeight-scroll.VerticalOffset<140)
                     loadMoreStore();
             };
+            removalHost=new Border{Margin=new Thickness(19,0,19,18),Visibility=Visibility.Collapsed};V.At(center,removalHost,0,1);
             spaceHost=new Border{Margin=new Thickness(19,0,19,18),Visibility=Visibility.Collapsed};V.At(center,spaceHost,0,1);
             AddGuideLayer(center);
             var bottom=V.Grid(18,-1,0);bottom.Margin=new Thickness(9,3,9,3);bottom.MinHeight=32;
@@ -336,6 +339,7 @@ namespace Clicknwin {
                 main.AllowDrop=page=="startup" && query.Length==0;
                 bool disk=SpaceVisible;
                 ShowGuide(query);
+                removalHost.Child=null;removalHost.Visibility=Visibility.Collapsed;
                 scroll.Visibility=disk?Visibility.Collapsed:Visibility.Visible;
                 spaceHost.Visibility=disk?Visibility.Visible:Visibility.Collapsed;
                 if(disk){

@@ -30,6 +30,19 @@ try{
         $app.GetType().GetField($kv.Key,$ins).SetValue($app,$kv.Value)
     }
     if($catalog.GetMethod('Plan',$flags).Invoke($null,@($app))){throw 'Unsafe command'}
+    $peer=[Activator]::CreateInstance($app.GetType(),$true)
+    foreach($kv in @{Id="$name-manager";Name="$name Manager";Vendor=$company;Folder="$base-manager"}.GetEnumerator()){
+        $app.GetType().GetField($kv.Key,$ins).SetValue($peer,$kv.Value)
+    }
+    $inventory=[Array]::CreateInstance($app.GetType(),1)
+    $inventory.SetValue($app,0)
+    $eligible=$traces.GetMethod('Eligible',$flags)
+    if(!$eligible.Invoke($null,@($peer,$inventory))){throw 'Distinct manager and original app blocked'}
+    foreach($dir in $base,"$base\Manager",'',"$base|invalid"){
+        $app.GetType().GetField('Folder',$ins).SetValue($peer,$dir)
+        if($eligible.Invoke($null,@($peer,$inventory))){throw 'Shared or ambiguous path accepted'}
+    }
+    'PASS same-prefix apps require independent installation directories'
     foreach($key in $profile,$sibling){
         $test=$h.CreateSubKey($key);$test.SetValue('InstallPath',$base);$test.SetValue('Test','Sample 123');$test.Dispose()
     }
@@ -158,6 +171,8 @@ try{
     if($candidates.Invoke($null,@($sample)).Length){throw 'Manifest reused after update'}
     $ver.SetValue($sample,'')
     if($found.Count -ne 4){throw ('Missing aliases or startup entry: '+$found.Count)}
+    $auto=$traces.GetMethod('Automatic',$flags)
+    if($auto.Invoke($null,@($sample,$found)).Length -ne 4){throw 'Missing pre-uninstall evidence for non-ledger entries'}
     $k=$mock.OpenSubKey($profile,$true);$k.SetValue('Executable',$exePath+'.another.exe');$k.Dispose()
     $k=$mock.OpenSubKey($run,$true);$k.SetValue('Demo entry',$line+' new');$k.Dispose()
     $k=$h.OpenSubKey($ap,$true);$k.SetValue('',$exePath+'.another.exe');$k.Dispose()
@@ -217,6 +232,34 @@ try{
         throw 'Missing verified installation profile or shared profile accepted'
     }
     'PASS install-recorded nested executable retained as evidence, conflicting sibling excluded'
+    $scheme="SOFTWARE\Classes\$name"
+    if($h.OpenSubKey($scheme)){throw 'Demo protocol collision'}
+    [IO.File]::WriteAllText($exePath,'test')
+    $k=$h.CreateSubKey($arp)
+    try{
+        $k.SetValue('DisplayName',$name);$k.SetValue('Publisher',"Vendor$name")
+        $k.SetValue('UninstallString','invalid');$k.SetValue('InstallLocation',$base)
+    }finally{$k.Dispose()}
+    $protocolCmd=$scheme+'\shell\open\command'
+    $k=$h.CreateSubKey($scheme)
+    try{$k.SetValue('URL Protocol','');$k.SetValue('',"URL:$name")}finally{$k.Dispose()}
+    try{
+        $k=$h.CreateSubKey($protocolCmd)
+        try{$k.SetValue('','"'+$exePath+'" "%1"')}finally{$k.Dispose()}
+        $sample=$catalog.GetMethod('Lookup',$flags).Invoke($null,@($sample))
+        $traces.GetMethod('Capture',$flags).Invoke($null,@($sample))
+        $h.DeleteSubKey($arp);[IO.File]::Delete($exePath)
+        $found=$scan.Invoke($null,@($sample))
+        $matches=$auto.Invoke($null,@($sample,$found))
+        if($scheme -notin @($matches|ForEach-Object {$_.GetType().GetField('Path',$ins).GetValue($_)})){throw 'Owned URL handler missed'}
+        $k=$h.OpenSubKey($protocolCmd,$true)
+        try{$k.SetValue('','"'+$exePath+'.another.exe" "%1"')}finally{$k.Dispose()}
+        $found=$scan.Invoke($null,@($sample))
+        if($scheme -in @($found|ForEach-Object {$_.GetType().GetField('Path',$ins).GetValue($_)})){throw 'Changed handler selected'}
+        'PASS automatic cleanup uses pre-uninstall evidence and leaves redirected URL handlers alone'
+    }finally{
+        foreach($key in $protocolCmd,($scheme+'\shell\open'),($scheme+'\shell'),$scheme){$h.DeleteSubKey($key,$false)}
+    }
 }finally{
     $root.SetValue($null,$saved)
     $startup.SetValue($null,$originalUser)

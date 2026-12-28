@@ -74,7 +74,9 @@ namespace Clicknwin {
             for(int i=stride*(b.PixelHeight/2);i<data.Length;i+=4){
                 int r=data[i+2],g=data[i+1],v=data[i];
                 if(Math.Max(r,Math.Max(g,v))-Math.Min(r,Math.Min(g,v))<35)continue;
-                chroma++;if(v-r>32 && v>=g-6)blue++;
+                // Violet also has a strong blue channel, but unlike the blue
+                // folder gradient it has more red than green.
+                chroma++;if(v-r>32 && v>=g-6 && g>r)blue++;
             }
             return chroma>15 && blue*100>chroma*64;
         }

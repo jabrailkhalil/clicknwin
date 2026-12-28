@@ -68,10 +68,9 @@ namespace Clicknwin {
             V.Name(shortcut,"uninstall-add-shortcut",shortcutTip);V.At(bar,shortcut,2);
             shelf.Children.Add(bar);
             var line=V.Grid(-1,0,0);line.Margin=V.M(0,11);
-            int limit=40;
             Action draw=null;
             string[] filters={L.S("Все","All","全部"),L.S("Классические","Desktop","桌面应用"),"Store / MSIX"};
-            V.At(line,FilterStrip("uninstall-filter",filters,removalType,n=>{removalType=n;limit=40;draw();scroll.ScrollToTop();}));
+            V.At(line,FilterStrip("uninstall-filter",filters,removalType,n=>{removalType=n;draw();}));
             var count=OneLine("",13,"Muted");count.HorizontalAlignment=HorizontalAlignment.Right;V.At(line,count,1);
             var reviewBtn=V.Btn(RemovalReports,PastRemovals);V.Name(reviewBtn,"removal-history",RemovalReports);
             reviewBtn.Margin=new Thickness(9,0,0,0);reviewBtn.Padding=new Thickness(10,4,10,4);
@@ -80,7 +79,7 @@ namespace Clicknwin {
             if(removalSummary!=null){
                 var statusRow=V.Grid(28,-1,0);V.At(statusRow,V.Icon("\uE73E",16,"Good"));
                 var msg=V.Text(removalSummary,13,"Ink",true);msg.Margin=new Thickness(0,0,10,0);V.At(statusRow,msg,1);
-                V.At(statusRow,V.Btn(L.S("Отчёт","Report","报告"),()=>Sheet.Report(this,RemovalTitle,removalDetails)),2);
+                if(removalDetails!=null)V.At(statusRow,V.Btn(L.S("Отчёт","Report","报告"),()=>Sheet.Report(this,RemovalTitle,removalDetails)),2);
                 var tile=V.Box(statusRow,"Card",9,10);tile.Margin=V.M(0,8);body.Children.Add(tile);
             }
             if(dataset.Partial||dataset.StorePartial)body.Children.Add(V.Text(L.S("Часть записей недоступна для чтения.","Some entries could not be read.","部分条目无法读取。"),13,"Muted"));
@@ -89,9 +88,29 @@ namespace Clicknwin {
                 var review=V.Btn(L.S("Проверить после удаления","Check after uninstall","卸载后检查")+" · "+current.Name,()=>CheckAfterWizard(current));
                 review.Margin=V.M(0,10);V.Name(review,"uninstall-review",current.Name);body.Children.Add(review);
             }
-            var host=new StackPanel();body.Children.Add(host);
+            // The list needs a finite viewport. The surrounding page scroll
+            // viewer measures children at infinite height, defeating recycling.
+            while(body.Children.Count!=0){
+                var child=body.Children[0];body.Children.RemoveAt(0);shelf.Children.Add(child);
+            }
+            scroll.Visibility=Visibility.Collapsed;
+            var list=new ListBox{BorderThickness=new Thickness(0),Background=Brushes.Transparent,
+                HorizontalContentAlignment=HorizontalAlignment.Stretch,ItemContainerStyle=SpaceView.RowStyle()};
+            V.Name(list,"uninstall-list",RemovalTitle);
+            ScrollViewer.SetHorizontalScrollBarVisibility(list,ScrollBarVisibility.Disabled);
+            ScrollViewer.SetCanContentScroll(list,true);
+            VirtualizingPanel.SetIsVirtualizing(list,true);
+            VirtualizingPanel.SetVirtualizationMode(list,VirtualizationMode.Recycling);
+            VirtualizingPanel.SetScrollUnit(list,ScrollUnit.Pixel);
+            VirtualizingPanel.SetCacheLength(list,new VirtualizationCacheLength(.5,.75));
+            list.ItemTemplate=new DataTemplate(typeof(RemovalItem)){VisualTree=new FrameworkElementFactory(typeof(RemovalRow))};
+            var empty=V.Text(L.S("Нет совпадений. Измените запрос или фильтр.","No matches. Change your search or filter.","无匹配项，请调整搜索或筛选条件。"),14,"Muted");
+            empty.Margin=new Thickness(15);
+            var host=V.Grid(-1);V.At(host,list);V.At(host,empty);
+            removalHost.Child=V.Box(host,"Card",10,2);removalHost.Visibility=Visibility.Visible;
+            var icons=new RemovalArtwork();
             draw=()=>{
-                host.Children.Clear();placeholder.Visibility=field.Text==""?Visibility.Visible:Visibility.Collapsed;
+                placeholder.Visibility=field.Text==""?Visibility.Visible:Visibility.Collapsed;
                 removalSearch=field.Text;
                 var words=removalSearch.Trim().Split((char[])null,StringSplitOptions.RemoveEmptyEntries);
                 var filtered=dataset.Apps.Where(a=>(removalType==0||a.Store==(removalType==2))&&
@@ -99,34 +118,67 @@ namespace Clicknwin {
                 var visible=filtered.OrderByDescending(a=>removalOrder==1?a.Size:0).ThenByDescending(a=>removalOrder==2?a.Date:"")
                     .ThenBy(a=>a.Name,StringComparer.CurrentCultureIgnoreCase).ToArray();
                 count.Text=L.S("Найдено · ","Found · ","找到 · ")+visible.Length;
-                if(visible.Length==0){host.Children.Add(V.Text(L.S("Нет совпадений. Измените запрос или фильтр.","No matches. Change your search or filter.","无匹配项，请调整搜索或筛选条件。"),14,"Muted"));return;}
-                var stack=new StackPanel();host.Children.Add(V.Box(stack,"Card",10,0));
-                int number=0;
-                foreach(var item in visible.Take(limit)){
-                    if(number>0)stack.Children.Add(V.Rule());
-                    var row=V.Grid(43,-1,76,0);row.Margin=new Thickness(14,9,11,9);
-                    V.At(row,RemovalIcon(item));
-                    var title=OneLine(item.Name,14,"Ink",true);
-                    string date=removalOrder==2&&item.Date.Length==8?item.Date.Substring(0,4)+"-"+item.Date.Substring(4,2)+"-"+item.Date.Substring(6):"";
-                    var info=OneLine(String.Join("  ·  ",new[]{InstallationLedger.Count(item)>=0?"Click’n’Win":"",date,item.Vendor,item.Version,item.Source}.Where(x=>!String.IsNullOrWhiteSpace(x))),12,"Muted");
-                    title.ToolTip=item.Name;info.ToolTip=info.Text;
-                    var block=V.Stack(title,info);
-                    block.Margin=new Thickness(0,0,8,0);
-                    V.At(row,block,1);
-                    var volume=OneLine(item.Size>0?Platform.Size(item.Size):"—",12,"Muted");volume.VerticalAlignment=VerticalAlignment.Center;
-                    volume.ToolTip=L.S("Размер, указанный установщиком","Size reported by the installer","安装程序报告的大小");
-                    V.At(row,volume,2);
-                    var remove=V.Btn(L.S("Удалить","Uninstall","卸载"),()=>StartRemoval(item));
-                    remove.MinWidth=84;remove.ToolTip=remove.Content+" · "+item.Name;
-                    V.Name(remove,"uninstall-item-"+number,(string)remove.ToolTip);V.At(row,remove,3);
-                    stack.Children.Add(row);number++;
-                }
-                if(visible.Length>limit){
-                    var next=V.Btn(L.S("Показать ещё","Show more","显示更多")+" · "+Math.Min(40,visible.Length-limit),()=>{limit+=40;draw();});
-                    next.Margin=V.M(9,12);host.Children.Add(next);
-                }
+                empty.Visibility=visible.Length==0?Visibility.Visible:Visibility.Collapsed;
+                list.ItemsSource=visible.Select((app,i)=>new RemovalItem{Owner=this,App=app,Number=i,Icons=icons}).ToArray();
+                if(visible.Length>0)list.ScrollIntoView(list.Items[0]);
             };
-            field.TextChanged+=(s,e)=>{limit=40;scroll.ScrollToTop();draw();};draw();
+            field.TextChanged+=(s,e)=>draw();draw();
+        }
+        sealed class RemovalItem {
+            internal Shell Owner;
+            internal InstalledApp App;
+            internal int Number;
+            internal RemovalArtwork Icons;
+        }
+        public sealed class RemovalRow:Decorator {
+            public RemovalRow(){
+                DataContextChanged+=(s,e)=>{
+                    var item=e.NewValue as RemovalItem;
+                    Child=item==null?null:item.Owner.ProgramRemovalRow(item.App,item.Number,item.Icons);
+                };
+            }
+        }
+        sealed class RemovalArtwork {
+            readonly UninstallIcons.Resolver resolver=new UninstallIcons.Resolver();
+            readonly Dictionary<Border,InstalledApp> pending=new Dictionary<Border,InstalledApp>();
+            bool loading;
+            internal FrameworkElement Image(InstalledApp item){
+                var host=new Border{Child=RemovalIcon(item)};
+                if(!item.ArtReady)host.Loaded+=(s,e)=>{pending[host]=item;Load();};
+                return host;
+            }
+            async void Load(){
+                if(loading)return;
+                loading=true;
+                try{
+                    while(pending.Count>0){
+                        await Task.Delay(45);
+                        var batch=pending.Where(p=>p.Key.IsLoaded).ToArray();pending.Clear();
+                        if(batch.Length==0)continue;
+                        await Sta(()=>{resolver.Load(batch.Select(p=>p.Value),System.Threading.CancellationToken.None);return true;});
+                        foreach(var p in batch)if(p.Key.IsLoaded&&p.Value.Image!=null)p.Key.Child=RemovalIcon(p.Value);
+                    }
+                }catch(Exception){/* Keep the monogram if the shell icon provider failed. */}
+                finally{loading=false;}
+            }
+        }
+        FrameworkElement ProgramRemovalRow(InstalledApp item,int number,RemovalArtwork icons){
+            var row=V.Grid(43,-1,76,0);row.Margin=new Thickness(14,9,11,9);
+            V.At(row,icons.Image(item));
+            var title=OneLine(item.Name,14,"Ink",true);
+            string date=removalOrder==2&&item.Date.Length==8?item.Date.Substring(0,4)+"-"+item.Date.Substring(4,2)+"-"+item.Date.Substring(6):"";
+            var info=OneLine(String.Join("  ·  ",new[]{item.Recorded?"Click’n’Win":"",date,item.Vendor,item.Version,item.Source}.Where(x=>!String.IsNullOrWhiteSpace(x))),12,"Muted");
+            title.ToolTip=item.Name;info.ToolTip=info.Text;
+            var block=V.Stack(title,info);
+            block.Margin=new Thickness(0,0,8,0);
+            V.At(row,block,1);
+            var volume=OneLine(item.Size>0?Platform.Size(item.Size):"—",12,"Muted");volume.VerticalAlignment=VerticalAlignment.Center;
+            volume.ToolTip=L.S("Размер, указанный установщиком","Size reported by the installer","安装程序报告的大小");
+            V.At(row,volume,2);
+            var remove=V.Btn(L.S("Удалить","Uninstall","卸载"),()=>StartRemoval(item));
+            remove.MinWidth=84;remove.ToolTip=remove.Content+" · "+item.Name;
+            V.Name(remove,"uninstall-item-"+number,(string)remove.ToolTip);V.At(row,remove,3);
+            return V.Stack(row,V.Rule());
         }
         static FrameworkElement ContrastingIcon(Image image){
             image.HorizontalAlignment=HorizontalAlignment.Center;
@@ -186,23 +238,20 @@ namespace Clicknwin {
             bool fallback=plan==null&&!app.Store;
             string detail=app.Store?L.S("Windows удалит приложение и его данные из текущей учётной записи.","Windows will remove this app and its data for your account.","Windows 将为当前用户删除应用及其数据。"):
                 fallback?L.S("Удалите приложение в параметрах Windows и вернитесь для проверки реестра.","Uninstall in Windows Settings and return to check the registry.","请在 Windows 设置中卸载，然后返回检查注册表。"):
-                L.S("Откроется штатный мастер. После удаления можно отдельно проверить и очистить найденные записи реестра.","The app’s own uninstaller will open. Review leftover registry entries separately afterwards.","将打开应用自带的卸载程序。卸载后可单独检查并清理残留注册表项。");
+                L.S("Откроется мастер удаления программы.","The app’s uninstaller will open.","将打开应用的卸载程序。");
             if(!fallback&&app.Msi)detail=L.S("После подтверждения Windows Installer удалит программу без повторного запроса и перезагрузки. Сохраните работу и закройте приложение.",
                 "Once confirmed, Windows Installer will uninstall the app without a second prompt or a restart. Save your work and close the app first.",
                 "确认后 Windows Installer 将卸载应用，不再二次询问或重启。请先保存工作并关闭应用。");
             string title=L.S("Удалить ","Uninstall ","卸载 ")+app.Name+"?";
-            detail+="\r\n\r\n"+app.Source+"   "+app.Version+"\r\n"+app.Vendor+"\r\n"+(app.Store?app.Package:fallback?app.Name:plan.FileName+" "+plan.Arguments);
+            detail+="\r\n\r\n"+app.Source+"   "+app.Version+"\r\n"+app.Vendor;
             string proceed=fallback?L.S("Параметры Windows","Windows Settings","Windows 设置"):L.S("Удалить","Uninstall","卸载");
-            int recorded=InstallationLedger.Count(app);
-            if(recorded>0){
-                var ask=new Sheet(this,title,detail,true);
+            if(!app.Store){
+                var ask=new Sheet(this,title,detail);
                 var auto=Choice(L.S("Автоматически убрать подтверждённые остатки из реестра","Automatically clean verified registry leftovers","自动清理已验证的注册表残留"),true);
                 V.Name(auto,"cleanup-tracked",(auto.Content as TextBlock).Text);
                 ask.Body.Children.Add(auto);
-                ask.Body.Children.Add(V.Text(L.S("Новых записей при установке · ","Entries recorded at install · ","安装时记录的项 · ")+recorded+"\n"+
-                    L.S("Сначала проверим, что программа удалена, и сохраним копии REG. Очистим только те записи, которые не менялись с момента установки. Остальные можно проверить вручную.",
-                    "Only unchanged entries qualify after a verified uninstall. We save REG backups first. Review other items manually.",
-                    "仅在验证卸载后清理未改变的记录。先保存 REG 备份，其余项目可手动检查。"),13,"Muted"));
+                ask.Body.Children.Add(V.Text(L.S("Перед очисткой сохраним копию реестра для этой программы.",
+                    "We’ll back up this app’s registry entries before cleanup.","清理前将备份该应用的注册表项。"),13,"Muted"));
                 ask.ActionButton(L.T("Отмена"),false,false).IsCancel=true;
                 ask.ActionButton(proceed,true,true);
                 if(ask.ShowDialog()!=true)return;
@@ -246,27 +295,31 @@ namespace Clicknwin {
                     "此 Web 应用的卸载记录已消失。Click’n’Win 未更改浏览器文件夹或共享设置。")+
                 "\r\nHKCU\\"+UninstallCatalog.Branch+"\\"+app.Id);
             SetStatus(L.S("Проверяем реестр и папки приложения…","Checking registry and app folders…","正在检查注册表和应用文件夹…"),"Accent");
-            string autoResult="";int removed=0;
+            if(app.Store)return Receipt(done,"",L.S("Пакет удалён через Windows","Package removed by Windows","已由 Windows 卸载软件包"));
+            string footprint=app.Footprint==null?"":await Task.Run(()=>app.Footprint.Report());
+            var traces=await Task.Run(()=>RemovalTraces.Scan(app));
             if(app.AutoClean){
-                app.AutoClean=false;
                 pendingRemoval=app;
-                var verified=await Task.Run(()=>InstallationLedger.Candidates(app));
+                var verified=RemovalTraces.Automatic(app,traces);
+                string autoLog=footprint;
                 if(verified.Length>0){
                     string backup=await Task.Run(()=>RemovalTraces.Clean(app,verified));
-                    removed=verified.Length;
                     if(verified.Any(v=>v.Startup!=null))startups=null;
-                    autoResult=L.S("Очищено по журналу установки · ","Cleaned using the install record · ","根据安装记录清理 · ")+removed+"\r\n"+
-                        String.Join("\r\n",verified.Select(t=>t.ShortPath))+"\r\nREG · "+backup+"\r\n\r\n";
+                    autoLog+=String.Join("\r\n",verified.Select(t=>t.ShortPath))+"\r\nREG · "+backup+"\r\n";
                 }
-                pendingRemoval=null;
+                var remaining=traces.Except(verified).ToList();
+                pendingRemoval=remaining.Count==0?null:app;
+                app.AutoClean=false;
+                string status=verified.Length==0?"":L.S("Удалено записей · ","Entries removed · ","已清理 · ")+verified.Length;
+                if(remaining.Count>0){
+                    status+=(status==""?"":"   ·   ")+L.S("Оставлено записей · ","Entries kept · ","已保留 · ")+remaining.Count;
+                    autoLog+=String.Join("\r\n",remaining.Select(t=>t.ShortPath));
+                }
+                return Receipt(done,status,autoLog);
             }
-            var fileResult=autoResult+(app.Footprint==null?"":await Task.Run(()=>app.Footprint.Report()))+await RemainingData(this,app);
-            var traces=await Task.Run(()=>RemovalTraces.Scan(app));
+            var fileResult=footprint+await RemainingData(this,app);
             string details=fileResult+await Task.Run(()=>RemovalReview.Inspect(app.Name,app.Vendor,traces));
-            if(app.Store)return Receipt(done,L.S("Пакет удалён через Windows","Package removed by Windows","已由 Windows 卸载软件包"),
-                L.S("Регистрацией MSIX управляет Windows. Click’n’Win не удалял ключи вручную.","Windows manages MSIX registration. Click’n’Win did not delete registry keys directly.","MSIX 注册由 Windows 管理，Click’n’Win 未手动删除注册表项。")+"\r\n\r\n"+details);
-            if(removed>0)done+=" · "+L.S("Очищено автоматически · ","Auto-cleaned · ","自动清理 · ")+removed;
-            if(traces.Count==0)return Receipt(done,removed>0?L.S("Копии REG сохранены","REG backups saved","REG 备份已保存"):L.S("Нет записей для безопасного удаления","No verified entries to remove","没有可安全删除的注册表项"),details);
+            if(traces.Count==0)return Receipt(done,"",details);
             pendingRemoval=app;
             var sheet=new Sheet(this,done,L.S("Выберите оставшиеся записи. Перед очисткой сохраним их копии в формате REG. Общие ветки издателя не затрагиваются.",
                 "Select leftover entries. REG backups will be saved before cleanup. Shared publisher keys are excluded.","选择残留项，清理前会自动备份为 REG 文件。不会移除发布者的共享项。"),true);

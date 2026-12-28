@@ -143,7 +143,8 @@ namespace Clicknwin {
             ToolTipService.SetShowOnDisabled(b,true);V.Name(b,"music-"+command.ToString().ToLowerInvariant(),caption);
         }
         internal void Update(MusicTrack[] tracks,string error){
-            items=tracks;
+            // A preference can change in another window while metadata is loading.
+            items=MusicSessions.Allowed(tracks,MusicSessions.Excluded());
             // A saved session may have closed. Keep real active players usable.
             problem=error;
             var t=Current;
@@ -308,6 +309,15 @@ namespace Clicknwin {
                 }
                 Divider(m);
             }
+            var active=items.Select(t=>t.SourceId).Where(MusicSessions.ValidId).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+            var excluded=MusicSessions.Excluded();
+            if(active.Length!=0)Section(m,L.S("Исключить источник","Exclude source","排除来源"));
+            foreach(string id in active)
+                MenuItem(m,MusicSessions.Friendly(id),"\uE711",()=>SetExcluded(id,true)).ToolTip=id;
+            if(excluded.Count!=0)Section(m,L.S("Вернуть источник","Restore source","恢复来源"));
+            foreach(string id in excluded)
+                MenuItem(m,MusicSessions.Friendly(id),"\uE8A7",()=>SetExcluded(id,false)).ToolTip=id;
+            if(active.Length+excluded.Count>0)Divider(m);
             Section(m,L.S("Если ничего не играет","When idle","空闲时打开"));
             foreach(bool flag in new[]{true,false}){
                 if(MusicLaunch.Target(flag)==null)continue;
@@ -320,6 +330,14 @@ namespace Clicknwin {
             }
             m.Opened+=(s,e)=>{var h=PresentationSource.FromVisual(m) as HwndSource;if(h!=null&&widget){SetForegroundWindow(h.Handle);h.AddHook(MenuKey);}};
             m.Closed+=(s,e)=>{if(menu==m){menu=null;nowPlaying=null;}};m.IsOpen=true;
+        }
+        void SetExcluded(string id,bool exclude){
+            var excluded=MusicSessions.Excluded();
+            if(exclude)excluded.Add(id);else excluded.Remove(id);
+            Choices.Save(MusicSessions.Exclusions,excluded);
+            bool reset=exclude&&items.Any(t=>t.SourceId==id&&t.Key==preferred);
+            Update(items,null);
+            if(reset)Choose(null);else Refresh();
         }
         IntPtr MenuKey(IntPtr hwnd,int message,IntPtr key,IntPtr data,ref bool handled){
             if(message==0x100&&key.ToInt32()==27&&menu!=null&&menu.IsOpen){handled=true;menu.IsOpen=false;}

@@ -78,6 +78,7 @@ namespace Clicknwin {
             wheelRemainder%=120;
         }
         void DesktopBindings(){
+            try{if(StartSearch.Enabled)StartSearchMode(true,false);}catch(Exception e){HostError(StartSearch.Title,e);SetStatus(e.Message);}
             try{BindSearch(SavedShortcut(),false);}catch(Exception e){HostError(Brand.DisplayName,e);SetStatus(e.Message);}
             try{if(ServiceLogin.Has("wheel"))EnableWheel(true,false);}catch(Exception e){HostError(Brand.DisplayName,e);}
             Closed+=(s,e)=>{if(wheel)try{EnableWheel(false,false);}catch{}};
@@ -125,6 +126,7 @@ namespace Clicknwin {
             panel.Children.Add(V.Rule());
             var keys=V.Grid(-1,0);keys.Margin=V.M(10,0);V.At(keys,V.Text(KeyHeading,14,"Ink",true));
             V.At(keys,SearchKeyButton(),1);panel.Children.Add(keys);
+            panel.Children.Add(V.Rule());panel.Children.Add(StartSearchOption());
             var card=V.Box(panel,"Card",10,14);card.Margin=V.M(0,9);body.Children.Add(card);
         }
     }

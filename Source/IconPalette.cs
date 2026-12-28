@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Collections.Generic;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 
@@ -17,11 +18,11 @@ namespace Clicknwin {
         // The 256px BlueIcon frame has the small paper edge, including the highlight.
         // Select it by dimensions: 128px is first in some palettes.
         internal static BitmapSource FilledFolder(byte[] icon,string tone){
-            using(var input=new MemoryStream(Recolor(icon,tone))){
+            using(var input=new MemoryStream(icon)){
                 var decoder=new IconBitmapDecoder(input,BitmapCreateOptions.PreservePixelFormat,BitmapCacheOption.OnLoad);
                 var image=decoder.Frames.FirstOrDefault(f=>f.PixelWidth==256 && f.PixelHeight==256);
                 if(image==null)throw new InvalidDataException(L.T("Нет полного значка папки размером 256 пикселей."));
-                image.Freeze();return image;
+                return TintFrame(image,tone);
             }
         }
         // Group 5 is the Windows back panel. Group 6 covers the actual file preview.
@@ -86,9 +87,27 @@ namespace Clicknwin {
             }
         }
         internal static byte[] Gray(byte[] source){return Recolor(source,"gray");}
+        static BitmapSource TintFrame(BitmapSource frame,string tone){
+            if(tone=="blue"){frame.Freeze();return frame;}
+            var rgb=RGB[Index(tone)];
+            var f=new FormatConvertedBitmap(frame,PixelFormats.Bgra32,null,0);
+            int width=f.PixelWidth,height=f.PixelHeight;
+            if(width>256 || height>256)throw new IOException(L.T("Недопустимый размер значка."));
+            var b=new byte[width*height*4];f.CopyPixels(b,width*4,0);
+            for(int i=0;i<b.Length;i+=4){
+                var l=(byte)((b[i]*18+b[i+1]*183+b[i+2]*55+128)>>8);
+                if(tone=="gray"){b[i]=b[i+1]=b[i+2]=l;continue;}
+                if(b[i]-b[i+2]<16 || b[i]<b[i+1]-12)continue;
+                for(int k=0;k<3;k++){
+                    int primary=rgb[2-k];
+                    b[i+k]=(byte)(l<=146?primary*l/146:primary+(255-primary)*(l-146)/109);
+                }
+            }
+            var picture=BitmapSource.Create(width,height,96,96,PixelFormats.Bgra32,null,b,width*4);
+            picture.Freeze();return picture;
+        }
         internal static byte[] Recolor(byte[] source,string tone){
             if(tone=="blue")return source;
-            var rgb=RGB[Index(tone)];
             using(var input=new MemoryStream(source))
             using(var output=new MemoryStream())
             using(var w=new BinaryWriter(output)){
@@ -97,21 +116,9 @@ namespace Clicknwin {
                 w.Write((ushort)0);w.Write((ushort)1);w.Write((ushort)frames.Count);
                 int offset=6+16*frames.Count;
                 foreach(var frame in frames){
-                    var f=new FormatConvertedBitmap(frame,PixelFormats.Bgra32,null,0);
-                    int width=f.PixelWidth,height=f.PixelHeight;
-                    if(width>256 || height>256)throw new IOException(L.T("Недопустимый размер значка."));
-                    var b=new byte[width*height*4];f.CopyPixels(b,width*4,0);
-                    for(int i=0;i<b.Length;i+=4){
-                        var l=(byte)((b[i]*18+b[i+1]*183+b[i+2]*55+128)>>8);
-                        if(tone=="gray"){b[i]=b[i+1]=b[i+2]=l;continue;}
-                        if(b[i]-b[i+2]<16 || b[i]<b[i+1]-12)continue;
-                        for(int k=0;k<3;k++){
-                            int primary=rgb[2-k];
-                            b[i+k]=(byte)(l<=146?primary*l/146:primary+(255-primary)*(l-146)/109);
-                        }
-                    }
+                    int width=frame.PixelWidth,height=frame.PixelHeight;
                     var png=new PngBitmapEncoder();
-                    png.Frames.Add(BitmapFrame.Create(BitmapSource.Create(width,height,96,96,PixelFormats.Bgra32,null,b,width*4)));
+                    png.Frames.Add(BitmapFrame.Create(TintFrame(frame,tone)));
                     long row=output.Position;output.Position=offset;png.Save(output);
                     int next=checked((int)output.Position);output.Position=row;
                     w.Write((byte)width);w.Write((byte)height);w.Write((ushort)0);
@@ -123,12 +130,19 @@ namespace Clicknwin {
         internal static BitmapSource Preview(string id,int size){
             return ColorPreview(id,size,"gray");
         }
+        // The palette displays one frame, not a serialized multi-size ICO.
+        // Cache only small, frozen previews of the built-in artwork.
+        static readonly Dictionary<string,BitmapSource> previews=new Dictionary<string,BitmapSource>();
         internal static BitmapSource ColorPreview(string id,int size,string tone){
-            if(FolderMarks.Personal(id))return FolderMarks.Paint(tone,id,size);
-            using(var input=new MemoryStream(Recolor(Platform.Resource(id+".ico"),tone))){
-                var decoder=new IconBitmapDecoder(input,BitmapCreateOptions.PreservePixelFormat,BitmapCacheOption.OnLoad);
-                var image=decoder.Frames.OrderBy(f=>Math.Abs(f.PixelWidth-size)).First();image.Freeze();return image;
+            string key=id+"|"+size+"|"+tone;
+            BitmapSource image;
+            lock(previews)if(previews.TryGetValue(key,out image))return image;
+            image=FolderMarks.Personal(id)?FolderMarks.Paint(tone,id,size):TintFrame(Platform.AssetIcon(id,size),tone);
+            lock(previews){
+                if(previews.Count>=96)previews.Clear();
+                previews[key]=image;
             }
+            return image;
         }
         internal static bool MatchesTone(BitmapSource picture,string tone){
             if(tone=="gray")return IsGray(picture);

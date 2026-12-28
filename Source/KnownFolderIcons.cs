@@ -17,10 +17,13 @@ namespace Clicknwin {
             {"videos",new[]{"{A0953C92-50DC-43BF-BE83-3742FED03C9C}","{F86FA3AB-70D2-4FC7-9C99-FCBF05467F3A}"}}
         };
         internal static void RemoveEmpty(string path){
-            using(var key=Registry.CurrentUser.OpenSubKey(path)){
+            RemoveEmptyAt(Registry.CurrentUser,path);
+        }
+        internal static void RemoveEmptyAt(RegistryKey user,string path){
+            using(var key=user.OpenSubKey(path)){
                 if(key==null || key.SubKeyCount!=0 || key.ValueCount!=0)return;
             }
-            Registry.CurrentUser.DeleteSubKey(path,false);
+            user.DeleteSubKey(path,false);
         }
         internal static void Set(string folder,string file,bool undo,XElement state,Action save){
             foreach(string id in Classes[folder]){
