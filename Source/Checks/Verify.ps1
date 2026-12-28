@@ -55,6 +55,7 @@ try{
 & (Join-Path $PSScriptRoot 'Programs.ps1') -Exe $exePath
 & (Join-Path $PSScriptRoot 'IconFile.ps1') -Exe $exePath
 & (Join-Path $PSScriptRoot 'Win10Icons.ps1') -Exe $exePath
+& (Join-Path $PSScriptRoot 'Compatibility.ps1') -Exe $exePath
 & (Join-Path $PSScriptRoot 'FolderLayers.ps1') -Exe $exePath
 & (Join-Path $PSScriptRoot 'Personalization.ps1') -Exe $exePath
 & (Join-Path $PSScriptRoot 'Presets.ps1') -Exe $exePath

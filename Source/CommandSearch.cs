@@ -13,7 +13,7 @@ namespace Clicknwin {
 
     // One multilingual index per window. Program discovery is independent of filtering.
     internal sealed class CommandSearch {
-        readonly Dictionary<Feature,string> features=Catalog.All.Where(f=>!DirectInstall.Browser(f.Id))
+        readonly Dictionary<Feature,string> features=Catalog.All.Where(f=>f.Available&&!DirectInstall.Browser(f.Id))
             .ToDictionary(f=>f,f=>Normalize(f.SearchText+" "+Catalog.Sections.First(s=>s.Id==f.Section).SearchText));
         readonly Dictionary<string,string> apps=ProgramProfiles.CatalogApps()
             .ToDictionary(a=>a.Id,a=>Normalize(a.SearchText));

@@ -6,13 +6,16 @@ namespace Clicknwin {
     // Persistent Explorer preferences. No injected code, login item or running helper.
     internal static class TaskbarChoices {
         const string Backup=@"Software\clicknwin\TaskbarOptions";
-        static string Name(bool small){return small?"IconSizePreference":"TaskbarGlomLevel";}
-        static int On(bool small){return small?0:2;}
+        static string Name(WindowsProfile os,bool small){
+            return !small?"TaskbarGlomLevel":os.IsWindows10?"TaskbarSmallIcons":"IconSizePreference";
+        }
+        static int On(WindowsProfile os,bool small){return !small?2:os.IsWindows10?1:0;}
+        static void ValidateVersion(WindowsProfile os,bool small){
+            if(!os.Supports(small?"taskbar-small":"taskbar-separate"))
+                throw new IOException(L.T("Недоступно в этой версии Windows"));
+        }
         static void Validate(bool small){
-            int build=Platform.Build;
-            int revision=Convert.ToInt32(Registry.GetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows NT\CurrentVersion","UBR",0));
-            if(small?(build<26100||build==26100&&revision<4484):(build<22621||build==22621&&revision<2361))
-                throw new IOException(small?L.T("Требуется Windows 11 с обновлением 26100.4484 или новее."):L.T("Требуется Windows 11 с обновлением 22621.2361 или новее."));
+            ValidateVersion(Platform.Windows,small);
             if(!small){
                 const string policy=@"Software\Microsoft\Windows\CurrentVersion\Policies\Explorer";
                 foreach(var hive in new[]{Registry.LocalMachine,Registry.CurrentUser})
@@ -21,25 +24,27 @@ namespace Clicknwin {
                     }
             }
         }
+        static int Max(string name){return name=="TaskbarSmallIcons"?1:2;}
         static int Value(RegistryKey key,string name){
             object v=key==null?null:key.GetValue(name,null,RegistryValueOptions.DoNotExpandEnvironmentNames);
             if(v==null)return -1;
-            if(!(v is int)||(int)v<0||(int)v>2)throw new IOException(L.T("Нестандартное значение ")+name+L.T(". Параметр оставлен без изменений."));
+            if(!(v is int)||(int)v<0||(int)v>Max(name))throw new IOException(L.T("Нестандартное значение ")+name+L.T(". Параметр оставлен без изменений."));
             return (int)v;
         }
         internal static bool Enabled(bool small){
             Validate(small);
-            using(var key=Registry.CurrentUser.OpenSubKey(Platform.Advanced))return Value(key,Name(small))==On(small);
+            using(var key=Registry.CurrentUser.OpenSubKey(Platform.Advanced))return Value(key,Name(Platform.Windows,small))==On(Platform.Windows,small);
         }
-        internal static void Change(RegistryKey key,RegistryKey store,bool small,bool enabled){
-            string name=Name(small);
-            int before=Value(key,name),on=On(small);
+        internal static void Change(WindowsProfile os,RegistryKey key,RegistryKey store,bool small,bool enabled){
+            ValidateVersion(os,small);
+            string name=Name(os,small);
+            int before=Value(key,name),on=On(os,small);
             if((before==on)==enabled)return;
             int desired=on;
             if(enabled)store.SetValue(name,before,RegistryValueKind.DWord);
             else{
                 object restored=store.GetValue(name,-1);
-                if(!(restored is int)||(int)restored< -1||(int)restored>2||(int)restored==on)
+                if(!(restored is int)||(int)restored< -1||(int)restored>Max(name)||(int)restored==on)
                     throw new IOException(L.T("Не удалось определить прежний вид кнопок. Откройте настройки панели в Windows."));
                 desired=(int)restored;
             }
@@ -51,7 +56,7 @@ namespace Clicknwin {
         internal static void Apply(bool small,bool enabled){
             Validate(small);
             using(var key=Registry.CurrentUser.CreateSubKey(Platform.Advanced))
-            using(var store=Registry.CurrentUser.CreateSubKey(Backup))Change(key,store,small,enabled);
+            using(var store=Registry.CurrentUser.CreateSubKey(Backup))Change(Platform.Windows,key,store,small,enabled);
             Platform.Notify("TraySettings");
         }
     }

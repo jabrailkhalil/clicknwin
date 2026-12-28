@@ -64,12 +64,15 @@ namespace Clicknwin {
                 }
                 return c;
             };
-            if(edit||preset.Settings.Length>0)header(L.T("Настройки Windows"));
-            foreach(string id in edit?SetupSet.Allowed:preset.Settings){
-                var item=Item(id);
+            var settings=(edit?SetupSet.Allowed:preset.Settings).Select(Item).Where(x=>x.Available).ToArray();
+            // Retain foreign options in a saved set without offering to run them on this PC.
+            var skipped=preset.Settings.Where(id=>!Item(id).Available).ToArray();
+            if(skipped.Length>0)w.Body.Children.Add(SkippedOptions(skipped));
+            if(settings.Length>0)header(L.T("Настройки Windows"));
+            foreach(var item in settings){
+                string id=item.Id;
                 bool on=false;string error=null;
-                if(item.MinBuild>Platform.Build)error=L.T("Недоступно в этой версии Windows");
-                else if(item.Read==null||item.Write==null||!BulkSafe(item,false))error=L.T("Настраивается только в своём разделе");
+                if(item.Read==null||item.Write==null||!BulkSafe(item,false))error=L.T("Настраивается только в своём разделе");
                 else try{on=item.Read();}catch(Exception e){error=e.GetBaseException().Message;}
                 bool needed=error==null&&!on;
                 var c=add(id,item.Title,error??((on?L.T("Уже включено  ·  "):"")+item.Detail),
@@ -91,7 +94,7 @@ namespace Clicknwin {
                 var hint=V.Text(L.T("При установке вы принимаете условия выбранных издателей. Некоторые программы запросят подключение к интернету или разрешение Windows."),12,"Muted");
                 hint.Margin=V.M(12,0);w.Body.Children.Add(hint);
             }
-            Func<SetupSet> selection=()=>new SetupSet(L.T("Мой набор"),chosen.Where(p=>Marked(p.Value)).Select(p=>p.Key).ToArray(),
+            Func<SetupSet> selection=()=>new SetupSet(L.T("Мой набор"),chosen.Where(p=>Marked(p.Value)).Select(p=>p.Key).Concat(skipped).ToArray(),
                 apps.Where(p=>Marked(p.Value)).Select(p=>p.Key).ToArray());
             Button export=null,save=null;
             if(edit){
@@ -110,10 +113,11 @@ namespace Clicknwin {
             }
             w.ActionButton(L.T("Закрыть"),false,false).IsCancel=true;
             var go=w.ActionButton(L.T("Применить"),true,true);V.Name(go,"setup-apply",L.T("Применить настройки и установить программы"));
+            if(skipped.Length!=0&&changes.Count+installs.Count==0)go.Visibility=Visibility.Collapsed;
             Action update=()=>{
                 int n=changes.Values.Count(Marked)+installs.Values.Count(Marked);
                 go.IsEnabled=n>0;go.Content=n>0?L.T("Применить (")+n+")":(changes.Count+installs.Count==0?L.T("Всё настроено"):L.T("Применить"));
-                if(edit)save.IsEnabled=export.IsEnabled=chosen.Values.Any(Marked)||apps.Values.Any(Marked);
+                if(edit)save.IsEnabled=export.IsEnabled=skipped.Length>0||chosen.Values.Any(Marked)||apps.Values.Any(Marked);
             };
             foreach(var c in chosen.Values.Concat(apps.Values))V.OnCheck(c,update);
             update();

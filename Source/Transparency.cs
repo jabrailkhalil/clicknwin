@@ -54,7 +54,7 @@ namespace Clicknwin {
             };
             var row=V.Grid(35,-1,0,modern?41:0);row.Margin=new Thickness(13,10,14,10);
             V.At(row,SpaceArt.Icon("taskbar",26));
-            string hint=modern&&!fallback?detail:basic;
+            string hint=fallback?basic:detail;
             var name=V.Stack(V.Text(TaskbarEngine.Title,14,"Ink",true),V.Text(hint,12,"Muted"));
             name.Margin=new Thickness(5,0,10,0);V.At(row,name,1);
             V.At(row,Toggle("taskbar-clear",TaskbarEngine.Title,hint,enabled,value=>apply(value,value&&modern)),2);

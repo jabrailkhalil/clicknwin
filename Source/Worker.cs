@@ -64,6 +64,8 @@ namespace Clicknwin {
             if(id.StartsWith("enable-") || id.StartsWith("disable-")){
                 var setting=id.Substring(id.IndexOf('-')+1);
                 if(!WinCleanSettings.Admin(setting))throw new ArgumentException(L.T("Неизвестная настройка."));
+                Catalog.Init();
+                Catalog.All.Single(f=>f.Id==setting).RequireAvailable();
                 WinCleanSettings.Write(setting,id.StartsWith("enable-"));return L.T("Параметр проверен.");
             }
             if(id=="vc-show" || id=="vc-hide")return VisibilityTools.SetRuntimes(id=="vc-hide");

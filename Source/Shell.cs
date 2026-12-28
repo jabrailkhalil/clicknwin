@@ -436,8 +436,10 @@ namespace Clicknwin {
             return Catalog.Sections.First(s=>s.Id==f.Section).Glyph;
         }
         void FeatureGroup(string title,IEnumerable<Feature> items){
+            var shown=items.Where(f=>f.Available).ToArray();
+            if(shown.Length==0)return;
             Subhead(title);var stack=new StackPanel();
-            foreach(var f in items){if(stack.Children.Count>0)stack.Children.Add(V.Rule());stack.Children.Add(FeatureRow(f));}
+            foreach(var f in shown){if(stack.Children.Count>0)stack.Children.Add(V.Rule());stack.Children.Add(FeatureRow(f));}
             var container=V.Box(stack,"Card",9,0);container.Margin=V.M(0,16);body.Children.Add(container);
         }
         UIElement FeatureRow(Feature f){
@@ -465,7 +467,7 @@ namespace Clicknwin {
             var detail=f.Id=="endtask"?L.S("Завершает приложение без сохранения. Нажмите правой кнопкой на его значок.","Right-click an app icon to end it without saving.","右键单击应用图标即可强制结束，未保存的内容会丢失。"):f.Detail;
             var title=V.Text(f.Title,14,"Ink");var hint=V.Text(detail,12,"Muted");hint.Margin=V.M(4,0);
             var text=V.Stack(title,hint);text.Margin=new Thickness(12,0,14,0);V.At(row,text,1);
-            if(f.MinBuild>Platform.Build){V.At(row,V.Text(L.T("От сборки ")+f.MinBuild,12,"Muted"),2);return row;}
+            if(!f.Available){V.At(row,V.Text(L.T("Недоступно в этой версии Windows"),12,"Muted"),2);return row;}
             if(f.Read!=null||f.Id=="pin"){
                 bool value=false;string err=null;try{value=f.Id=="pin"?PinWindows.Enabled:f.Read();}catch(Exception e){err=e.Message;}
                 var sw=new CheckBox{IsChecked=value,Style=(Style)FindResource(f.Id=="endtask"?typeof(CheckBox):(object)"Switch"),IsEnabled=err==null,VerticalAlignment=VerticalAlignment.Center};

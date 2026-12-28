@@ -25,8 +25,11 @@ namespace Clicknwin {
         }
         void FoldActions(string id,string title,string hint,params string[] ids){
             var list=new StackPanel();
-            foreach(string key in ids){if(list.Children.Count!=0)list.Children.Add(V.Rule());list.Children.Add(FeatureRow(Item(key)));}
-            if(ids.Length!=0)Fold(id,title,hint,list);
+            foreach(var f in ids.Select(Item).Where(item=>item.Available)){
+                if(list.Children.Count!=0)list.Children.Add(V.Rule());
+                list.Children.Add(FeatureRow(f));
+            }
+            if(list.Children.Count!=0)Fold(id,title,hint,list);
         }
         static Button Preset(string id,string hint,Action apply){
             var b=V.Btn(L.T("Рекомендуемые"),apply);b.ToolTip=hint;
@@ -84,7 +87,7 @@ namespace Clicknwin {
         void SectionPage(Section sec){
             Heading(sec.Name,null);
             if(page=="drivers"){DriversPage();return;}
-            var all=Catalog.All.Where(f=>f.Section==page).ToList();
+            var all=Catalog.All.Where(f=>f.Section==page&&f.Available).ToList();
             var skip=new[]{"startup-list","pc-summary","reserve-query","power-status","compact-query"};
             all.RemoveAll(x=>skip.Contains(x.Id));
             if(page=="appearance"){
@@ -201,7 +204,7 @@ namespace Clicknwin {
                 foreach(var f in group){
                     bool before=false,installed=false;string error=null;
                     try{
-                        if(f.MinBuild>Platform.Build)error=L.T("Нужна сборка ")+f.MinBuild+L.T(" или новее");
+                        if(!f.Available)error=L.T("Недоступно в этой версии Windows");
                         else if(!install)before=f.Read();
                         else if(f.Id=="webview"&&WebViewInstalled()||f.Id=="net481"&&Packages.NetReady()||
                             f.Id=="vc-install"&&Packages.VcVersion("x64")!=null&&Packages.VcVersion("x86")!=null)installed=true;

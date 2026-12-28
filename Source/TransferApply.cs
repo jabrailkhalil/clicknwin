@@ -19,7 +19,7 @@ namespace Clicknwin {
                     "Installing accepts publisher terms. Removing apps may erase data. These operations are not undone by a profile.",
                     "安装将接受发布者条款。卸载可能删除数据。这些操作无法通过配置撤销。")+"\n\n"+
                 String.Join("\n",affected.Select(t=>(t.StartsWith("remove:")?"− ":"+ ")+TransferCaption(t))),L.T("Применить")))return;
-            if(picked.Contains("on:glass")&&!Sheet.Confirm(this,TaskbarEngine.Title,
+            if(Platform.Windows.XamlTaskbar&&picked.Contains("on:glass")&&!Sheet.Confirm(this,TaskbarEngine.Title,
                 L.S("Для прозрачности библиотека оформления загрузится в Проводник и может остаться до выхода из системы.",
                 "The taskbar renderer will load in Explorer and may stay until sign-out.","任务栏组件将载入资源管理器，可能持续到注销。"),L.T("Применить")))return;
             var backup=picked.Where(t=>TransferOrder(t)!=0&&TransferOrder(t)!=3&&snap.Values.ContainsKey(ValueSlot(t))).Select(t=>snap.Values[ValueSlot(t)]).ToArray();
@@ -76,7 +76,7 @@ namespace Clicknwin {
             if(Transfer.Tweaks.Contains(id)){
                 var f=Item(id);
                 await Task.Run(()=>{
-                    if(!snap.Values.ContainsKey(id)||f.MinBuild>Platform.Build||snap.Values[id]!=Transfer.State(id,f.Read()))throw UninstallCatalog.Changed();
+                    if(!snap.Values.ContainsKey(id)||!f.Available||snap.Values[id]!=Transfer.State(id,f.Read()))throw UninstallCatalog.Changed();
                     f.Write(on);if(f.Read()!=on)throw new IOException(L.T("Windows не подтвердила настройку."));
                 });pending.Remove(id);return done;
             }

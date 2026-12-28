@@ -56,6 +56,7 @@ namespace Clicknwin {
             }
         }
         static void StartMode(bool glass){
+            glass=Platform.Windows.UseGlass(glass);
             if(Shell.Resident!=null){
                 var current=new Session();
                 var worker=GetApartment();
@@ -98,7 +99,7 @@ namespace Clicknwin {
             if(apartment!=null)apartment.BeginInvokeShutdown(System.Windows.Threading.DispatcherPriority.Background);
         }
         internal static string Change(bool on){return SwitchMode(on,false);}
-        internal static string SwitchMode(bool on,bool glass){lock(transitions)return Switch(on,glass);}
+        internal static string SwitchMode(bool on,bool glass){lock(transitions)return Switch(on,Platform.Windows.UseGlass(glass));}
         static string Switch(bool on,bool glass){
             if(!on){
                 StopCurrent();
@@ -126,6 +127,7 @@ namespace Clicknwin {
             }
         }
         internal static int Run(bool glass){
+            glass=Platform.Windows.UseGlass(glass);
             bool created;
             using(var owner=new Mutex(true,Prefix+"Owner",out created)){
                 if(!created)return 0;
@@ -177,7 +179,7 @@ namespace Clicknwin {
         static uint ProcessId(IntPtr h){
             uint id;return h!=IntPtr.Zero&&GetWindowThreadProcessId(h,out id)!=0?id:0;
         }
-        internal static readonly bool Modern=Platform.Build>=22621;
+        internal static bool Modern {get{return Platform.Windows.XamlTaskbar;}}
         static bool Ours(IntPtr handle){
             byte opacity;uint flags,key;
             return (Style(handle,Extended)&Layered)!=0&&GetLayeredWindowAttributes(handle,out key,out opacity,out flags)&&flags==2&&opacity==Opacity;
@@ -201,7 +203,7 @@ namespace Clicknwin {
             finally{Marshal.FreeHGlobal(data.Contents);}
         }
         readonly TaskbarGlass glass;
-        internal TaskbarWindows(bool useGlass=false){if(useGlass)glass=new TaskbarGlass();}
+        internal TaskbarWindows(bool useGlass=false){if(Platform.Windows.UseGlass(useGlass))glass=new TaskbarGlass();}
         internal bool Sync(){
             uint shell=ProcessId(GetShellWindow());
             if(glass!=null&&shell!=0&&FindWindowEx(IntPtr.Zero,IntPtr.Zero,"Shell_TrayWnd",null)!=IntPtr.Zero)glass.Ensure();

@@ -17,14 +17,16 @@
 
 ## Compatibilidad con Windows
 
+Click’n’Win [detecta la compilación de Windows](Source/Platform.cs) al iniciarse, incluso si mueves la carpeta portátil a otro equipo. La búsqueda y los perfiles muestran ajustes compatibles. Al importar, pasa el puntero sobre el número de ajustes omitidos para ver cuáles son.
+
 | Versión | Funciones de Click’n’Win |
 | --- | --- |
 | **Windows 10 y 11** | Búsqueda de archivos, limpieza de caché, desinstalación y actualización de programas y exclusión de fuentes en el reproductor. Puedes activar la opción de abrir una ventana de búsqueda independiente al escribir en Inicio. |
-| **[Windows 10](Source/FolderIcons.cs)** | Las carpetas normales, los archivos ZIP y los accesos directos del Explorador usan archivos ICO independientes. Cambiar los iconos de carpetas en todo el sistema requiere permisos de administrador. |
-| **[Windows 11](Source/Catalog.cs)** | Personaliza el menú contextual del Explorador y la alineación de la barra de tareas. La opción «Finalizar tarea» de la barra está disponible desde la compilación `22621`. |
+| **[Windows 10](Source/FolderIcons.cs)** | Las carpetas normales, los archivos ZIP y los accesos directos del Explorador usan archivos ICO independientes. Cambiar los iconos de carpetas en todo el sistema requiere permisos de administrador. En Windows 10 también puedes usar botones pequeños en la barra de tareas y mostrar un botón por ventana. |
+| **[Windows 11](Source/Catalog.cs)** | Personaliza el menú contextual del Explorador y la alineación de la barra de tareas. La opción «Finalizar tarea» de la barra está disponible desde la compilación `22621.2361`. |
 | **[Compilación de Windows 11](Source/TaskbarChoices.cs)** | Botones separados para cada ventana desde la compilación `22621.2361`. Iconos pequeños en la barra de tareas desde la compilación `26100.4484`. |
 
-Estas indicaciones corresponden al código fuente de **0.22.1** en la rama `main`. Hemos probado esta versión en Windows 10 22H2 x64. Las pruebas en Windows 11 están pendientes. La última versión publicada puede ofrecer funciones distintas.
+Los primeros cambios de **0.22.1** se probaron en Windows 10 22H2 x64. Verificamos la selección automática en Windows 11 x64 con números de compilación reales y simulados. Aún falta probar esta actualización directamente en Windows 10. La versión publicada puede variar.
 
 ## Primeros pasos
 

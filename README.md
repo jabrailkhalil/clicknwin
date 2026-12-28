@@ -17,14 +17,16 @@
 
 ## Windows compatibility
 
+Click’n’Win [checks the Windows build](Source/Platform.cs) at every launch, including when you move the portable folder to another PC. Settings search and setup profiles show compatible options. On import, hover over the skipped count to see which settings were left out.
+
 | Version | Click’n’Win features |
 | --- | --- |
 | **Windows 10 and 11** | File search, cache cleanup, app removal and updates, and player source exclusions. You can opt in to open a separate search window when typing in Start. |
-| **[Windows 10](Source/FolderIcons.cs)** | Regular folders, ZIP files and File Explorer shortcuts use standalone ICO files. Changing regular folder icons system-wide requires administrator rights. |
-| **[Windows 11](Source/Catalog.cs)** | Customize the File Explorer context menu and taskbar alignment. The taskbar’s End task command requires build `22621` or later. |
+| **[Windows 10](Source/FolderIcons.cs)** | Regular folders, ZIP files and File Explorer shortcuts use standalone ICO files. Changing regular folder icons system-wide requires administrator rights. On Windows 10, you can also use small taskbar buttons and show a separate button for each window. |
+| **[Windows 11](Source/Catalog.cs)** | Customize the File Explorer context menu and taskbar alignment. The taskbar’s End task command requires build `22621.2361` or later. |
 | **[Windows 11 build](Source/TaskbarChoices.cs)** | Separate taskbar buttons for each window require `22621.2361` or later. Small taskbar icons require `26100.4484` or later. |
 
-These labels describe the **0.22.1** source on `main`. We tested this build on Windows 10 22H2 x64. Windows 11 testing is still pending. The latest published release may have a different feature set.
+The original **0.22.1** changes were tested on Windows 10 22H2 x64. We checked automatic selection on Windows 11 x64 using real and simulated build numbers. A native Windows 10 test of this update is still pending. The published release may differ.
 
 ## Get started
 

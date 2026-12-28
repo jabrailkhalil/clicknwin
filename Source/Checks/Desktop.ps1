@@ -20,13 +20,20 @@ function RedirectTestField($type,$name,$value){
 try{
     $path=$base+'\Toolbar'
     $end=$a.GetType('Clicknwin.Catalog').GetMethod('EndTask',$st).Invoke($null,@([string]$path))
-    if($end.Read.Invoke()){throw 'Unexpected initial End Task setting'}
-    foreach($wanted in $true,$false){
-        $end.Write.Invoke($wanted)
-        if($end.Read.Invoke() -ne $wanted -or [Microsoft.Win32.Registry]::GetValue("HKEY_CURRENT_USER\$path",'TaskbarEndTask',-1) -ne [int]$wanted){throw 'End Task mismatch'}
+    if(!$end.GetType().GetProperty('Available',$ins).GetValue($end,$null)){
+        try{$end.Write.Invoke($true);throw 'Unsupported taskbar write'}
+        catch{if($_.Exception.GetBaseException() -isnot [IO.IOException]){throw}}
+        if($null -ne $user.OpenSubKey($path)){throw 'Unsupported taskbar key created'}
+        'PASS unsupported End Task blocked'
+    }else{
+        if($end.Read.Invoke()){throw 'Unexpected initial End Task setting'}
+        foreach($wanted in $true,$false){
+            $end.Write.Invoke($wanted)
+            if($end.Read.Invoke() -ne $wanted -or [Microsoft.Win32.Registry]::GetValue("HKEY_CURRENT_USER\$path",'TaskbarEndTask',-1) -ne [int]$wanted){throw 'End Task mismatch'}
+        }
+        'PASS End Task on/off with isolated registry path'
     }
     [void]$a.GetType('Clicknwin.Catalog').GetField('All',$st).GetValue($null).Remove($end)
-    'PASS End Task on/off with isolated registry path'
     $vis=$a.GetType('Clicknwin.VisibilityTools')
     RedirectTestField $vis 'User' $key
     RedirectTestField $vis 'Classes' $classes

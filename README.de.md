@@ -17,14 +17,16 @@
 
 ## Windows-Kompatibilität
 
+Click’n’Win [erkennt den Windows-Build](Source/Platform.cs) bei jedem Start, auch nach einem Wechsel des PCs mit der portablen Version. Suche und Profile zeigen passende Einstellungen. Beim Import sehen Sie die übersprungenen Optionen, wenn Sie den Mauszeiger über deren Anzahl bewegen.
+
 | Version | Funktionen von Click’n’Win |
 | --- | --- |
 | **Windows 10 und 11** | Dateien suchen, Cache leeren, Programme entfernen und aktualisieren, Quellen im Player ausschließen. Auf Wunsch öffnet sich beim Tippen im Startmenü ein eigenes Suchfenster. |
-| **[Windows 10](Source/FolderIcons.cs)** | Für normale Ordner, ZIP-Dateien und Explorer-Verknüpfungen werden separate ICO-Dateien verwendet. Für die systemweite Änderung der Ordnersymbole sind Administratorrechte erforderlich. |
-| **[Windows 11](Source/Catalog.cs)** | Kontextmenü des Explorers und Ausrichtung der Taskleiste anpassen. Der Befehl „Task beenden“ in der Taskleiste ist ab Build `22621` verfügbar. |
+| **[Windows 10](Source/FolderIcons.cs)** | Für normale Ordner, ZIP-Dateien und Explorer-Verknüpfungen werden separate ICO-Dateien verwendet. Für die systemweite Änderung der Ordnersymbole sind Administratorrechte erforderlich. Unter Windows 10 können Sie auch kleine Taskleistenschaltflächen und eine eigene Schaltfläche für jedes Fenster verwenden. |
+| **[Windows 11](Source/Catalog.cs)** | Kontextmenü des Explorers und Ausrichtung der Taskleiste anpassen. Der Befehl „Task beenden“ in der Taskleiste ist ab Build `22621.2361` verfügbar. |
 | **[Windows 11 Build](Source/TaskbarChoices.cs)** | Separate Schaltflächen für jedes Fenster ab `22621.2361`, kleine Taskleistensymbole ab `26100.4484`. |
 
-Die Angaben beziehen sich auf den Quellcode von **0.22.1** im Branch `main`. Wir haben diesen Build unter Windows 10 22H2 x64 getestet. Der Test unter Windows 11 steht noch aus. Die zuletzt veröffentlichte Version kann andere Funktionen enthalten.
+Die ersten Änderungen für **0.22.1** wurden unter Windows 10 22H2 x64 getestet. Die automatische Auswahl haben wir unter Windows 11 x64 mit echten und simulierten Buildnummern geprüft. Ein Test dieses Updates unter Windows 10 steht noch aus. Die veröffentlichte Version kann abweichen.
 
 ## Erste Schritte
 

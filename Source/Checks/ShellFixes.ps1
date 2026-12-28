@@ -66,19 +66,20 @@ try{
     try{$set.Invoke($null,@($key,$store,$true,$false));throw 'Unexpected overlay type overwritten'}
     catch{if($_.Exception.GetBaseException() -isnot [IO.IOException] -or $key.GetValue('29') -ne 1){throw}}
     'PASS third-party REG_EXPAND_SZ, prior build, idempotent install, standard reset, folder icons preserved'
+    $modern=[Activator]::CreateInstance($a.GetType('Clicknwin.WindowsProfile'),[Reflection.BindingFlags]'Instance,NonPublic,Public',$null,[object[]]@(26100,4484),$null)
     foreach($small in $true,$false){
         $name=if($small){'IconSizePreference'}else{'TaskbarGlomLevel'}
         $on=if($small){0}else{2}
         foreach($value in -1,0,1,2){
             if($value -eq $on){continue}
             if($value -eq -1){$key.DeleteValue($name,$false)}else{$key.SetValue($name,$value,'DWord')}
-            foreach($i in 1,2){$buttons.Invoke($null,@($key,$store,$small,$true))}
+            foreach($i in 1,2){$buttons.Invoke($null,@($modern,$key,$store,$small,$true))}
             if($key.GetValue($name) -ne $on -or $store.GetValue($name) -ne $value){throw 'Preference backup'}
-            $buttons.Invoke($null,@($key,$store,$small,$false))
+            $buttons.Invoke($null,@($modern,$key,$store,$small,$false))
             if($key.GetValue($name,-1) -ne $value -or $null -ne $store.GetValue($name)){throw 'Preference restore'}
         }
         $key.SetValue($name,'custom','String')
-        try{$buttons.Invoke($null,@($key,$store,$small,$true));throw 'Invalid preference overwritten'}
+        try{$buttons.Invoke($null,@($modern,$key,$store,$small,$true));throw 'Invalid preference overwritten'}
         catch{if($_.Exception.GetBaseException() -isnot [IO.IOException] -or $key.GetValue($name) -ne 'custom'){throw}}
     }
     'PASS taskbar buttons, previous values and absence restored, unexpected types untouched'

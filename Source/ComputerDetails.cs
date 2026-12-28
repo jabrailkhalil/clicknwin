@@ -81,7 +81,7 @@ namespace Clicknwin {
         internal static ComputerDetails Collect(){
             var info=new ComputerDetails();
             info.SystemName=Platform.WindowsName.Trim();
-            info.Build=L.T("Сборка ")+Platform.Build+"."+Registry.GetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows NT\CurrentVersion","UBR",0)+"  ·  x64";
+            info.Build=L.T("Сборка ")+Platform.Build+"."+Platform.Windows.Revision+"  ·  x64";
             var span=TimeSpan.FromMilliseconds(GetTickCount64());
             info.Up=(span.Days>0?span.Days+L.T(" дн. "):"")+span.Hours+L.T(" ч ")+span.Minutes+L.T(" мин");
             var mem=new MemoryInfo{Length=(uint)Marshal.SizeOf(typeof(MemoryInfo))};

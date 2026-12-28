@@ -82,16 +82,26 @@ namespace Clicknwin {
             try{ReviewTransfer(snap,save?snap.Options.ToArray():requested,save);}
             catch(Exception e){Error(Transfer.Title,e);}
         }
+        static TextBlock SkippedOptions(string[] ids){
+            var titles=ids.Select(id=>Item(id).Title).ToArray();
+            var text=V.Text(L.T("Пропущено несовместимых настроек")+" · "+ids.Length,12,"Muted");
+            text.ToolTip=String.Join(Environment.NewLine,titles);
+            text.Margin=V.M(0,5);
+            return text;
+        }
         void ReviewTransfer(Transfer.Snapshot snap,string[] tokens,bool save){
             string help=save?L.S("Сохраняются настройки и названия программ без личных файлов. Отметьте ненужные приложения Windows вручную.",
                 "Saves settings and app IDs without personal files. Select any unwanted Windows apps manually.","只保存设置和应用 ID，不含个人文件。手动选择要删除的 Windows 应用。"):
                 L.S("Проверьте изменения. Недоступные и совпадающие пункты пропускаются. Установку и удаление подтвердите отдельно.",
                 "Review changes. Unavailable or matching items are skipped. Installs and removals require confirmation.","请查看更改。跳过不支持及已匹配项。安装和卸载需另行确认。");
+            var skipped=tokens.Where(t=>!Transfer.Compatible(t)).Select(ValueSlot).ToArray();
+            if(skipped.Length>0)tokens=tokens.Where(Transfer.Compatible).ToArray();
             var d=new Sheet(this,Transfer.Title,help,true);
+            if(skipped.Length>0)d.Body.Children.Add(SkippedOptions(skipped));
             if(snap.Notes.Count>0)d.Body.Children.Add(V.Text(L.S("Не удалось прочитать · ","Could not read · ","无法读取 · ")+String.Join(", ",snap.Notes.Take(6)),12,"Alert"));
             var choices=new Dictionary<string,CheckBox>();
             string verb=save?L.S("Сохранить","Save","保存"):L.T("Применить");
-            d.ActionButton(L.T("Отмена"),false,false).IsCancel=true;
+            var cancel=d.ActionButton(L.T("Отмена"),false,false);cancel.IsCancel=true;
             var yes=d.ActionButton(verb,true,true);
             Action count=()=>{int n=choices.Values.Count(Marked);yes.Content=verb+"  ·  "+n;yes.IsEnabled=n!=0;};
             foreach(var group in tokens.GroupBy(TransferGroup)){
@@ -122,7 +132,11 @@ namespace Clicknwin {
                 }
                 if(boxes.Count==0)line.Visibility=Visibility.Collapsed;
             }
-            if(choices.Count==0)d.Body.Children.Add(V.Text(L.S("Нет доступных изменений.","No changes available.","没有可应用的更改。")));
+            if(choices.Count==0){
+                yes.Visibility=Visibility.Collapsed;
+                cancel.Content=L.T("Закрыть");
+                d.Body.Children.Add(V.Text(L.S("Нет доступных изменений.","No changes available.","没有可应用的更改。")));
+            }
             count();if(d.ShowDialog()!=true)return;
             var picked=choices.Where(x=>Marked(x.Value)).Select(x=>x.Key).ToArray();
             if(save){

@@ -11,8 +11,10 @@ namespace Clicknwin {
             if(Newer(availableRelease))DrawSelfUpdate();
             var lead=V.Grid(0,-1,0);lead.Margin=new Thickness(12,10,16,10);
             var welcome=ActivityArt.Welcome();welcome.Margin=new Thickness(0,0,12,0);V.At(lead,welcome);
-            var title=V.Text(L.T("Базовая настройка"),17,"Ink",true);
-            var explain=V.Text(L.S("Настройте Проводник и подсказки Windows, выберите браузер и приложения.","Configure Explorer and Windows tips, choose a browser and apps.","配置资源管理器和 Windows 提示，选择浏览器与应用。"),13,"Muted");
+            var title=V.Text(Platform.Windows.IsWindows10?L.T("Настройки для Windows 10"):L.T("Базовая настройка"),17,"Ink",true);
+            var explain=V.Text(Platform.Windows.IsWindows10?
+                L.T("Показываем только совместимые настройки. Выберите параметры Проводника и программы для установки."):
+                L.S("Настройте Проводник и подсказки Windows, выберите браузер и приложения.","Configure Explorer and Windows tips, choose a browser and apps.","配置资源管理器和 Windows 提示，选择浏览器与应用。"),13,"Muted");
             explain.Margin=V.M(4,0);explain.MaxWidth=360;explain.HorizontalAlignment=HorizontalAlignment.Left;
             var basic=V.Btn(L.S("Выбрать настройки","Review setup","选择设置"),()=>Review(SetupSet.Basic),true);
             basic.ToolTip=L.S("Проверьте список перед применением","Review each change before applying","应用前逐项检查");V.Name(basic,"home-basic",L.T("Базовая настройка"));

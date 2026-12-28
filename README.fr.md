@@ -17,14 +17,16 @@
 
 ## Compatibilité Windows
 
+Click’n’Win [détecte la version de Windows](Source/Platform.cs) à chaque démarrage, même si vous déplacez le dossier portable sur un autre PC. La recherche et les profils proposent les réglages compatibles. Lors de l’importation, survolez le nombre de réglages ignorés pour en voir la liste.
+
 | Version | Fonctions de Click’n’Win |
 | --- | --- |
 | **Windows 10 et 11** | Recherche de fichiers, nettoyage du cache, désinstallation et mise à jour des applications, exclusion de sources dans le lecteur. Une option permet d’ouvrir une fenêtre de recherche distincte quand vous tapez dans le menu Démarrer. |
-| **[Windows 10](Source/FolderIcons.cs)** | Les dossiers ordinaires, les fichiers ZIP et les raccourcis de l’Explorateur utilisent des fichiers ICO distincts. La modification des icônes de dossiers pour tout le système nécessite des droits administrateur. |
-| **[Windows 11](Source/Catalog.cs)** | Personnalisation du menu contextuel de l’Explorateur et de l’alignement de la barre des tâches. La commande « Fin de tâche » de la barre des tâches est disponible à partir de la build `22621`. |
+| **[Windows 10](Source/FolderIcons.cs)** | Les dossiers ordinaires, les fichiers ZIP et les raccourcis de l’Explorateur utilisent des fichiers ICO distincts. La modification des icônes de dossiers pour tout le système nécessite des droits administrateur. Sous Windows 10, vous pouvez également utiliser de petits boutons dans la barre des tâches et afficher un bouton par fenêtre. |
+| **[Windows 11](Source/Catalog.cs)** | Personnalisation du menu contextuel de l’Explorateur et de l’alignement de la barre des tâches. La commande « Fin de tâche » de la barre des tâches est disponible à partir de la build `22621.2361`. |
 | **[Build de Windows 11](Source/TaskbarChoices.cs)** | Boutons distincts pour chaque fenêtre à partir de la build `22621.2361`. Petites icônes de la barre des tâches à partir de la build `26100.4484`. |
 
-Ces indications concernent le code source de la version **0.22.1** sur la branche `main`. Nous avons testé cette version sous Windows 10 22H2 x64. Les tests sous Windows 11 restent à faire. La dernière version publiée peut proposer des fonctions différentes.
+Les premières modifications de la version **0.22.1** ont été testées sous Windows 10 22H2 x64. Nous avons vérifié la sélection automatique sous Windows 11 x64 avec des numéros de build réels et simulés. Cette mise à jour reste à tester directement sous Windows 10. La version publiée peut différer.
 
 ## Prise en main
 

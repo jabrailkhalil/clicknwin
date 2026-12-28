@@ -65,6 +65,11 @@ namespace Clicknwin {
             }
             if(!Load(path).SequenceEqual(entries))throw Invalid();
         }
+        internal static bool Compatible(string token){
+            if(!token.StartsWith("on:")&&!token.StartsWith("off:"))return true;
+            string id=token.Substring(token.IndexOf(':')+1);
+            return !Tweaks.Contains(id)||Catalog.All.Any(f=>f.Id==id&&f.Available);
+        }
         internal static string State(string id,bool enabled){return (enabled?"on:":"off:")+id;}
         internal sealed class Snapshot {
             internal readonly Dictionary<string,string> Values=new Dictionary<string,string>();
@@ -76,14 +81,16 @@ namespace Clicknwin {
             internal void ReadSettings(){
                 foreach(string id in Tweaks){
                     var f=Catalog.All.Single(a=>a.Id==id);
-                    if(f.MinBuild>Platform.Build)continue;
+                    if(!f.Available)continue;
                     try{Values[id]=State(id,f.Read());}catch(Exception){Notes.Add(f.Title);}
                 }
                 try{
                     int color=SelectionColors.Current();if(color>=0)Values["color"]="color:"+color;
                     Values["key"]="key:"+Shell.SavedShortcut();
                     var ids=ServiceLogin.Read();
-                    foreach(var id in Modules)Values[id]=State(id,id=="login"?ServiceLogin.Enabled:ids.Contains(id));
+                    // Profiles describe the effect. Each computer chooses its own taskbar renderer.
+                    foreach(var id in Modules)Values[id]=State(id,id=="login"?ServiceLogin.Enabled:
+                        id=="glass"?ids.Contains("glass")||ids.Contains("soft"):ids.Contains(id));
                 }catch(Exception e){Notes.Add(e.Message);}
             }
             internal void Read(){ReadProfile(null);}

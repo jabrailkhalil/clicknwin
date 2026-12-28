@@ -1,4 +1,11 @@
 {
+  "Настройки для Windows 10": ["Settings for Windows 10", "Windows 10 设置"],
+  "Показываем только совместимые настройки. Выберите параметры Проводника и программы для установки.": ["Only compatible settings are shown. Choose Explorer options and apps to install.", "仅显示与系统兼容的设置。请选择文件资源管理器选项和要安装的应用。"],
+  "Копировать путь к файлу или папке из меню правой кнопки мыши.": ["Right-click a file or folder to copy its path.", "右键单击文件或文件夹即可复制路径。"],
+  "Кнопки панели задач и значки в области уведомлений.": ["Taskbar buttons and notification area icons.", "任务栏按钮和通知区域图标。"],
+  "Меню «Пуск»": ["Start menu", "开始菜单"],
+  "Настроить список приложений и плитки.": ["Customize the app list and tiles.", "自定义应用列表和磁贴。"],
+  "Пропущено несовместимых настроек": ["Incompatible settings skipped", "已跳过不兼容的设置"],
   "Можно отмечать готовые категории. Очистка станет доступна после проверки.": ["Select categories as they appear. Cleanup will be available when the scan finishes.", "可以先勾选已显示的类别。扫描完成后即可清理。"],
   "Windows 10 использует отдельные файлы ICO. Для обычных папок нужны права администратора. Системные файлы Windows останутся без изменений.": ["Windows 10 uses separate ICO files. Changing standard folders requires administrator rights. Windows system files stay unchanged.", "Windows 10 使用独立的 ICO 文件。更改普通文件夹需要管理员权限。不会修改 Windows 系统文件。"],
   "Обычные папки": ["Standard folders", "普通文件夹"],

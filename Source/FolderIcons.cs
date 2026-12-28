@@ -16,7 +16,7 @@ namespace Clicknwin {
         internal const string ShellKey=Platform.Explorer+@"\Shell Icons";
         // Windows 10 has a different imageres layout. Use standalone files,
         // never the Windows 11 resource offsets or its thumbnail layers.
-        internal static bool Classic {get{return Platform.Build>=10240&&Platform.Build<22000;}}
+        internal static bool Classic {get{return Platform.Windows.IsWindows10;}}
         internal static string ClassicIcon(string id,string tone){return Asset(true,id,tone)+",0";}
         static string ClassicTone(RegistryKey hive){
             using(var key=hive.OpenSubKey(ShellKey)){

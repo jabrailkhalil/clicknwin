@@ -64,6 +64,7 @@ namespace Clicknwin {
             int dark=Dark?1:0;IntPtr hwnd=new System.Windows.Interop.WindowInteropHelper(w).Handle;
             if(hwnd!=IntPtr.Zero){
                 DwmSetWindowAttribute(hwnd,20,ref dark,sizeof(int));
+                if(!Platform.Windows.IsWindows11)return;
                 int round=2;DwmSetWindowAttribute(hwnd,33,ref round,sizeof(int));
                 int caption=Dark?0x1B110C:0xFAF2EA;
                 DwmSetWindowAttribute(hwnd,35,ref caption,sizeof(int));

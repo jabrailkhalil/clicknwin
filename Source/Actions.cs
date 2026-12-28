@@ -43,6 +43,7 @@ namespace Clicknwin {
         }
         void Operate(Feature f,bool? toggle){
             if(busy)return;
+            if(!f.Available){SetStatus(L.T("Недоступно в этой версии Windows"));return;}
             if(f.Id=="clip-history"){ClipboardHistory();return;}
             if(f.Id=="clipboard-text"){TextDialog();return;}
             if(f.Id=="mouse"){PointerDialog();return;}

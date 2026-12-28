@@ -33,6 +33,10 @@ namespace Clicknwin {
         public Action<bool> Write;
         public bool Admin,Report;
         public int MinBuild;
+        internal bool Available {get{return Platform.Windows.Supports(Id,MinBuild);}}
+        internal void RequireAvailable(){
+            if(!Available)throw new IOException(L.T("Недоступно в этой версии Windows"));
+        }
         public bool IsLink {get{return Target!=null;}}
     }
     internal class Section {
@@ -68,7 +72,10 @@ namespace Clicknwin {
             var v=Add(id,name,desc,btn);v.Admin=admin;v.Report=true;v.Question=confirm;return v;
         }
         static Feature Switch(string id,string name,string desc,Func<bool> read,Action<bool> write){
-            var v=Add(id,name,desc,null);v.Read=read;v.Write=write;return v;
+            var v=Add(id,name,desc,null);
+            v.Read=()=>{v.RequireAvailable();return read();};
+            v.Write=on=>{v.RequireAvailable();write(on);};
+            return v;
         }
         static Feature Tweak(string id,string name,string detail,int build=0){
             var f=Switch(id,name,detail,()=>WinCleanSettings.Read(id),b=>WinCleanSettings.Write(id,b));
@@ -132,10 +139,10 @@ namespace Clicknwin {
             Tweak("hide-lock","Сразу показывать экран входа","Скрыть заставку и камеру на экране блокировки. Пароль остаётся. Нужны права администратора.");
             group="Панель задач и Пуск";
             Switch("taskbar-separate","Отдельная кнопка для каждого окна","Не группировать окна приложений. На основной панели появятся подписи.",
-                ()=>TaskbarChoices.Enabled(false),on=>TaskbarChoices.Apply(false,on)).MinBuild=22621;
+                ()=>TaskbarChoices.Enabled(false),on=>TaskbarChoices.Apply(false,on));
             Switch("taskbar-small","Мелкие значки на панели задач","Всегда показывать маленькие кнопки. Размер значков меняет сама Windows.",
-                ()=>TaskbarChoices.Enabled(true),on=>TaskbarChoices.Apply(true,on)).MinBuild=26100;
-            Reg("seconds","Секунды на часах","Показывать секунды в области уведомлений.",Platform.Advanced,"ShowSecondsInSystemClock",1,0,0,"TraySettings").MinBuild=22621;
+                ()=>TaskbarChoices.Enabled(true),on=>TaskbarChoices.Apply(true,on));
+            Reg("seconds","Секунды на часах","Показывать секунды в области уведомлений.",Platform.Advanced,"ShowSecondsInSystemClock",1,0,0,"TraySettings");
             EndTask(Platform.Advanced+@"\TaskbarDeveloperSettings");
             Reg("taskview","Представление задач","Показывать кнопку переключения рабочих столов.",Platform.Advanced,"ShowTaskViewButton",1,0,1,"TraySettings");
             Tweak("taskbar-left","Кнопки панели задач слева","Сдвинуть «Пуск» и значки приложений к левому краю.",22000);
@@ -146,14 +153,16 @@ namespace Clicknwin {
             Tweak("settings-icon","Кнопка «Параметры» в «Пуске»","Добавить рядом с кнопкой питания. Сохранить остальные выбранные папки.",22000);
             Tweak("hide-recommended","Скрыть раздел «Рекомендуем»","Применить политику меню «Пуск» для текущего пользователя. Эффект зависит от редакции Windows.",22621);
             Tweak("start-suggestions","Скрыть советы в меню «Пуск»","Убрать предложения приложений и уведомления об учётной записи в «Пуске». Может потребоваться новый вход.",22621);
-            Ms("taskbar","Элементы панели задач","Поиск, мини-приложения и область уведомлений.","taskbar");
+            Ms("taskbar","Элементы панели задач",Platform.Windows.IsWindows10?"Кнопки панели задач и значки в области уведомлений.":"Поиск, мини-приложения и область уведомлений.","taskbar");
             Ms("clock","Дата и время","Формат отображения и параметры часов.","dateandtime");
-            Ms("start","Рекомендации в «Пуске»","Настроить рекомендации, закрепления и список приложений.","personalization-start");
+            Ms("start",Platform.Windows.IsWindows10?"Меню «Пуск»":"Рекомендации в «Пуске»",
+                Platform.Windows.IsWindows10?"Настроить список приложений и плитки.":"Настроить рекомендации, закрепления и список приложений.","personalization-start");
             Ms("start-folders","Папки рядом с кнопкой питания","Значки параметров и личных каталогов в «Пуске».","personalization-start-places");
 
             sec="menu";group="Команды Проводника";
             Switch("context-folder","Изменить значок папки…","Выберите цвет и эмблему в контекстном меню папки.",()=>ContextMenu.Active(false),b=>ContextMenu.Set(false,b));
-            Switch("context-path","Скопировать полный путь","Команда для файлов и папок в «Показать дополнительные параметры».",()=>ContextMenu.Active(true),b=>ContextMenu.Set(true,b));
+            Switch("context-path","Скопировать полный путь",Platform.Windows.IsWindows10?
+                "Копировать путь к файлу или папке из меню правой кнопки мыши.":"Команда для файлов и папок в «Показать дополнительные параметры».",()=>ContextMenu.Active(true),b=>ContextMenu.Set(true,b));
             Tweak("classic-menu","Классическое контекстное меню","Запросить полное меню при правом клике. Нужен перезапуск Проводника. Зависит от сборки Windows.",22000);
             foreach(var item in ShellCommands.Titles){
                 string verb=item.Key;
@@ -207,8 +216,8 @@ namespace Clicknwin {
             Add("clean-settings","Параметры расширенной очистки","Выбрать категории в штатном мастере. Профиль Click’n’Win № 651.","Настроить").Admin=true;
             Add("clean-profile","Запуск расширенной очистки","Использовать сохранённый набор категорий на всех дисках.","Запустить").Admin=true;
             Tool("disk-clean","Очистка диска","Выбор категорий, включая эскизы и предыдущие установки Windows.","cleanmgr.exe");
-            Ms("storage","Рекомендации по очистке","Посмотреть, сколько места Windows предлагает освободить.","storagerecommendations");
-            Ms("storage-auto","Контроль памяти","Задать график автоматической очистки и сроки хранения файлов.","storagepolicies");
+            Ms("storage","Рекомендации по очистке","Посмотреть, сколько места Windows предлагает освободить.","storagerecommendations").MinBuild=22000;
+            Ms("storage-auto","Контроль памяти","Задать график автоматической очистки и сроки хранения файлов.","storagepolicies").MinBuild=15063;
             Add("refresh","Кэш значков Проводника","Перезапустить Проводник и пересоздать кэш значков и эскизов.","Перезапустить").Question=
                 "Сначала завершите операции с файлами. Панель задач ненадолго исчезнет, раскладка вкладок может измениться. Перезапустить Проводник?";
             Add("store-cache","Кэш Microsoft Store","Запустить штатный сброс кэша. В конце может открыться Магазин.","Сбросить").Question="Сбросить локальный кэш Microsoft Store?";
@@ -276,7 +285,7 @@ namespace Clicknwin {
             Tool("devices","Диспетчер устройств","Здесь можно найти устройство с ошибкой, обновить драйвер или вернуть предыдущую версию.","mmc.exe",Platform.Quote(Platform.SystemExe("devmgmt.msc")));
             Install("driver-store","Driver Store Explorer","lostindark.DriverStoreExplorer");
             Tweak("drivers-manual","Ручное обновление драйверов","Исключить драйверы из обычных обновлений и отключить автоматический поиск. Нужны права администратора.");
-            Ms("optional-updates","Необязательные обновления","Драйверы и дополнительные пакеты Центра обновления.","windowsupdate-optionalupdates");
+            Ms("optional-updates","Необязательные обновления","Драйверы и дополнительные пакеты Центра обновления.","windowsupdate-optionalupdates").MinBuild=19041;
 
             sec="apps";group="Приложения и компоненты";
             Add("startup-list","Автозагрузка программ","Найти запись, посмотреть источник и выбрать, что запускать при входе в Windows.","Открыть");
@@ -287,7 +296,7 @@ namespace Clicknwin {
             Ms("defaults","Приложения по умолчанию","Браузер и сопоставления типов файлов.","defaultapps");
             Add("startup-save","Сохранить профиль автозапуска","Сохранить параметры программ из раздела «Программы» в XML.","Экспорт");
             Add("startup-load","Загрузить профиль автозапуска","Сравнить с текущими настройками трея и выбрать нужные изменения.","Импорт");
-            Ms("autorun","Автозагрузка","Включить или отключить автоматический запуск приложений.","startupapps");
+            Ms("autorun","Автозагрузка","Включить или отключить автоматический запуск приложений.","startupapps").MinBuild=17134;
             Tool("windows-features","Компоненты Windows","Установка и удаление выбранных системных компонентов.","optionalfeatures.exe");
             Ms("optional","Дополнительные возможности","Управление средствами Windows и языковыми компонентами.","optionalfeatures");
             Add("store-restore","Восстановить Microsoft Store","Проверить наличие пакета и запросить установку, если магазин отсутствует.","Восстановить").Question=

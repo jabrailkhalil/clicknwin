@@ -29,7 +29,7 @@ namespace Clicknwin {
         const int QuickId=0x4917;
         int wheelRemainder,quickKey;
         bool wheel;
-        bool appVolume=Choices.Load("wheel-mode.txt").Contains("app");
+        bool appVolume=Platform.Windows.IsWindows11&&Choices.Load("wheel-mode.txt").Contains("app");
         static readonly string[] Shortcuts={"","Ctrl + Alt + F","Ctrl + Alt + S","Ctrl + Alt + Space","Ctrl + Shift + F"};
         static readonly uint[] VirtualKeys={0,70,83,32,70};
         static string KeyFile{get{return Path.Combine(Platform.UserStore,"search-key.txt");}}
@@ -110,7 +110,7 @@ namespace Clicknwin {
             V.At(volume,V.Stack(V.Text(WheelLabel,14,"Ink",true),V.Text(hint,12,"Muted")));
             V.At(volume,Toggle("wheel-volume",WheelLabel,hint,wheel,on=>{try{EnableWheel(on,true);}catch(Exception e){Error(WheelLabel,e);}Render(true);}),1);
             panel.Children.Add(volume);
-            if(wheel&&Platform.Build>=22000){
+            if(wheel&&Platform.Windows.IsWindows11){
                 var apps=Choice(L.S("Только приложение под указателем","Only the app under the pointer","仅调整指针下的应用"),appVolume);
                 apps.Margin=V.M(0,12);V.Name(apps,"wheel-app",WheelLabel);
                 V.OnCheck(apps,()=>{
