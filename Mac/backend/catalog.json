@@ -1,4 +1,6 @@
 [
+  {"id":"translate","kind":"github","name":"Click’n’Translate","group":"clickn.dev","version":"1.8.3","repo":"jabrailkhalil/clickntranslate","bundle":"io.github.jabrailkhalil.clickntranslate","app":"ClicknTranslate.app"},
+  {"id":"beam","kind":"github","name":"Softbeam","group":"clickn.dev","version":"1.2.0","repo":"jabrailkhalil/Softbeam","bundle":"dev.clickn.softbeam","app":"Softbeam.app"},
   {"id":"firefox","kind":"cask","name":"Firefox","group":"Browsers","windows":"Mozilla.Firefox","bundle":"org.mozilla.firefox","app":"Firefox.app"},
   {"id":"helium-browser","kind":"cask","name":"Helium","group":"Browsers","windows":"ImputNet.Helium","app":"Helium.app"},
   {"id":"google-chrome","kind":"cask","name":"Google Chrome","group":"Browsers","windows":"Google.Chrome","bundle":"com.google.Chrome","app":"Google Chrome.app"},

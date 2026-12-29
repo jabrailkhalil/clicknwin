@@ -36,6 +36,7 @@
   const resultBox=(element,text)=>{element.hidden=false;element.textContent=text};
   const copy=async text=>{if(await api("native.copy",{text}))toast(done())};
   const optionNames={
+    index:"Index your home folder for Quick Search on launch|При запуске индексировать домашнюю папку для быстрого поиска|Benutzerordner beim Start indizieren|Indexer le dossier personnel au lancement|Indexar la carpeta personal al abrir|启动时为个人文件夹建立索引",
     hotkey:"Global Quick Search shortcut · ⌃⌥Space|Быстрый поиск из любого приложения · ⌃⌥Пробел|Globale Suche · ⌃⌥Space|Recherche globale · ⌃⌥Espace|Búsqueda global · ⌃⌥Espacio|全局搜索 · ⌃⌥空格",
     keep:"Keep Quick Search open when switching apps|Оставлять поиск открытым при смене окна|Suche offen lassen|Garder la recherche ouverte|Mantener la búsqueda abierta|切换应用时保留搜索窗口",
     login:"Open Click’n’Win at login|Запускать Click’n’Win при входе|Beim Anmelden öffnen|Ouvrir à la connexion|Abrir al iniciar sesión|登录时打开",
@@ -45,6 +46,8 @@
     const data=await api("native.options");
     root.innerHTML=`<div class="card">${Object.keys(optionNames).map(key=>`<label class="item"><span class="grow">${L(optionNames[key])}</span>
       <input type="checkbox" class="pref-switch" data-option="${key}" ${data[key]?"checked":""}></label>`).join("")}</div>
+      <div class="card row wrap"><b class="grow">${sectionName("search")}</b>
+        ${button("shortcut",L("Save search shortcut…|Создать ярлык поиска…|Suchverknüpfung sichern…|Créer un raccourci de recherche…|Crear acceso a la búsqueda…|创建搜索快捷方式…"))}</div>
       <div class="card"><h2>Click’n’Win · macOS 0.1.0</h2>
       <p class="muted">${L("Check for Mac releases with GitHub CLI.|Проверка релизов для Mac через GitHub CLI.|Mit GitHub CLI nach Updates suchen.|Rechercher les versions Mac via GitHub CLI.|Buscar versiones de Mac con GitHub CLI.|通过 GitHub CLI 检查 Mac 版本。")}</p>
       <div class="row">${button("check",L("Check for updates|Проверить обновления|Updates suchen|Vérifier|Buscar actualizaciones|检查更新"))}
@@ -56,6 +59,7 @@
       catch(err){el.checked=!el.checked;throw err}finally{el.disabled=false}
     };
     eventActions(root,{
+      shortcut:async()=>{const file=await api("native.shortcut");if(file)toast(file)},
       check:async()=>root.querySelector("#version").textContent=await call("checkUpdate")||
         L("No published Mac release.|Опубликованных версий для Mac пока нет.|Noch keine Mac-Version.|Pas encore de version Mac.|Aún no hay versión Mac.|尚无 Mac 版本。"),
       releases:()=>api("native.releases")
@@ -215,6 +219,16 @@
       </div></div>`;
     let active=false,reading=false;
     const volume=root.querySelector("input"),select=root.querySelector("select"),track=root.querySelector("#track");
+    const options=await api("native.options");
+    if(options.player)select.value=options.player;
+    root.insertAdjacentHTML("beforeend",`<label class="card row"><span class="grow">${L("Playback controls in the menu bar|Управление плеером в строке меню|Steuerung in der Menüleiste|Commandes dans la barre des menus|Controles en la barra de menús|在菜单栏中控制播放")}</span>
+      <select class="menu-player"><option value="">${L("Off|Выкл|Aus|Non|No|关")}</option><option>Music</option><option>Spotify</option></select></label>`);
+    const menuPlayer=root.querySelector(".menu-player");
+    menuPlayer.value=options.player;
+    menuPlayer.onchange=async()=>{
+      await api("native.option",{key:"player",value:menuPlayer.value});
+      if(menuPlayer.value){select.value=menuPlayer.value;await play("status")}
+    };
     const play=async command=>{
       if(reading)return;
       reading=true;

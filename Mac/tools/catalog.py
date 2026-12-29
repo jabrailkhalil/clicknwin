@@ -47,6 +47,8 @@ def main():
     catalog = json.loads(path.read_text(encoding="utf-8"))
     if len({item["id"] for item in catalog}) != len(catalog):
         raise ValueError("Duplicate catalog ID")
+    if {r["id"] for r in catalog if r["kind"] not in ("cask", "formula")} != {"translate", "beam"}:
+        raise ValueError("Unexpected non-Homebrew catalog source")
     errors = []
     for kind, repo in (("cask", args.casks), ("formula", args.core)):
         items = {x["id"]: x for x in catalog if x["kind"] == kind}

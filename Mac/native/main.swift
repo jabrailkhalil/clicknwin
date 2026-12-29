@@ -17,6 +17,7 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRepl
     private var panel: Launcher?
     private var quick: WKWebView?
     private var status: NSStatusItem!
+    private var playbackMenu: NSMenuItem!
     private var hotKey: EventHotKeyRef?
     private var pendingPaths = [String]()
     private var loaded = false
@@ -74,7 +75,8 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRepl
                     self.backend.stop()
                     exit(0)
                 }
-                self.checkScreens(["home", "appearance", "profiles", "store", "search", "quick"])
+                self.checkScreens(["home", "appearance", "profiles", "store", "storage", "space",
+                                   "options", "tools", "menu", "music", "search", "quick"])
             case .failure(let error):
                 print(error as NSError)
                 exit(1)
@@ -105,11 +107,18 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRepl
         }
         if (quickMode) document.documentElement.classList.add("dark");
         const search = name === "search" || quickMode;
-        await go(search ? "search" : name, search ? {path: sample, query: "Design", quick: quickMode} : {});
-        const selector = search ? ".cf-hit" : {home:".hero", appearance:".pref-switch", profiles:"#prefs .item", store:".store-list"}[name];
+        const params = name === "space" ? {path:sample} : name === "profiles" ? {mode:"basic"} : {};
+        await go(search ? "search" : name, search ? {path: sample, query: "Design", quick: quickMode} : params);
+        const selector = search ? ".cf-hit" : {home:".hero", appearance:".pref-switch", profiles:"#prefs .item",
+          store:".store-list", storage:"[data-volume]", space:".cf-chart", options:"[data-option]",
+          tools:".timer-status", menu:".selected", music:".menu-player"}[name];
         for(let i=0; i<60 && !document.querySelector(selector); i++) await new Promise(resolve=>setTimeout(resolve,100));
         if(!document.querySelector(selector)) throw Error(name+" "+document.querySelector("#view").innerText.slice(0,200));
-        if (search) document.querySelector(".cf-ask input").dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowDown",bubbles:true}));
+        if (search) {
+            const field = document.querySelector(".cf-ask input");
+            field.dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowDown",bubbles:true}));
+            if (document.querySelector(".cf-hit[aria-selected=true]")?.id !== "cf-hit-1") throw Error("ArrowDown");
+        }
         return document.querySelectorAll(selector).length;
         """
         web.callAsyncJavaScript(script, arguments: ["name": name, "sample": sample.path], in: nil, in: .page) { result in
@@ -175,6 +184,8 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRepl
             item.representedObject = id
             item.target = self
         }
+        playbackMenu = tray.addItem(withTitle: "", action: nil, keyEquivalent: "")
+        configurePlayback()
         tray.addItem(withTitle: ru ? "Открыть Корзину" : "Open Trash", action: #selector(showTrash), keyEquivalent: "").target = self
         tray.addItem(.separator())
         tray.addItem(withTitle: ru ? "Выйти" : "Quit", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
@@ -195,9 +206,42 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRepl
         NSUpdateDynamicServices()
         installKeyHandler()
         if UserDefaults.standard.bool(forKey: "quickKey") { _ = setHotKey(true) }
-        launchQuick = CommandLine.arguments.contains("--search")
+        warmSearch()
+        launchQuick = launchQuick || CommandLine.arguments.contains("--search")
         if launchQuick { showQuick() }
         else if !CommandLine.arguments.contains("--background") { showMain() }
+    }
+
+    private func warmSearch() {
+        if UserDefaults.standard.bool(forKey: "indexAtLaunch") {
+            backend.send("files.start", ["mode":"search", "quick":true, "reuse":true]) { _, _ in }
+        }
+    }
+
+    private func configurePlayback() {
+        let player = UserDefaults.standard.string(forKey: "menuPlayer") ?? ""
+        playbackMenu.isHidden = player.isEmpty
+        playbackMenu.title = player
+        let controls = NSMenu()
+        for (command, label) in [("play",ru ? "Воспроизвести / пауза" : "Play / Pause"),
+                                 ("previous",ru ? "Предыдущий трек" : "Previous Track"),
+                                 ("next",ru ? "Следующий трек" : "Next Track")] {
+            let item = controls.addItem(withTitle: label, action: #selector(playback(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = command
+        }
+        playbackMenu.submenu = controls
+    }
+
+    @objc func playback(_ item: NSMenuItem) {
+        guard let command = item.representedObject as? String else { return }
+        backend.send("tools.player", ["player":playbackMenu.title, "command":command]) { _, error in
+            if let error = error {
+                let alert = NSAlert()
+                alert.messageText = error
+                alert.runModal()
+            }
+        }
     }
 
     private func installKeyHandler() {
@@ -313,6 +357,27 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRepl
         return true
     }
 
+    func application(_ application: NSApplication, open urls: [URL]) {
+        guard urls.contains(where: { $0.absoluteString == "clicknwin://search" }) else { return }
+        if main == nil { launchQuick = true } else { showQuick() }
+    }
+
+    private func saveShortcut(_ reply: @escaping Reply) {
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "ClickNWin Search.webloc"
+        panel.directoryURL = FileManager.default.urls(for: .desktopDirectory, in: .userDomainMask).first
+        panel.beginSheetModal(for: window) { answer in
+            guard answer == .OK, let url = panel.url else { reply(NSNull(), nil); return }
+            guard url.pathExtension.lowercased() == "webloc" else { reply(nil, "Save as .webloc"); return }
+            do {
+                let bytes = try PropertyListSerialization.data(fromPropertyList: ["URL": "clicknwin://search"],
+                                                               format: .xml, options: 0)
+                try bytes.write(to: url, options: .atomic)
+                reply(url.path, nil)
+            } catch { reply(nil, error.localizedDescription) }
+        }
+    }
+
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         if backend.busy {
             let alert = NSAlert()
@@ -362,6 +427,7 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRepl
         }
         switch name {
         case "native.pick": choose(args, in: web, reply: reply)
+        case "native.shortcut": saveShortcut(reply)
         case "native.quick": showQuick(); reply(true, nil)
         case "native.hide": hideQuick(); reply(true, nil)
         case "native.height":
@@ -385,7 +451,9 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRepl
         case "native.paste": reply(NSPasteboard.general.string(forType: .string) ?? "", nil)
         case "native.options":
             reply(["hotkey": hotKey != nil, "login": SMAppService.mainApp.status == .enabled,
-                   "keep": UserDefaults.standard.bool(forKey: "keepQuick"), "pinned": window.level == .floating], nil)
+                   "index": UserDefaults.standard.bool(forKey: "indexAtLaunch"),
+                   "player": UserDefaults.standard.string(forKey: "menuPlayer") ?? "",
+                   "keep": UserDefaults.standard.bool(forKey: "keepQuick"), "pinned": window.level == .floating] as [String:Any], nil)
         case "native.option":
             let on = args["on"] as? Bool == true
             switch args["key"] as? String {
@@ -398,6 +466,15 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRepl
                     if SMAppService.mainApp.status == .requiresApproval { SMAppService.openSystemSettingsLoginItems() }
                 } catch { reply(nil, error.localizedDescription); return }
             case "keep": UserDefaults.standard.set(on, forKey: "keepQuick")
+            case "index":
+                UserDefaults.standard.set(on, forKey: "indexAtLaunch")
+                warmSearch()
+            case "player":
+                guard let player = args["value"] as? String, ["", "Music", "Spotify"].contains(player) else {
+                    reply(nil, "Unsupported music player"); return
+                }
+                UserDefaults.standard.set(player, forKey: "menuPlayer")
+                configurePlayback()
             case "pinned": window.level = on ? .floating : .normal
             default: reply(nil, "Unknown option"); return
             }

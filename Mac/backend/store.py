@@ -18,6 +18,7 @@ from threading import Lock
 from time import monotonic
 from xml.parsers.expat import ExpatError
 
+from backend import author
 from backend.common import DATA, atomic_json, open_path, reveal, run, trash
 
 
@@ -27,7 +28,8 @@ def _catalog():
     for item in items:
         key = item["id"]
         if (not re.fullmatch(r"[a-z0-9][a-z0-9+@.-]*", key) or key in catalog
-                or item["kind"] not in ("cask", "formula")):
+                or item["kind"] not in ("cask", "formula", "github")
+                or (item["kind"] == "github") != (key in ("translate", "beam"))):
             raise ValueError(f"Invalid catalog ID: {key}")
         catalog[key] = item
     return catalog
@@ -60,7 +62,8 @@ def resolve(token):
     if low.startswith(("package:", "catalog:")):
         return _WINDOWS.get(low.split(":", 1)[1])
     if low.startswith("app:"):
-        return _ALIASES.get(low[4:])
+        name = low[4:]
+        return name if name in ("translate", "beam") else _ALIASES.get(name)
     if low.startswith("wpfinstall"):
         return _ALIASES.get(low[len("wpfinstall"):])
     if low.startswith("brew:"):
@@ -263,8 +266,11 @@ def _packages(action, ids):
             or any(not isinstance(key, str) or key not in CATALOG for key in ids)
             or len(set(ids)) != len(ids)):
         raise ValueError("Choose distinct catalog packages")
-    brew = _brew()
-    if not brew:
+    github = {key for key in ids if CATALOG[key]["kind"] == "github"}
+    if (github and action not in ("download", "install")) or (action == "download" and len(github) != len(ids)):
+        raise ValueError("Select official GitHub releases for ZIP downloads")
+    brew = _brew() if len(github) != len(ids) else None
+    if not brew and not github:
         raise RuntimeError("Homebrew is required at /opt/homebrew/bin/brew or /usr/local/bin/brew")
     if not _CHANGE.acquire(blocking=False):
         raise RuntimeError("Another Store operation is in progress")
@@ -272,7 +278,7 @@ def _packages(action, ids):
     try:
         with _STATE:
             _PROGRESS.update(action=action, current="", total=len(ids), completed=0, stop=False)
-        inventory = _inventory(brew, strict=True) if action != "fetch" else {}
+        inventory = _inventory(brew, strict=not github) if action != "fetch" else {}
         available = _outdated(brew) if action == "upgrade" else {}
         for key in ids:
             with _STATE:
@@ -281,7 +287,17 @@ def _packages(action, ids):
                 _PROGRESS.update(current=key, completed=len(results))
             item = CATALOG[key]
             status, detail = "ok", ""
-            if action != "fetch" and key in inventory["conflicts"]:
+            if key in github:
+                if action == "install" and key in inventory["installed"]:
+                    status, detail = "skipped", inventory["installed"][key]
+                else:
+                    try:
+                        status, detail = "downloaded", author.download(key)
+                    except _ERRORS as exc:
+                        status, detail = "failed", str(exc)[-1600:]
+            elif not brew or inventory.get("issue"):
+                status, detail = "failed", inventory.get("issue") or "Homebrew is required"
+            elif action != "fetch" and key in inventory["conflicts"]:
                 status, detail = "skipped", "Ambiguous application identity"
             elif action == "install" and key in inventory["missing"]:
                 status, detail = "skipped", "Homebrew receipt without an app. Review in Store."
@@ -306,7 +322,7 @@ def _packages(action, ids):
                     status, detail = "failed", str(exc)[-1600:]
             results.append({"id": key, "status": status, "detail": detail})
             try:
-                _record(action, key, status)
+                _record("download" if key in github else action, key, status)
             except (ValueError, OSError):
                 pass  # Avoid repeating an installer after a log write failure.
         return {"results": results, "stopped": len(results) != len(ids)}
@@ -408,10 +424,10 @@ def handle(action, args):
         inventory = _inventory(_brew())
         history = [row for row in _read(_HISTORY) if isinstance(row, dict)
                    and isinstance(row.get("id"), str) and row["id"] in CATALOG
-                   and row.get("status") in ("ok", "failed", "skipped")
-                   and row.get("action") in ("install", "upgrade", "fetch", "reinstall")
+                   and row.get("status") in ("ok", "failed", "skipped", "downloaded")
+                   and row.get("action") in ("install", "upgrade", "fetch", "reinstall", "download")
                    and isinstance(row.get("time"), str)]
-        return dict(inventory, catalog=list(CATALOG.values()), favorites=_favorites(),
+        return dict(inventory, catalog=list(CATALOG.values()), github=bool(author.cli()), favorites=_favorites(),
                     history=history[::-1])
     if action == "favorite":
         return _favorite(args["id"], args["enabled"])
@@ -423,6 +439,8 @@ def handle(action, args):
         return {key: {"current": installed[key], "latest": latest}
                 for key, latest in _outdated(brew).items() if key in installed}
     if action in ("install", "upgrade", "fetch"):
+        return _packages(action, args["ids"])
+    if action == "download" and args.get("confirmed") is True:
         return _packages(action, args["ids"])
     if action == "reinstall" and args.get("confirmed") is True and len(args["ids"]) == 1:
         return _packages(action, args["ids"])

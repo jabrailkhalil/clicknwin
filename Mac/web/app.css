@@ -47,18 +47,25 @@ aside {width:214px;background:var(--side);border-right:1px solid var(--line);fle
 #find svg {flex:none}
 nav {display:flex;flex-direction:column;overflow:auto;gap:2px;flex:1}
 nav button,header button {display:flex;align-items:center;gap:10px;font-size:13px;text-align:left;border:0;background:transparent;box-shadow:none;border-radius:8px}
-nav button {flex:1 0 30px;max-height:39px;position:relative;margin:0 1px;padding:5px 10px;overflow:hidden}
+nav button {flex:1 0 27px;max-height:39px;position:relative;margin:0 1px;padding:3px 10px;overflow:hidden}
+nav svg {color:var(--accent);margin-right:1px}
 nav button img {width:20px;height:20px;flex:none}
 nav button span {white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
 nav button[aria-current=page] {background:var(--soft);font-weight:650;color:var(--accent)}
 nav button[aria-current=page]::before {content:"";position:absolute;left:0;top:calc(50% - 8px);height:16px;width:3px;border-radius:3px;background:var(--accent)}
 nav hr {margin:5px 9px;border:0;border-top:1px solid var(--line)}
-nav hr:last-of-type {margin-top:auto}
+footer {flex:none;display:flex;align-items:center;justify-content:space-around;gap:4px;padding-top:6px;border-top:1px solid var(--line);margin-top:5px}
+footer button {flex:1;display:grid;place-items:center;background:transparent;border:0;box-shadow:none;padding:6px}
+footer button[aria-current=page]{background:var(--soft)}
 main {display:flex;flex-direction:column;min-width:0;flex:1;position:relative}
 header {display:flex;align-items:center;padding:0 24px;gap:4px;flex:none;height:70px}
 header select {font-size:12px;margin-left:4px}
 header button {color:var(--muted);width:34px;height:34px;justify-content:center;padding:0}
 header button:hover {color:var(--accent)}
+#quick {width:auto;gap:6px;padding:0 7px}
+select {appearance:none;-webkit-appearance:none;padding-right:28px;background-image:linear-gradient(45deg,transparent 50%,var(--muted) 50%),linear-gradient(135deg,var(--muted) 50%,transparent 50%);background-size:5px 5px,5px 5px;background-position:calc(100% - 14px) 53%,calc(100% - 9px) 53%;background-repeat:no-repeat}
+summary {font-weight:600;cursor:pointer}
+details[open] > summary {margin-bottom:10px}
 #view {min-height:0;overflow:auto;flex:1;padding:2px 24px 24px;scroll-padding:8px}
 #view > div {max-width:1150px;margin:auto}
 .quick aside,.quick header {display:none}
@@ -107,4 +114,5 @@ dialog::backdrop {background:#1322373b;backdrop-filter:blur(3px);-webkit-backdro
 .matches small {display:block;font-weight:400;margin-top:2px}
 #message {position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:2;background:var(--ink);color:var(--card);box-shadow:0 4px 20px #0002;border-radius:12px;max-width:80%;max-height:45vh;overflow:auto;padding:12px 18px;white-space:pre-wrap;overflow-wrap:anywhere;cursor:pointer}
 @media (max-width:940px){aside{width:192px}header{padding:0 16px}#view{padding:2px 16px 18px}.hero{padding:14px;gap:10px}.hero img{width:49px}.home-tile{padding:11px;gap:9px}.home-tile b{font-size:14px}.home-tile small{font-size:12px}}
+@media(max-height:700px){.brand{height:51px}#find{margin-bottom:7px;padding:6px 9px}nav{gap:1px}nav hr{margin:3px 9px}header{height:60px}.hero{padding:12px 16px;margin-bottom:14px}.home-tile{min-height:70px;padding:11px 15px}.home-profile{margin-top:12px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}

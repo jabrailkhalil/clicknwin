@@ -9,10 +9,11 @@ import json
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from threading import Lock
-from backend import files, profiles, settings, store, tools
+from backend import files, profiles, settings, storage, store, tools
 from backend.common import DATA, atomic_json
 
-MODULES = {"files": files, "settings": settings, "store": store, "tools": tools, "profile": profiles}
+MODULES = {"files": files, "settings": settings, "store": store, "tools": tools,
+           "storage": storage, "profile": profiles}
 OUTPUT = Lock()
 HISTORY = DATA / "journal.json"
 JOURNAL = Lock()

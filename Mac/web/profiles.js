@@ -4,6 +4,7 @@
     basic:"Basic setup|Базовая настройка|Grundeinstellungen|Configuration de base|Configuración inicial|基本设置",
     work:"Files|Работа с файлами|Dateien|Fichiers|Archivos|文件",
     night:"Dark theme|Тёмная тема|Dunkles Design|Mode sombre|Modo oscuro|深色模式",
+    author:"Author’s apps|Программы автора|Apps des Autors|Apps de l’auteur|Apps del autor|作者应用",
     mine:"My setup|Мой набор|Mein Profil|Mon profil|Mi perfil|我的配置",
     undo:"Restore settings|Вернуть настройки|Wiederherstellen|Restaurer|Restaurar|还原设置"
   };
@@ -11,7 +12,7 @@
     export:"Save JSON|Сохранить JSON|JSON sichern|Exporter JSON|Exportar JSON|保存 JSON",
     load:"Import JSON|Импорт JSON|JSON laden|Importer JSON|Importar JSON|导入 JSON",
     skip:"Unsupported or unavailable on this Mac|Пропущено на этом Mac|Auf diesem Mac nicht verfügbar|Ignoré sur ce Mac|Omitido en este Mac|此 Mac 不支持",
-    install:"Install with Homebrew|Установить через Homebrew|Mit Homebrew installieren|Installer avec Homebrew|Instalar con Homebrew|通过 Homebrew 安装",
+    install:"Apps and downloads|Программы и загрузки|Apps und Downloads|Apps et téléchargements|Apps y descargas|应用和下载",
     add:"Include installed apps|Добавить установленные|Installierte hinzufügen|Ajouter les apps installées|Añadir instaladas|添加已安装应用",
     selected:"Selected|Выбрано|Ausgewählt|Sélection|Elegidos|已选",
     settings:"Preferences|Настройки|Einstellungen|Préférences|Ajustes|设置",
@@ -19,6 +20,11 @@
     off:"Off|Выкл|Aus|Non|No|关",on:"On|Вкл|Ein|Oui|Sí|开"
   };
   const w=k=>L(msg[k]);
+  function source(id){
+    return ["translate","beam"].includes(id)
+      ? L("GitHub ZIP · install manually|ZIP с GitHub · установка вручную|GitHub ZIP · manuell installieren|ZIP GitHub · installation manuelle|ZIP GitHub · instalación manual|GitHub ZIP · 手动安装")
+      : "Homebrew";
+  }
   page("profiles",async(root,params)=>{
     let enable=new Map(),apps=new Set();
     root.innerHTML=`<div class="empty">${loadingText()}</div>`;
@@ -53,7 +59,7 @@
       const list=Object.keys(meta.apps).filter(id=>(meta.apps[id]+" "+id).toLowerCase().includes(q));
       list.sort((a,b)=>Number(apps.has(b))-Number(apps.has(a))||meta.apps[a].localeCompare(meta.apps[b]));
       get("#apps").innerHTML=list.map(id=>`<label class="item"><input type="checkbox" data-app="${esc(id)}" ${apps.has(id)?"checked":""}>
-        <span class="grow">${esc(meta.apps[id])}</span><small>${esc(id)}</small></label>`).join("");
+        <span class="grow">${esc(meta.apps[id])}</span><small>${source(id)} · ${esc(id)}</small></label>`).join("");
     };
     const draw=()=>{
       const ordered=keys.slice().sort((a,b)=>Number(enable.has(b))-Number(enable.has(a)));
@@ -116,7 +122,7 @@
         if(mine)go("profiles",{mode:"mine"});
       } else if(mode==="apply"){
         const details=[...enable].map(([k,v])=>label(k)+" → "+w(v?"on":"off"));
-        if(apps.size)details.push("\n"+w("install"),...[...apps].map(id=>meta.apps[id]));
+        if(apps.size)details.push("\n"+w("install"),...[...apps].map(id=>meta.apps[id]+" · "+source(id)));
         if(!await ask(title(),details.join("\n"),applyText()))return;
         const result=await api("profile.apply",payload);
         const out=get("#outcome");

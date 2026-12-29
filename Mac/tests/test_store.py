@@ -2,15 +2,18 @@
 
 All command, plist, history and Trash fixtures are local and disposable.
 """
+import hashlib
 import json
 from pathlib import Path
 import plistlib
+import struct
 import tempfile
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
+import zipfile
 
-from backend import store
+from backend import author, store
 
 
 class StoreTests(unittest.TestCase):
@@ -57,7 +60,10 @@ class StoreTests(unittest.TestCase):
             self.assertEqual(store.resolve(token), "google-chrome")
         self.assertEqual(store.resolve("msstore:9NKSQGP7F2NH"), "whatsapp")
         self.assertEqual(store.resolve("package:GitHub.cli"), "gh")
-        for token in ("app:cent", "app:beam", "app:translate", "app:rgb", "package:node",
+        for key in ("beam", "translate"):
+            self.assertEqual(store.resolve("app:" + key), key)
+            self.assertEqual(store.resolve("brew:" + key), key)
+        for token in ("app:cent", "app:rgb", "package:node",
                       "brew:app:chrome", "wrong/github", "--help", "", "GitHub.Desktop", None):
             self.assertIsNone(store.resolve(token))
         winget = Path(store.__file__).resolve().parents[2] / "Source/Libraries/WinUtilApps.tsv"
@@ -278,3 +284,111 @@ class StoreTests(unittest.TestCase):
                 self.assertEqual(self.inspect()["leftovers"], [])
             return
         self.assertEqual(self.inspect()["leftovers"], [])
+
+    def test_author_catalog_matches_release_pins(self):
+        for (key, arch), spec in author._PINNED.items():
+            row = store.CATALOG[key]
+            self.assertEqual(row["kind"], "github")
+            for label in ("repo", "version", "bundle"):
+                self.assertEqual(row[label], getattr(spec, label))
+            self.assertEqual(row["app"], spec.executable + ".app")
+            if arch != "universal":
+                self.assertIn("-" + arch + ".zip", spec.file)
+            self.assertRegex(spec.sha256, "^[0-9a-f]{64}$")
+        with self.assertRaises(ValueError):
+            store.handle("download", {"ids": ["gh"], "confirmed": True})
+        with self.assertRaises(ValueError):
+            store.handle("download", {"ids": ["beam"]})
+        with self.assertRaises(ValueError):
+            store.handle("upgrade", {"ids": ["beam"]})
+        self.run.assert_not_called()
+
+    def test_no_brew_batch_download_via_profile(self):
+        self.brew.return_value = None
+        with patch.object(author, "download", return_value="/Downloads/Softbeam-macOS.zip") as fetch:
+            result = store.handle("install", {"ids": ["beam", "gh"]})
+            fetch.assert_called_once_with("beam")
+        self.assertEqual([x["status"] for x in result["results"]], ["downloaded", "failed"])
+        self.run.assert_not_called()
+
+    def test_gh_metadata_rejects_replaced_or_unstable_assets(self):
+        spec = author._PINNED["translate", "arm64"]
+        asset = {"name": spec.file, "state": "uploaded", "size": spec.size, "digest": "sha256:" + spec.sha256}
+        base = dict(tag_name="v1.8.3", draft=False, prerelease=False, assets=[asset])
+        for overrides in ({"tag_name": "v1.8.3-rc"}, {"draft": True}, {"prerelease": True},
+                          {"assets": [asset, asset]}, {"assets": [dict(asset, name="../" + spec.file)]},
+                          {"assets": [dict(asset, digest="sha256:" + "f" * 64)]},
+                          {"assets": [dict(asset, state="starter")]}, {"assets": [dict(asset, size=1)]}):
+            with patch.object(author, "run", return_value=json.dumps({**base, **overrides})):
+                with self.assertRaises(ValueError):
+                    author._metadata("gh", spec)
+        with patch.object(author, "run", return_value=json.dumps(base)) as command:
+            author._metadata("gh", spec)
+            self.assertEqual(command.call_args.args[0],
+                             ["gh", "api", "--hostname", "github.com",
+                              "repos/jabrailkhalil/clickntranslate/releases/tags/v1.8.3"])
+
+    def test_architecture_and_quarantine(self):
+        with patch.object(author.platform, "machine", return_value="x86_64"):
+            with patch.object(author, "run", return_value="1"):
+                self.assertEqual(author.architecture(), "arm64")
+            with patch.object(author, "run", return_value="0"):
+                self.assertEqual(author.architecture(), "x86_64")
+        with patch.object(author, "run", side_effect=["com.apple.quarantine", "0081;timestamp;gh;"]) as run:
+            author._quarantine("download.zip")
+            self.assertEqual(run.call_count, 2)
+        with patch.object(author, "run", side_effect=["", "", "0081;timestamp;ClickNWin;"]) as run:
+            author._quarantine("download.zip")
+            self.assertEqual(run.call_args_list[1].args[0][1:3], ["-w", "com.apple.quarantine"])
+        with patch.object(author, "run", side_effect=["com.apple.quarantine", "0041;approved;gh;"]):
+            self.assertRaises(RuntimeError, author._quarantine, "download.zip")
+
+    def test_valid_mac_archive_is_quarantined_and_never_overwrites(self):
+        src = self.root / "source.zip"
+        fat = struct.pack(">II", 0xcafebabe, 2)
+        for cpu in author._CPU.values():
+            fat += struct.pack(">IIIII", cpu, 0, 0, 0, 0)
+        base = "Softbeam.app/Contents/"
+        attrs = {"CFBundleIdentifier": "dev.clickn.softbeam", "CFBundleShortVersionString": "1.2.0",
+                 "CFBundleExecutable": "Softbeam"}
+        with zipfile.ZipFile(src, "w") as archive:
+            archive.writestr(base + "Info.plist", plistlib.dumps(attrs))
+            archive.writestr(base + "MacOS/Softbeam", fat)
+        content = src.read_bytes()
+        spec = author.Release("jabrailkhalil/Softbeam", "1.2.0", "Softbeam-macOS.zip",
+                              len(content), hashlib.sha256(content).hexdigest(),
+                              "Softbeam", "dev.clickn.softbeam")
+        downloads = self.root / "Downloads"
+        downloads.mkdir()
+        original = downloads / spec.file
+        original.write_text("existing")
+
+        def command(args, timeout):
+            self.assertEqual(args[1:8], ["release", "download", "v1.2.0", "--repo",
+                                         "github.com/jabrailkhalil/Softbeam", "--pattern", spec.file])
+            self.assertEqual(args[8], "--output")
+            Path(args[9]).write_bytes(content)
+
+        with patch.object(author, "_DOWNLOADS", downloads), \
+                patch.dict(author._PINNED, {("beam", "universal"): spec}), \
+                patch.object(author, "cli", return_value="gh"), \
+                patch.object(author, "architecture", return_value="arm64"), \
+                patch.object(author, "_metadata"), \
+                patch.object(author, "run", side_effect=command), \
+                patch.object(author, "_quarantine") as quarantine, \
+                patch.object(author, "reveal") as show:
+            saved = Path(author.download("beam"))
+            quarantine.assert_called_once()
+            show.assert_called_once_with(saved)
+            self.assertEqual(saved.name, "Softbeam-macOS (2).zip")
+            self.assertEqual(saved.read_bytes(), content)
+            self.assertEqual(original.read_text(), "existing")
+            self.assertEqual(len(list(downloads.iterdir())), 2)
+            quarantine.side_effect = RuntimeError("no xattr")
+            self.assertRaises(RuntimeError, author.download, "beam")
+            self.assertEqual(len(list(downloads.iterdir())), 2)
+        src.write_bytes(b"X" + content[1:])
+        self.assertRaises(ValueError, author._verify, src, spec, "arm64")
+        thin = struct.pack("<II", 0xfeedfacf, author._CPU["arm64"]) + bytes(24)
+        self.assertEqual(author._architectures(thin), {author._CPU["arm64"]})
+        self.assertRaises(ValueError, author._architectures, b"not a program")

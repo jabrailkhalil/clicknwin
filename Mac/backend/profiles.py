@@ -120,7 +120,8 @@ def document(values, ids):
                                                 for k, v in values.items())
             or not all(i in store.CATALOG for i in _strings(ids)) or len(set(ids)) != len(ids)):
         raise ValueError("Unsupported choice")
-    choices = [("on:" if v else "off:") + k for k, v in values.items()] + ["brew:" + i for i in ids]
+    choices = [("on:" if v else "off:") + k for k, v in values.items()]
+    choices += [("app:" if i in ("translate", "beam") else "brew:") + i for i in ids]
     if not 1 <= len(choices) <= 1000:
         raise ValueError("Select 1–1000 items")
     return {"clicknwin": 3, "choices": choices}

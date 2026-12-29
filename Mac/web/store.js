@@ -22,6 +22,18 @@
     stars: ["Favorites", "Избранное", "Favoriten", "Favoris", "Favoritas", "收藏"],
     chosen: ["Selected", "Выбрано", "Ausgewählt", "Sélection", "Selección", "已选择"],
     install: ["Install", "Установить", "Installieren", "Installer", "Instalar", "安装"],
+    download: ["Download ZIP", "Скачать ZIP", "ZIP laden", "Télécharger le ZIP", "Descargar ZIP", "下载 ZIP"],
+    downloaded: ["ZIP saved", "ZIP сохранён", "ZIP gespeichert", "ZIP enregistré", "ZIP guardado", "ZIP 已保存"],
+    author: ["Author’s picks", "Программы автора", "Apps des Autors", "Apps de l’auteur", "Apps del autor", "作者推荐"],
+    github: ["Requires GitHub CLI (gh)", "Нужен GitHub CLI (gh)", "GitHub CLI (gh) erforderlich", "GitHub CLI (gh) requis", "Requiere GitHub CLI (gh)", "需要 GitHub CLI (gh)"],
+    archive: [
+      "GitHub CLI will save the ZIP to Downloads and reveal it in Finder after checking SHA-256. To install, open the ZIP and move the app to Applications. Follow the macOS security prompts.",
+      "GitHub CLI скачает ZIP в «Загрузки». После проверки SHA-256 Finder покажет архив. Для установки откройте его и перенесите приложение в «Программы». Следуйте указаниям безопасности macOS.",
+      "GitHub CLI speichert die ZIP in Downloads. Nach der SHA-256-Prüfung zeigt der Finder das Archiv. Öffnen Sie es und verschieben Sie die App in Programme. Beachten Sie die Sicherheitshinweise von macOS.",
+      "GitHub CLI enregistre le ZIP dans Téléchargements. Le Finder le montre après vérification SHA-256. Ouvrez le ZIP et déplacez l’app dans Applications. Suivez les consignes de sécurité de macOS.",
+      "GitHub CLI guardará el ZIP en Descargas y lo mostrará en Finder tras verificar SHA-256. Abre el ZIP y mueve la app a Aplicaciones. Sigue las instrucciones de seguridad de macOS.",
+      "GitHub CLI 会将 ZIP 保存至下载目录并在 SHA-256 验证后在访达中显示。请打开 ZIP，将应用移至应用程序文件夹，并遵循 macOS 安全提示。"
+    ],
     reinstall: ["Reinstall", "Переустановить", "Neu installieren", "Réinstaller", "Reinstalar", "重新安装"],
     receipt: ["Receipt only", "Только запись", "Nur Beleg", "Reçu seul", "Solo registro", "仅有安装记录"],
     conflict: ["Ambiguous app", "Совпадение неоднозначно", "App nicht eindeutig", "App ambiguë", "Identidad ambigua", "应用标识不明确"],
@@ -50,8 +62,8 @@
     empty: ["No matching apps", "Совпадений нет", "Keine passenden Apps", "Aucune app trouvée", "Sin resultados", "没有匹配项"],
     loading: ["Reading applications…", "Считываю список программ…", "Apps werden gelesen…", "Lecture des apps…", "Leyendo apps…", "正在读取应用…"],
     brew: [
-      "Install Homebrew to manage packages. You can still browse the catalog and save favorites.",
-      "Для управления пакетами нужен Homebrew. Каталог и избранное доступны без него.",
+      "Homebrew manages packages. The author’s ZIP downloads use GitHub CLI independently.",
+      "Для пакетов нужен Homebrew. ZIP с программами автора загружаются отдельно через GitHub CLI.",
       "Homebrew wird für die Paketverwaltung benötigt. Katalog und Favoriten sind verfügbar.",
       "Installez Homebrew pour gérer les paquets. Le catalogue et les favoris restent disponibles.",
       "Necesitas Homebrew para gestionar paquetes. El catálogo y los favoritos siguen disponibles.",
@@ -151,9 +163,13 @@
 
   async function queue(root, action, ids, data, refresh) {
     if (!ids.length) return;
-    const names = ids.map(id => `${data.get(id).name} · ${id}`).join("\n");
-    const prompt = action === "fetch" ? "cache" : action === "reinstall" ? "repair" : "caution";
-    if (!await ask(`${t(action)} · Homebrew · ${ids.length}`, t(prompt) + "\n\n" + names, t(action))) return;
+    const names = ids.map(id => {
+      const item = data.get(id);
+      return item.kind === "github" ? item.name + " " + item.version + " · " + item.repo : item.name + " · " + id;
+    }).join("\n");
+    const source = action === "download" ? "GitHub" : "Homebrew";
+    const prompt = action === "download" ? "archive" : action === "fetch" ? "cache" : action === "reinstall" ? "repair" : "caution";
+    if (!await ask(`${t(action)} · ${source} · ${ids.length}`, t(prompt) + "\n\n" + names, t(action))) return;
     if (!root.isConnected) return;
     const strip = root.querySelector(".store-strip");
     const controls = [...root.querySelectorAll("button:not(:disabled), select:not(:disabled), input:not(:disabled)")];
@@ -183,7 +199,7 @@
       strip.replaceChildren();
       controls.forEach(el => el.disabled = false);
     }
-    const summary = ["ok", "skipped", "failed"].map(k => [k, response.results.filter(r => r.status === k).length])
+    const summary = ["ok", "downloaded", "skipped", "failed"].map(k => [k, response.results.filter(r => r.status === k).length])
       .filter(([,n]) => n).map(([k,n]) => t(k) + " " + n);
     if (response.stopped) summary.push(t("stopped"));
     toast(summary.join(" · "));
@@ -196,7 +212,7 @@
     let query = params.query || "", group = "groups", filter = "all", reverse = false;
     async function refresh(results = []) {
       const inventory = await call("list");
-      const {catalog, favorites, installed, launchers, history, brew, issue, missing = {}} = inventory;
+      const {catalog, favorites, installed, launchers, history, brew, issue, github, missing = {}} = inventory;
       const data = new Map(catalog.map(x => [x.id, x]));
       const stars = new Set(favorites);
       const blocked = new Set(inventory.conflicts);
@@ -223,7 +239,7 @@
         <div class="store-log">${report(results, data)}</div>
         <div class="toolbar">
           <button class="link store-refresh">${t("refresh")}</button>
-          <span class="grow"></span><span class="small muted">Homebrew · ${catalog.length}</span>
+          <span class="grow"></span><span class="small muted">Homebrew · ${catalog.filter(x=>x.kind!=="github").length} &nbsp; GitHub · ${catalog.filter(x=>x.kind==="github").length}</span>
         </div>
         ${history.length ? `<details class="store-log card"><summary>${t("log")}</summary>${report(history, data)}</details>` : ""}
         <div class="card store-list"></div>`;
@@ -232,7 +248,7 @@
       const list = $(".store-list"), order = $(".store-sort"), install = $(".store-install"), cache = $(".store-cache");
       const bulk = $(".store-select"), clear = $(".store-clear");
       let visible = [];
-      const actionable = () => visible.filter(x => !own(installed, x.id) && !own(missing, x.id) && !blocked.has(x.id));
+      const actionable = () => visible.filter(x => x.kind !== "github" && !own(installed, x.id) && !own(missing, x.id) && !blocked.has(x.id));
       const allSelected = () => actionable().every(x => selected.has(x.id));
       function sync() {
         $(".store-selected").textContent = t("chosen") + " · " + selected.size;
@@ -247,13 +263,26 @@
           if (group !== "groups" && x.group !== group) return false;
           if (filter === "stars" && !stars.has(x.id) || filter === "chosen" && !selected.has(x.id) ||
               filter === "installed" && !own(installed, x.id) || filter === "available" && own(installed, x.id)) return false;
-          const text = [x.name, x.id, x.group, x.kind, x.windows, x.bundle, t(x.group)].join(" ").toLocaleLowerCase();
+          const text = [x.name, x.id, x.group, x.kind, x.windows, x.bundle, x.repo, x.app, t(x.group)].join(" ").toLocaleLowerCase();
           return words.every(w => text.includes(w));
-        }).sort((a,b) => a.name.localeCompare(b.name) * (reverse ? -1 : 1));
+        }).sort((a,b) => Number(b.kind === "github") - Number(a.kind === "github") || a.name.localeCompare(b.name) * (reverse ? -1 : 1));
         order.textContent = reverse ? "Z ↓ A" : "A ↓ Z";
         $(".store-count").textContent = visible.length;
-        list.innerHTML = visible.map(x => {
+        list.innerHTML = visible.map((x, i) => {
           const present = own(installed, x.id), repair = own(missing, x.id), star = stars.has(x.id), checked = selected.has(x.id);
+          if (x.kind === "github") {
+            const platform = x.id === "beam" ? "Universal" : "macOS 13.4+ · Intel / Apple Silicon";
+            return `${i === 0 ? `<div class="row wrap"><b class="grow">${t("author")} · clickn.dev</b>
+                ${github ? "" : `<button class="link store-gh">${t("github")}</button>`}</div>` : ""}
+              <div class="item store-item" data-id="${esc(x.id)}">
+                ${glyph(x)}
+                <div class="grow"><b>${esc(x.name)} ${esc(x.version)}</b>
+                  <div class="small muted store-path">GitHub · ${esc(x.repo)} · ${platform}</div></div>
+                ${present ? `<span class="small muted">${esc(installed[x.id] || t("installed"))}</span>` : ""}
+                <button class="store-download" ${github ? "" : "disabled"}>${t("download")}</button>
+                <button class="link store-star" aria-label="${t("stars")} · ${esc(x.name)}" aria-pressed="${star}">${star ? "★" : "☆"}</button>
+              </div>`;
+          }
           return `<div class="item store-item" data-id="${esc(x.id)}">
             <label class="row grow">
               <input class="store-choice" type="checkbox" ${checked ? "checked" : ""} ${present || repair || blocked.has(x.id) ? "disabled" : ""}>
@@ -281,7 +310,15 @@
       list.onclick = async event => {
         const button = event.target.closest("button");
         if (!button) return;
+        if (button.matches(".store-gh")) {
+          query = input.value = "GitHub CLI";
+          group = cat.value = "groups";
+          filter = scope.value = "all";
+          draw();
+          return;
+        }
         const id = button.closest("[data-id]").dataset.id;
+        if (button.matches(".store-download")) return queue(root, "download", [id], data, refresh);
         if (button.matches(".store-open")) return call("open", {id:launchers[id]});
         if (button.matches(".store-repair")) return queue(root, "reinstall", [id], data, refresh);
         button.disabled = true;

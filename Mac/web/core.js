@@ -70,6 +70,7 @@ const sections = {
   clean:["clean","Cleanup|Очистка|Bereinigung|Nettoyage|Limpieza|清理"],
   space:["board","FreeSpace"],
   duplicates:["file","Duplicates|Дубликаты|Duplikate|Doublons|Duplicados|重复文件"],
+  storage:["bright","Disks & memory|Диски и память|Laufwerke & RAM|Disques et mémoire|Discos y memoria|磁盘和内存"],
   appearance:["appearance","Appearance|Оформление|Darstellung|Apparence|Apariencia|外观"],
   folders:["color","Folder icons|Значки папок|Ordnersymbole|Icônes des dossiers|Iconos de carpetas|文件夹图标"],
   menu:["menu","Finder actions|Действия Finder|Finder-Aktionen|Actions du Finder|Acciones del Finder|访达操作"],
@@ -89,7 +90,11 @@ async function go(id,params={}) {
   current=id; lastParams=params;
   document.documentElement.lang=lang();
   $("h1").textContent=sectionName(id);
-  for(const item of document.querySelectorAll("nav button")) item.setAttribute("aria-current",item.dataset.id===id?"page":"false");
+  const active = id==="folders"?"appearance":id;
+  for(const item of document.querySelectorAll("aside [data-id]")){
+    item.setAttribute("aria-current",item.dataset.id===active?"page":"false");
+    if(item.dataset.id===active)item.scrollIntoView({block:"nearest"});
+  }
   const host=$("#view"),root=document.createElement("div");
   host.replaceChildren(root); host.scrollTop=0;
   try {

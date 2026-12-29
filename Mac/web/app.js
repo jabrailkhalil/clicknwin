@@ -29,16 +29,20 @@
   }
 
   function build() {
-    const nav=$("nav");
-    nav.replaceChildren();
+    const nav=$("nav"),footer=$("footer");
+    nav.replaceChildren();footer.replaceChildren();
     for(const [id,[image]] of Object.entries(sections)){
-      if(["appearance","journal"].includes(id)) nav.append(document.createElement("hr"));
+      if(id==="folders")continue;
+      if(id==="appearance") nav.append(document.createElement("hr"));
       const button=document.createElement("button");
       button.title=sectionName(id);
-      button.innerHTML=asset(image)+`<span>${esc(button.title)}</span>`;
+      button.setAttribute("aria-label",button.title);
+      const short=id==="uninstall"?L("Uninstaller|Удаление|Deinstallation|Désinstallation|Desinstalar|卸载程序"):button.title;
+      const bottom=["options","journal","device"].includes(id);
+      button.innerHTML=(id==="search"?icon("search"):asset(image))+(bottom?"":`<span>${esc(short)}</span>`);
       button.dataset.id=id;
       button.onclick=()=>go(id);
-      nav.append(button);
+      (bottom?footer:nav).append(button);
     }
     $("#find span").innerHTML=icon("search")+searchLabel();
     const locale=$("#lang");
@@ -51,6 +55,7 @@
       btn.innerHTML=icon(key);
       btn.title=text;
     }
+    $("#quick").innerHTML=icon("search")+"<kbd>⌘2</kbd>";
     updateTheme();
   }
   $("#quick").onclick=()=>api("native.quick");

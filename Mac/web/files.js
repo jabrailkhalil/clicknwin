@@ -99,7 +99,7 @@
     .cf-review {background:var(--card);padding:10px;border:1px solid var(--line);border-radius:12px;box-shadow:0 -4px 16px #1324370d}
     .cf-panel details summary {cursor:pointer;color:var(--muted);padding:5px 0}
     .cf-panel details pre {max-height:170px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
-    @media(max-width:790px){.cf-help {display:none}.cf-chips {gap:2px}.cf-chips button {padding:5px 8px}}
+    @media(max-width:685px){.cf-help {display:none}.cf-chips {gap:2px}.cf-chips button {padding:5px 8px}}
   `;
   document.head.append(style);
 
@@ -254,7 +254,7 @@
         if (status.phase==="error") throw Error(status.error);
         if (status.phase==="ready") {
           token = status.token;
-          lastScan = status.started * 1000;
+          lastScan = Date.now();
           omitted = status.skipped;
           indexing = false;
           hint = "";
@@ -327,7 +327,7 @@
     // searchable while the new scan is in flight.
     const live = setInterval(()=>{
       if (!root.isConnected) {clearInterval(live);return}
-      if (token && input.value.trim() && document.hasFocus() && Date.now()-lastScan>180000) index(false);
+      if (!indexing && kind!=="app" && token && input.value.trim() && document.hasFocus() && Date.now()-lastScan>180000) index(false);
     },15000);
   });
 

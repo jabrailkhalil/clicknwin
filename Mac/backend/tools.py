@@ -228,7 +228,7 @@ def video(args):
     name = "Video-" + time.strftime("%Y%m%d-%H%M%S") + ".mp4"
     def download(output):
         run([executable("yt-dlp"), "--ignore-config", "--no-playlist", "--no-overwrites",
-             "--ffmpeg-location", executable("ffmpeg"), "--no-progress", "--max-downloads", "1",
+             "--ffmpeg-location", executable("ffmpeg"), "--no-progress", "--playlist-end", "1",
              "-f", "bv*[ext=mp4]+ba[ext=m4a]/b[ext=mp4]", "--merge-output-format", "mp4",
              "-o", str(output).replace("%", "%%"), "--", url], timeout=7200)
     return _generate(folder, name, download)

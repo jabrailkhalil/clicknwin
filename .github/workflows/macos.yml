@@ -41,7 +41,7 @@ jobs:
         run: |
           mkdir -p build/Example/Design
           for name in 'Design System.pdf' 'Design 2026.zip' 'Design overview.docx' 'Design palette.png'; do
-            printf 'ClickNWin' > "build/Example/$name"
+            mkfile "$((RANDOM % 25000 + 135))k" "build/Example/$name"
           done
           build/ClickNWin.app/Contents/MacOS/ClickNWin --smoke
       - uses: actions/upload-artifact@v4
