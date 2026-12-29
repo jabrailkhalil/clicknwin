@@ -52,6 +52,63 @@ jobs:
           $version = [Reflection.AssemblyName]::GetAssemblyName("$PWD\dist\cliknwin.exe").Version.ToString(3)
           & "$env:RUNNER_TEMP\wix\wix.exe" build "$PWD\Source\Packaging\cliknwin.wxs" -arch x64 -d Source="$PWD\Source" -d Output="$PWD\dist" -d Version=$version -o "$PWD\cliknwin-setup.msi" -intermediateFolder "$env:RUNNER_TEMP\obj" -pdbtype none
           if ($LASTEXITCODE) { exit 1 }
+      - name: Get the previous stable MSI by version and digest
+        if: runner.environment == 'github-hosted'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download v0.22.2 --repo jabrailkhalil/clicknwin --pattern clicknwin-setup.msi --output previous.msi
+          if ($LASTEXITCODE -or (Get-FileHash previous.msi).Hash -ne 'dafc74295d33b9716e9db40bba17d2f724b3fe2780126d6c78b4bf7f07c1054c') {
+            throw 'Unexpected previous installer'
+          }
+      - name: Upgrade a real 0.22.2 installation without opening the main window
+        if: runner.environment == 'github-hosted'
+        run: |
+          $legacy = "$env:LOCALAPPDATA\Programs\ClickNWin"
+          $fresh = "$env:LOCALAPPDATA\Programs\cliknwin"
+          if ((Test-Path -LiteralPath $legacy) -or (Test-Path -LiteralPath $fresh)) { throw 'Existing installation' }
+          function Invoke-SetupCheck([string]$action,[string]$package) {
+            $file = (Resolve-Path -LiteralPath $package).Path
+            $process = Start-Process msiexec.exe -ArgumentList @($action, $file, '/qn', '/norestart') -WindowStyle Hidden -Wait -PassThru
+            if ($process.ExitCode) { throw "Windows Installer $action $package failed with $($process.ExitCode)" }
+          }
+          Invoke-SetupCheck /i previous.msi
+          foreach ($name in 'clicknwin.exe','ClickNWin.Search.exe','installed.txt') {
+            if (!(Test-Path -LiteralPath "$legacy\$name")) { throw "Missing old file $name" }
+          }
+          $startup = [Environment]::GetFolderPath('Startup')
+          $programs = [Environment]::GetFolderPath('Programs')
+          $shell = New-Object -ComObject WScript.Shell
+          function Get-LoginTargets {
+            foreach ($item in Get-ChildItem -LiteralPath $startup -Filter '*.lnk') {
+              $link = $shell.CreateShortcut($item.FullName)
+              if ($link.Arguments -eq '--background') { $link.TargetPath }
+            }
+          }
+          $before = @(Get-LoginTargets)
+          Invoke-SetupCheck /i cliknwin-setup.msi
+          foreach ($name in 'cliknwin.exe','cliknwin.Search.exe','installed.txt') {
+            if (!(Test-Path -LiteralPath "$legacy\$name")) { throw "Missing upgraded file $name in the original installation" }
+          }
+          foreach ($name in 'clicknwin.exe','ClickNWin.Search.exe') {
+            if (Test-Path -LiteralPath "$legacy\$name") { throw "Orphaned old file $name" }
+          }
+          if (Test-Path -LiteralPath "$fresh\cliknwin.exe") { throw 'Second copy after upgrade' }
+          $after = @(Get-LoginTargets)
+          if ($before.Count -ne $after.Count -or $after -contains "$legacy\clicknwin.exe" -or
+              ($before -contains "$legacy\clicknwin.exe" -and $after -notcontains "$legacy\cliknwin.exe")) {
+            throw "Startup links changed or stale. Before $before. After $after"
+          }
+          foreach ($name in 'cliknwin','Search') {
+            $shortcut = $shell.CreateShortcut("$programs\$name.lnk")
+            $target = if ($name -eq 'Search') { 'cliknwin.Search.exe' } else { 'cliknwin.exe' }
+            if ($shortcut.TargetPath -ne "$legacy\$target") { throw "Bad Start shortcut for $name" }
+          }
+          Write-Output "PASS 0.22.2 upgrade, Start shortcuts and $($before.Count) existing startup links"
+          Invoke-SetupCheck /x cliknwin-setup.msi
+          if ((Test-Path -LiteralPath "$legacy\cliknwin.exe") -or @(Get-LoginTargets) -contains "$legacy\cliknwin.exe") {
+            throw 'Uninstall left files or shortcuts after the upgrade'
+          }
       - name: Install, verify and uninstall in disposable Windows profile
         if: runner.environment == 'github-hosted'
         run: |
