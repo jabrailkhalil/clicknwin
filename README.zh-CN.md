@@ -1,27 +1,48 @@
-**macOS 13+ · Apple 芯片和 Intel** — [下载](https://github.com/jabrailkhalil/clicknwin/actions/runs/52635496469) · [英文使用指南](docs/macOS.md)
-
 <div align="center">
   <img src="Source/Assets/brand.png" alt="" width="84">
-  <h1>cliknwin</h1>
-  <strong>一款应用，适用于 Windows 10 和 11</strong>
+  <h1>cliknwin 0.23.0</h1>
   <p>安装应用、查找文件、查看磁盘空间占用。把你的选择保存为配置文件，在新电脑上继续使用。</p>
-  <p>Windows 11 x64 · Windows 10 x64 · .NET Framework 4.8 · 免费 · 支持 6 种语言</p>
+  <p>macOS 13+ · Windows 11 x64 · Windows 10 x64 · 免费 · 支持 6 种语言</p>
 
 [English](README.md) &nbsp; · &nbsp; [Русский](README.ru.md) &nbsp; · &nbsp; [Deutsch](README.de.md) &nbsp; · &nbsp; [Français](README.fr.md) &nbsp; · &nbsp; [Español](README.es.md) &nbsp; · &nbsp; **简体中文**
 
-[**Windows 新界面预览版 · 0.22.3 preview 1**](https://github.com/jabrailkhalil/clicknwin/actions/runs/52631762732) · [SHA-256](docs/desktop-builds.md)
+[**v0.23.0 · GitHub Releases**](https://github.com/jabrailkhalil/clicknwin/releases/tag/v0.23.0) · [英文指南](docs/macOS.md) · [Mac 构建](docs/macOS-build.md) · [Windows 安装指南](docs/desktop-builds.md)
 
-在 Artifacts 中下载 **cliknwin-Windows-x64**。解压后运行 MSI，或解压便携版 ZIP 并打开 `cliknwin.exe`。按 **Ctrl+K** 可在标题栏搜索设置。
+</div>
 
-**稳定版下载**
+## 安装 0.23.0 版
 
-[**下载 MSI 安装包 ↓**](https://github.com/jabrailkhalil/clicknwin/releases/latest/download/clicknwin-setup.msi) &nbsp; · &nbsp; [**Portable ZIP ↓**](https://github.com/jabrailkhalil/clicknwin/releases/latest/download/clicknwin-portable.zip) &nbsp; · &nbsp; [版本说明](https://github.com/jabrailkhalil/clicknwin/releases/latest) &nbsp; · &nbsp; [clickn.dev](https://clickn.dev/zh-CN/clicknwin/)
+**旧版本不会自动安装这些软件包。** 版本发布后，请在发布页面的 **Assets** 下选择适合你系统的文件。
+
+| 系统 | 文件 |
+| --- | --- |
+| macOS · Apple Silicon | `cliknwin-macOS-arm64.zip` |
+| macOS · Intel | `cliknwin-macOS-x86_64.zip` |
+| Windows x64 · 安装版 | `cliknwin-setup.msi` |
+| Windows x64 · 便携版 | `cliknwin-portable.zip` |
+| Windows x64 · 独立搜索工具 | `cliknwin.Search.exe` |
+
+> [!IMPORTANT]
+> Mac 应用使用 ad hoc 签名，未经 Apple 公证。Gatekeeper 可能会阻止首次启动。
+>
+> Windows 软件包使用临时自签名 Authenticode 证书。系统可能会提示发布者未知。请勿安装此证书。如果杀毒软件报告威胁，请停止安装。
+
+### macOS 13+
+
+按 **⌘Q** 退出 cliknwin，解压 ZIP 并将 `cliknwin.app` 移到“应用程序”文件夹，替换旧版本。
+
+在**偏好设置 → 检查更新**中，cliknwin 会在 GitHub 上查找适用于此 Mac 的更新稳定版。启动时检查默认关闭，开启后每天最多检查一次。你可以将提醒推迟 24 小时或跳过当前版本。更新需要手动下载和安装。
+
+### Windows 10 / 11 x64 · .NET Framework 4.8
+
+**MSI** · 从系统托盘退出 cliknwin 并关闭 Search。要升级已安装的版本，请用当前账户运行新的 MSI。安装程序会在开始菜单中添加 cliknwin 和 Search，并注册卸载项。
+
+**Portable** · 备份 `Data`，将整个 ZIP 解压到单独的可写文件夹，再将 `Data` 的副本复制到该文件夹。保留与 `cliknwin.exe` 同目录的 `portable.txt`，然后启动应用。按 **Ctrl+K** 可在标题栏搜索设置。
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/home-dark-zh.png">
   <img alt="cliknwin · 一款应用，适用于 Windows 10 和 11" src="docs/home-light-zh.png" width="100%">
 </picture>
-</div>
 
 ## Windows 兼容性
 
@@ -38,29 +59,13 @@
 
 ## 快速上手
 
-| Windows x64 | 选择版本 |
-| --- | --- |
-| [**MSI**](https://github.com/jabrailkhalil/clicknwin/releases/latest/download/clicknwin-setup.msi) | 在开始菜单添加 cliknwin 和搜索，并在 Windows 中注册卸载项。请以普通用户身份运行。 |
-| [**Portable ZIP**](https://github.com/jabrailkhalil/clicknwin/releases/latest/download/clicknwin-portable.zip) | 完整解压 ZIP 到可写文件夹，运行 clicknwin.exe。设置保存在 Data 目录，不自动注册安装信息或开机启动。请保留同目录的 portable.txt。 |
-| [**Offline ZIP**](https://github.com/jabrailkhalil/clicknwin/releases/latest/download/clicknwin-offline.zip) | 扩展压缩包内含 Click’n’Translate、Visual C++ 和 DirectX 安装程序，以及 .NET Framework 工具。部分操作仍需联网。 |
-| [**Search EXE**](https://github.com/jabrailkhalil/clicknwin/releases/latest/download/ClickNWin.Search.exe) | cliknwin Search · *.pdf · *.png · *.docx |
-
 🌐 点击地球图标，跟随 Windows 语言或手动选择。新增翻译仍在测试中。
 
 ### 更新 cliknwin
 
-点击窗口顶部的下载箭头选择更新模式。默认情况下，cliknwin 会在启动时及每 6 小时检查一次 GitHub，并在有新版本时通知你。在自动模式下，当 cliknwin 位于托盘且 Search 已关闭时，程序会在后台安装更新并返回托盘。手动模式仅在打开更新窗口时检查。
+如需在 Windows 上更新后续版本的 cliknwin，可点击下载箭头选择自动安装、通知或手动检查。默认在启动时及每六小时检查一次 GitHub。更新程序要求使用由受信任的发布者签名的文件清单。请按以上步骤手动安装 0.23.0 版。
 
-便携版使用 ZIP，安装版使用 MSI。Search 随 cliknwin 一起更新。安装前会验证清单签名、版本及 SHA-256。
-
-> [!IMPORTANT]
-> 测试版使用自签名证书，Windows 可能提示未知发布者。请核对下载文件。如果杀毒软件报告威胁，请停止运行并反馈。
->
-> [SHA-256 校验值](https://github.com/jabrailkhalil/clicknwin/releases/latest/download/SHA256SUMS.txt) · [SHA256SUMS.txt.p7s](https://github.com/jabrailkhalil/clicknwin/releases/latest/download/SHA256SUMS.txt.p7s) · [VerifyDownload.ps1](Source/VerifyDownload.ps1)
-
-```powershell
-.\Source\VerifyDownload.ps1 -File .\clicknwin-setup.msi
-```
+GitHub Actions · [macOS 52638048196](https://github.com/jabrailkhalil/clicknwin/actions/runs/52638048196) · [Windows 52638151377](https://github.com/jabrailkhalil/clicknwin/actions/runs/52638151377)
 
 ## Store 中有 261 个条目
 

@@ -1,27 +1,48 @@
-**macOS 13+ · Apple Silicon und Intel** — [Download](https://github.com/jabrailkhalil/clicknwin/actions/runs/52635496469) · [Anleitung auf Englisch](docs/macOS.md)
-
 <div align="center">
   <img src="Source/Assets/brand.png" alt="" width="84">
-  <h1>cliknwin</h1>
-  <strong>Eine App für Windows 10 und 11</strong>
+  <h1>cliknwin 0.23.0</h1>
   <p>Installiere Apps, finde Dateien und sieh, was auf deiner Festplatte Platz braucht. Speichere deine Auswahl für den nächsten PC.</p>
-  <p>Windows 11 x64 · Windows 10 x64 · .NET Framework 4.8 · Kostenlos · 6 Sprachen</p>
+  <p>macOS 13+ · Windows 11 x64 · Windows 10 x64 · Kostenlos · 6 Sprachen</p>
 
 [English](README.md) &nbsp; · &nbsp; [Русский](README.ru.md) &nbsp; · &nbsp; **Deutsch** &nbsp; · &nbsp; [Français](README.fr.md) &nbsp; · &nbsp; [Español](README.es.md) &nbsp; · &nbsp; [简体中文](README.zh-CN.md)
 
-[**Windows-Vorschau im neuen Design · 0.22.3 preview 1**](https://github.com/jabrailkhalil/clicknwin/actions/runs/52631762732) · [SHA-256](docs/desktop-builds.md)
+[**v0.23.0 · GitHub Releases**](https://github.com/jabrailkhalil/clicknwin/releases/tag/v0.23.0) · [Anleitung auf Englisch](docs/macOS.md) · [Mac-Builds](docs/macOS-build.md) · [Windows-Installation](docs/desktop-builds.md)
 
-Lade **cliknwin-Windows-x64** unter Artifacts herunter. Entpacke die Datei und verwende die MSI oder entpacke das portable ZIP und starte `cliknwin.exe`. **Strg+K** öffnet die Suche in der Titelleiste.
+</div>
 
-**Stabile Version**
+## Version 0.23.0 installieren
 
-[**MSI herunterladen ↓**](https://github.com/jabrailkhalil/clicknwin/releases/latest/download/clicknwin-setup.msi) &nbsp; · &nbsp; [**Portable ZIP ↓**](https://github.com/jabrailkhalil/clicknwin/releases/latest/download/clicknwin-portable.zip) &nbsp; · &nbsp; [Versionshinweise](https://github.com/jabrailkhalil/clicknwin/releases/latest) &nbsp; · &nbsp; [clickn.dev](https://clickn.dev/de/clicknwin/)
+**Ältere Versionen installieren diese Pakete nicht automatisch.** Wähle nach der Veröffentlichung die Datei für dein System unter **Assets** auf der Release-Seite.
+
+| System | Datei |
+| --- | --- |
+| macOS · Apple Silicon | `cliknwin-macOS-arm64.zip` |
+| macOS · Intel | `cliknwin-macOS-x86_64.zip` |
+| Windows x64 · Installation | `cliknwin-setup.msi` |
+| Windows x64 · Portable | `cliknwin-portable.zip` |
+| Windows x64 · separate Suche | `cliknwin.Search.exe` |
+
+> [!IMPORTANT]
+> Die Mac-App hat eine Ad-hoc-Signatur ohne Notarisierung durch Apple. Gatekeeper kann den ersten Start blockieren.
+>
+> Die Windows-Pakete verwenden ein temporäres, selbstsigniertes Authenticode-Zertifikat. Windows kann einen unbekannten Herausgeber anzeigen. Installiere das Zertifikat nicht. Brich bei einer Virenwarnung ab.
+
+### macOS 13+
+
+Beende cliknwin mit **⌘Q**, entpacke das ZIP und ziehe `cliknwin.app` in den Ordner **Programme**. Ersetze dort die bisherige App.
+
+Unter **Einstellungen → Nach Updates suchen** prüft cliknwin GitHub auf eine neuere stabile Version für deinen Mac. Die Prüfung beim Start ist standardmäßig aus. Wenn du sie aktivierst, läuft sie höchstens einmal täglich. Du kannst die Erinnerung um 24 Stunden verschieben oder eine Version überspringen. Download und Installation erfolgen manuell.
+
+### Windows 10 / 11 x64 · .NET Framework 4.8
+
+**MSI** · Beende cliknwin über den Infobereich und schließe Search. Für eine vorhandene Installation starte die neue MSI-Datei als aktueller Benutzer. Sie trägt cliknwin und Search ins Startmenü ein und registriert die Deinstallation.
+
+**Portable** · Sichere `Data`, entpacke das gesamte ZIP in einen separaten beschreibbaren Ordner und kopiere `Data` dorthin. Lass `portable.txt` neben `cliknwin.exe` liegen und starte die EXE. **Strg+K** öffnet die Einstellungssuche in der Titelleiste.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/home-dark-de.png">
   <img alt="cliknwin · Eine App für Windows 10 und 11" src="docs/home-light-de.png" width="100%">
 </picture>
-</div>
 
 ## Windows-Kompatibilität
 
@@ -38,29 +59,13 @@ cliknwin [erkennt den Windows-Build](Source/Platform.cs) bei jedem Start, auch n
 
 ## Erste Schritte
 
-| Windows x64 | Paket wählen |
-| --- | --- |
-| [**MSI**](https://github.com/jabrailkhalil/clicknwin/releases/latest/download/clicknwin-setup.msi) | Fügt cliknwin und die Suche zum Startmenü hinzu und registriert die Deinstallation in Windows. Als normaler Benutzer starten. |
-| [**Portable ZIP**](https://github.com/jabrailkhalil/clicknwin/releases/latest/download/clicknwin-portable.zip) | ZIP vollständig in einen beschreibbaren Ordner entpacken und clicknwin.exe starten. Einstellungen bleiben in Data. Kein automatischer Start und kein Installationseintrag. portable.txt neben der App lassen. |
-| [**Offline ZIP**](https://github.com/jabrailkhalil/clicknwin/releases/latest/download/clicknwin-offline.zip) | Das erweiterte Archiv enthält Installationsdateien für Click’n’Translate, Visual C++ und DirectX sowie Werkzeuge für .NET Framework. Einige Schritte erfordern weiterhin eine Internetverbindung. |
-| [**Search EXE**](https://github.com/jabrailkhalil/clicknwin/releases/latest/download/ClickNWin.Search.exe) | cliknwin Search · *.pdf · *.png · *.docx |
-
 🌐 Im Globusmenü wählst du die Windows-Sprache oder eine feste Sprache. Neue Übersetzungen sind in der Beta.
 
 ### cliknwin aktualisieren
 
-Wähle über den Downloadpfeil oben im Fenster einen Modus aus. Standardmäßig prüft cliknwin GitHub beim Start und alle 6 Stunden und meldet neue Versionen. Im automatischen Modus installiert es Updates im Infobereich und kehrt dorthin zurück, sobald Search geschlossen ist. Im manuellen Modus sucht es nur beim Öffnen des Updatefensters nach Updates.
+Für spätere cliknwin-Updates unter Windows kannst du über den Downloadpfeil automatische Installation, Benachrichtigungen oder manuelle Suche wählen. Standardmäßig prüft cliknwin GitHub beim Start und alle sechs Stunden. Der Updater benötigt eine von einem vertrauenswürdigen Herausgeber signierte Dateiliste. Installiere 0.23.0 wie oben beschrieben manuell.
 
-Die portable Version nutzt ZIP, die installierte Version MSI. Search wird mit cliknwin aktualisiert. Vor der Installation prüft die App die Signatur der Dateiliste, die Version und SHA-256.
-
-> [!IMPORTANT]
-> Beta mit selbstsigniertem Zertifikat. Windows kann einen unbekannten Herausgeber melden. Prüfe den Download. Bei einer Bedrohungsmeldung abbrechen und melden.
->
-> [SHA-256-Prüfsummen](https://github.com/jabrailkhalil/clicknwin/releases/latest/download/SHA256SUMS.txt) · [SHA256SUMS.txt.p7s](https://github.com/jabrailkhalil/clicknwin/releases/latest/download/SHA256SUMS.txt.p7s) · [VerifyDownload.ps1](Source/VerifyDownload.ps1)
-
-```powershell
-.\Source\VerifyDownload.ps1 -File .\clicknwin-setup.msi
-```
+GitHub Actions · [macOS 52638048196](https://github.com/jabrailkhalil/clicknwin/actions/runs/52638048196) · [Windows 52638151377](https://github.com/jabrailkhalil/clicknwin/actions/runs/52638151377)
 
 ## 261 Einträge im Store
 

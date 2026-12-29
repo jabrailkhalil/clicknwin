@@ -1,38 +1,52 @@
 <div align="center">
-  <h1>cliknwin for Mac</h1>
-  <p>macOS 13+ · Apple Silicon and Intel · Mac Store · Shifrus · 6 languages</p>
-
-[**Mac builds**](https://github.com/jabrailkhalil/clicknwin/actions/runs/52635496469) · [Install and build](docs/macOS.md) · [Русский](docs/macOS.ru.md) · [Checksums and search previews](docs/macOS-build.md)
-
-  <img src="docs/mac-home.png" alt="cliknwin on Mac" width="100%">
-</div>
-
-The macOS branch includes Finder and Dock preferences, profiles, Store, FreeSpace, cleanup and Quick Search. Press **⌘2** to search files, folders and applications. Open Preferences to enable **⌃⌥Space** across apps. Store includes a local archive of Shifrus 1.4.8 for Mac that can be saved offline.
-
----
-
-<div align="center">
   <img src="Source/Assets/brand.png" alt="" width="84">
-  <h1>cliknwin</h1>
-  <strong>One app for Windows 10 and 11</strong>
+  <h1>cliknwin 0.23.0</h1>
   <p>Set up your apps, find files and see what fills your drives. Save your choices in one profile for your next PC.</p>
-  <p>Windows 11 x64 · Windows 10 x64 · .NET Framework 4.8 · Free · 6 languages</p>
+  <p>macOS 13+ · Windows 11 x64 · Windows 10 x64 · Free · 6 languages</p>
 
 **English** &nbsp; · &nbsp; [Русский](README.ru.md) &nbsp; · &nbsp; [Deutsch](README.de.md) &nbsp; · &nbsp; [Français](README.fr.md) &nbsp; · &nbsp; [Español](README.es.md) &nbsp; · &nbsp; [简体中文](README.zh-CN.md)
 
-[**Windows preview with the new window design · 0.22.3 preview 1**](https://github.com/jabrailkhalil/clicknwin/actions/runs/52631762732) · [SHA-256](docs/desktop-builds.md)
+[**v0.23.0 · GitHub Releases**](https://github.com/jabrailkhalil/clicknwin/releases/tag/v0.23.0) · [Mac guide](docs/macOS.md) · [Mac builds](docs/macOS-build.md) · [Windows installation guide](docs/desktop-builds.md)
 
-Get **cliknwin-Windows-x64** under Artifacts. Extract the GitHub download, then choose the MSI or unzip the portable app and open `cliknwin.exe`. Use **Ctrl+K** to search settings from the title bar.
+</div>
 
-**Stable release downloads**
+## Install version 0.23.0
 
-[**Install with MSI ↓**](https://github.com/jabrailkhalil/clicknwin/releases/latest/download/clicknwin-setup.msi) &nbsp; · &nbsp; [**Portable ZIP ↓**](https://github.com/jabrailkhalil/clicknwin/releases/latest/download/clicknwin-portable.zip) &nbsp; · &nbsp; [Release notes](https://github.com/jabrailkhalil/clicknwin/releases/latest) &nbsp; · &nbsp; [clickn.dev](https://clickn.dev/en/clicknwin/)
+**Earlier versions will not automatically install these packages.** Choose the file for your system under **Assets** on the release page once it is published.
+
+| Platform | File |
+| --- | --- |
+| macOS · Apple Silicon | `cliknwin-macOS-arm64.zip` |
+| macOS · Intel | `cliknwin-macOS-x86_64.zip` |
+| Windows x64 · installer | `cliknwin-setup.msi` |
+| Windows x64 · portable | `cliknwin-portable.zip` |
+| Windows x64 · standalone search | `cliknwin.Search.exe` |
+
+> [!IMPORTANT]
+> The Mac app is ad hoc signed and has no Apple notarization. Gatekeeper may block the first launch.
+>
+> The Windows builds use a temporary self-signed Authenticode certificate. Windows may show an unknown publisher. Do not install the certificate. Stop if your antivirus reports a threat.
+
+### macOS 13+
+
+Quit cliknwin with **⌘Q**, extract the ZIP and move `cliknwin.app` to **Applications**, replacing the previous copy.
+
+Use **Preferences → Check for updates** to check GitHub for a newer stable release for your Mac. Startup checks are off by default. If enabled, they run at most once a day. You can postpone reminders for 24 hours or skip a version. Download and installation are manual.
+
+On Mac, cliknwin includes Finder and Dock preferences, profiles, Store, FreeSpace, cleanup and Quick Search. Press **⌘2** to search files, folders and applications. Open Preferences to enable **⌃⌥Space** across apps. Store includes an archive of Shifrus 1.4.8 for Mac that you can save offline.
+
+<img src="docs/mac-home.png" alt="cliknwin on Mac" width="100%">
+
+### Windows 10 / 11 x64 · .NET Framework 4.8
+
+**MSI** · Quit cliknwin from the tray and close Search. To upgrade an installed copy, run the new MSI as the current user. The installer adds cliknwin and Search to Start and registers the uninstaller.
+
+**Portable** · Back up `Data`, extract the full ZIP into a separate writable folder and copy `Data` there. Keep `portable.txt` beside `cliknwin.exe` and open the EXE. **Ctrl+K** searches settings in the title bar.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/home-dark-en.png">
   <img alt="cliknwin · One app for Windows 10 and 11" src="docs/home-light-en.png" width="100%">
 </picture>
-</div>
 
 ## Windows compatibility
 
@@ -49,29 +63,13 @@ cliknwin [checks the Windows build](Source/Platform.cs) at every launch, includi
 
 ## Get started
 
-| Windows x64 | Pick a format |
-| --- | --- |
-| [**MSI**](https://github.com/jabrailkhalil/clicknwin/releases/latest/download/clicknwin-setup.msi) | Adds cliknwin and Search to Start and registers the uninstaller in Windows. Run as a regular user. |
-| [**Portable ZIP**](https://github.com/jabrailkhalil/clicknwin/releases/latest/download/clicknwin-portable.zip) | Extract the entire ZIP into a writable folder and run clicknwin.exe. Settings stay in Data. No automatic startup or installer registration. Keep portable.txt beside the app. |
-| [**Offline ZIP**](https://github.com/jabrailkhalil/clicknwin/releases/latest/download/clicknwin-offline.zip) | The extended archive includes installers for Click’n’Translate, Visual C++ and DirectX, plus tools for .NET Framework. Some tasks still require internet access. |
-| [**Search EXE**](https://github.com/jabrailkhalil/clicknwin/releases/latest/download/ClickNWin.Search.exe) | cliknwin Search · *.pdf · *.png · *.docx |
-
 🌐 The globe menu follows Windows or sets a language manually. New translations are in beta.
 
 ### Update cliknwin
 
-Select the download arrow at the top of the window to choose a mode. By default, cliknwin checks GitHub at startup and every 6 hours and notifies you of new releases. Automatic mode installs updates and returns to the tray when cliknwin is in the tray and Search is closed. Manual mode checks only when you open the update window.
+For future cliknwin updates on Windows, the download arrow lets you choose automatic installation, notifications or manual checks. By default, cliknwin checks GitHub at startup and every six hours. The updater requires a trusted, signed list of files. Install 0.23.0 manually using the instructions above.
 
-Portable uses ZIP and installed copies use MSI. Search updates with cliknwin. The app verifies the manifest signature, version and SHA-256 before installation.
-
-> [!IMPORTANT]
-> Beta with a self-signed certificate. Windows may show an unknown publisher. Verify the download. If antivirus reports a threat, stop and report it.
->
-> [SHA-256 checksums](https://github.com/jabrailkhalil/clicknwin/releases/latest/download/SHA256SUMS.txt) · [SHA256SUMS.txt.p7s](https://github.com/jabrailkhalil/clicknwin/releases/latest/download/SHA256SUMS.txt.p7s) · [VerifyDownload.ps1](Source/VerifyDownload.ps1)
-
-```powershell
-.\Source\VerifyDownload.ps1 -File .\clicknwin-setup.msi
-```
+GitHub Actions · [macOS 52638048196](https://github.com/jabrailkhalil/clicknwin/actions/runs/52638048196) · [Windows 52638151377](https://github.com/jabrailkhalil/clicknwin/actions/runs/52638151377)
 
 ## 261 entries in Store
 

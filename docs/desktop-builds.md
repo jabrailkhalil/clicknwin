@@ -1,15 +1,15 @@
-# cliknwin for Windows · 0.22.3 preview 1
+# cliknwin for Windows · 0.23.0
 
-[Windows x64 build](https://github.com/jabrailkhalil/clicknwin/actions/runs/52631762732) · [Source](https://github.com/jabrailkhalil/clicknwin/tree/971d6d48a63802ad1f8948d8c958ff59861e364c) · [macOS packages](macOS-build.md) · [Shifrus](https://github.com/jabrailkhalil/shifrus/blob/macos/docs/desktop.md)
+[Windows x64 build](https://github.com/jabrailkhalil/clicknwin/actions/runs/52641195065) · [Source](https://github.com/jabrailkhalil/clicknwin/tree/dec7c5fccb72c61aa590c657824f5976e88ec213) · [macOS packages](macOS-build.md) · [Shifrus](https://github.com/jabrailkhalil/shifrus/blob/macos/docs/desktop.md)
 
 ## Установка на Windows
 
-1. Скачайте **cliknwin-Windows-x64** со страницы сборки. При загрузке через браузер распакуйте архив GitHub Actions один раз.
-2. Выберите один вариант. Для проверки в отдельной папке распакуйте весь `cliknwin-portable.zip`, оставьте `portable.txt` рядом с программой и откройте `cliknwin.exe`. Для установки в текущую учётную запись используйте `cliknwin-setup.msi`. Сборка для разработки не подписана.
+1. Откройте [выпуск 0.23.0](https://github.com/jabrailkhalil/clicknwin/releases/tag/v0.23.0) и выберите нужный файл в разделе Assets.
+2. Выберите один вариант. Для проверки в отдельной папке распакуйте весь `cliknwin-portable.zip`, оставьте `portable.txt` рядом с программой и откройте `cliknwin.exe`. Для установки в текущую учётную запись используйте `cliknwin-setup.msi`. Временный самоподписанный сертификат Windows не подтверждает издателя. Не добавляйте сертификат в доверенные.
 3. Для обновления с MSI 0.22.2 закройте приложение, значок в трее и отдельный поиск. Запустите новый MSI напрямую. Установщик сохраняет прежнюю папку и обновляет существующие ярлыки. Для portable сначала сохраните резервную копию папки Data. Распакуйте пакет в отдельную папку, перенесите в неё копию Data и проверьте параметры.
 4. **Ctrl+K** переводит фокус в поиск настроек. Отдельный поиск файлов запускается через `cliknwin.Search.exe`. В новой шапке перетаскивайте окно за свободное место между названием, поиском и кнопками. Двойной щелчок разворачивает и восстанавливает окно. Щелчок по логотипу открывает системное меню.
 
-Это предварительная сборка из ветки `macos`. В стабильном выпуске 0.22.2 ещё используется прежнее оформление. Старые идентификаторы профилей и каталогов оставлены для совместимости.
+Версия 0.23.0 из ветки `macos` устанавливается вручную. В версии 0.22.2 ещё используется прежнее оформление. Старые идентификаторы профилей и каталогов оставлены для совместимости.
 
 ![Главная в тёмной теме](home-dark.png)
 
@@ -17,18 +17,18 @@
 
 ## Download and verify
 
-For a separate copy extract the entire portable ZIP into a writable directory and keep `portable.txt`. Run `cliknwin.exe` or open `cliknwin.Search.exe` independently. Close the app, tray host and search before upgrading an MSI installation. Run the new MSI directly as the current user. This development build is unsigned. The previous stable release uses the old file names.
+For a separate copy extract the entire portable ZIP into a writable directory and keep `portable.txt`. Run `cliknwin.exe` or open `cliknwin.Search.exe` independently. Close the app, tray host and search before upgrading an MSI installation. Run the new MSI directly as the current user. The temporary self-signed certificate is not trusted by Windows. Do not install it. This release requires manual installation. The previous stable release uses the old file names.
 
 ```powershell
-gh run download 52631762732 --repo jabrailkhalil/clicknwin --name cliknwin-Windows-x64
+gh release download v0.23.0 --repo jabrailkhalil/clicknwin --pattern cliknwin-portable.zip --pattern cliknwin-setup.msi
 Get-FileHash -Algorithm SHA256 cliknwin-portable.zip,cliknwin-setup.msi
 ```
 
 | File | SHA-256 |
 | --- | --- |
-| cliknwin-portable.zip | `98ace0355996e085b06971c42959eb0c6e24c6da11f40122a95c5c86aa83b274` |
-| cliknwin-setup.msi | `f732733901c81f74c386afe4eb233f4a16de4289a3bad623d29c79c733a8fe5b` |
-| cliknwin.Search.exe (inside the portable ZIP) | `3393ec551ac5c7ccdd1930334404840c8de94b7356caf85b699e689fc5e8b831` |
+| cliknwin-portable.zip | `fb50f185c1e2b0fa98619b0d77ddf71556a65669b5206007700c1801e50cf195` |
+| cliknwin-setup.msi | `e9595391e5bc312b0357a901911c9bcb38e4b85c0b4ec673623b7f5cdf9de793` |
+| cliknwin.Search.exe (inside the portable ZIP) | `15c746db083f8b5b3970efe822b309ad7b9511720af639ca947ecfd0dba312a2` |
 
 ## Tested scope
 
