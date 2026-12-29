@@ -1,4 +1,4 @@
-"""Homebrew catalog and local, Trash-only Mac app removal.
+"""Store, Homebrew formula management and local, Trash-only Mac app removal.
 
 Profile IDs map to a bundled allowlist. Only a confirmed Store selection can
 run brew. The uninstaller never invokes a bundle's uninstall script or --zap.
@@ -13,6 +13,7 @@ import plistlib
 import re
 import secrets
 import stat
+import sys
 from subprocess import TimeoutExpired
 from threading import Lock
 from time import monotonic
@@ -45,12 +46,14 @@ _APP_NAMES = {(i.get("app") or i.get("pkg_app") or i["name"] + ".app").casefold(
 _ROOTS = (Path.home() / "Applications", Path("/Applications"))
 _LIBRARY = Path.home() / "Library"
 _FAVORITES = DATA / "store-favorites.json"
+_IGNORED = DATA / "store-ignored.json"
 _HISTORY = DATA / "store-history.json"
 # The Store, profile import and updates share this lock.
 _CHANGE = Lock()
 _STATE = Lock()
 _PROGRESS = {}
 _REVIEWS = {}
+_FORMULA_REVIEWS = {}
 _ERRORS = (ValueError, RuntimeError, OSError, TimeoutExpired)
 
 
@@ -95,6 +98,22 @@ def _favorite(key, enabled):
         return sorted(current)
 
 
+def _ignored():
+    return {key for key in _read(_IGNORED) if isinstance(key, str)
+            and key in CATALOG and CATALOG[key]["kind"] != "github"}
+
+
+def _ignore(key, enabled):
+    if (not isinstance(key, str) or key not in CATALOG or CATALOG[key]["kind"] == "github"
+            or type(enabled) is not bool):
+        raise ValueError("Invalid update preference")
+    with _STATE:
+        values = _ignored()
+        (values.add if enabled else values.discard)(key)
+        atomic_json(_IGNORED, sorted(values))
+        return sorted(values)
+
+
 def _brew():
     choices = ("/opt/homebrew/bin/brew", "/usr/local/bin/brew")
     if platform.machine() == "x86_64":
@@ -111,7 +130,7 @@ def _short_id(value, kind):
     return None
 
 
-def _receipts(brew, kinds=("cask", "formula")):
+def _receipts(brew, kinds=("cask", "formula"), all_versions=False):
     managed = {}
     for kind in kinds:
         # brew rejects combining --versions with --full-name. The short
@@ -126,7 +145,7 @@ def _receipts(brew, kinds=("cask", "formula")):
             if len(parts) >= 2:
                 key = _short_id(parts[0], kind)
                 if key and key in official:
-                    managed[key] = parts[-1][:96]
+                    managed[key] = parts[1:] if all_versions else parts[-1][:96]
     return managed
 
 
@@ -252,16 +271,127 @@ def _inventory(brew, strict=False):
             "brew": bool(brew), "issue": issue, "missing": missing, "conflicts": sorted(conflicts)}
 
 
-def _record(action, key, status):
+def _record(action, key, status, before="", after=""):
     # No paths, subprocess output, package URLs, or user profile contents.
+    try:
+        with _STATE:
+            data = _read(_HISTORY)
+            row = {"time": datetime.now().astimezone().isoformat(timespec="seconds"),
+                   "id": key, "action": action, "status": status}
+            for label, version in (("before", before), ("after", after)):
+                if isinstance(version, str) and re.fullmatch(r"[0-9a-zA-Z][0-9a-zA-Z_.+(),@~-]{0,95}", version):
+                    row[label] = version
+            data.append(row)
+            atomic_json(_HISTORY, data[-200:])
+    except (ValueError, OSError):
+        pass  # A log write failure must not trigger a retry of the installation.
+
+
+def _formula_context(key):
+    """Snapshot a single official formula, never a package selected by path."""
+    if not isinstance(key, str) or CATALOG.get(key, {}).get("kind") != "formula":
+        raise ValueError("Choose a catalog formula")
+    brew = _brew()
+    if not brew:
+        raise RuntimeError("Homebrew is required")
+    versions = _receipts(brew, ("formula",), all_versions=True).get(key)
+    if not versions:
+        raise ValueError("No matching Homebrew Core receipt. Refresh the list.")
+    # Standard Homebrew prefixes only. Reject symlinks or foreign receipts
+    # instead of deciding ownership by the basename alone.
+    rack = Path(brew).parent.parent / "Cellar" / key
+    stamps = [_identity(rack)]
+    dependency = False
+    for version in versions:
+        if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_+.,@~-]{0,127}", version):
+            raise ValueError("Invalid Homebrew version")
+        path = rack / version / "INSTALL_RECEIPT.json"
+        stamp = _identity(path)
+        if not path.is_file() or stamp[-1] > 4 * 1024 * 1024:
+            raise ValueError("Invalid Homebrew receipt")
+        receipt = json.loads(path.read_text(encoding="utf-8"))
+        if (not isinstance(receipt, dict) or not isinstance(receipt.get("source"), dict)
+                or receipt["source"].get("tap") != "homebrew/core" or stamp != _identity(path)):
+            raise ValueError("Unverified Homebrew Core receipt")
+        dependency |= receipt.get("installed_on_request") is False
+        stamps.append(stamp)
+    pinned = key in {x.split("/")[-1] for x in run([brew, "list", "--formula", "--pinned"], timeout=90).split()}
+    dependents = sorted(set(run([brew, "uses", "--installed", "homebrew/core/" + key], timeout=120).split()))
+    commands = run(["/bin/ps", "-axww", "-o", "comm="]).splitlines()
+    active = (rack in Path(sys.executable).resolve().parents or
+              any(c.strip().casefold().startswith(str(rack).casefold() + os.sep) for c in commands))
+    return {"id": key, "version": versions[-1], "versions": versions, "location": str(rack),
+            "dependents": dependents, "dependency": dependency, "pinned": pinned, "active": active}, (brew, stamps)
+
+
+def _formula_review(key):
+    data, identity = _formula_context(key)
+    ticket = None
+    if not (data["active"] or data["pinned"] or data["dependents"] or len(data["versions"]) != 1):
+        ticket = secrets.token_urlsafe(24)
+        with _STATE:
+            while len(_FORMULA_REVIEWS) >= 16:
+                _FORMULA_REVIEWS.pop(next(iter(_FORMULA_REVIEWS)))
+            _FORMULA_REVIEWS[ticket] = (monotonic(), data.copy(), identity)
+    return dict(data, review=ticket)
+
+
+def _formula_change(action, token, confirmed):
+    if confirmed is not True:
+        raise ValueError("Review and confirm the formula first")
     with _STATE:
-        data = _read(_HISTORY)
-        data.append({"time": datetime.now().astimezone().isoformat(timespec="seconds"),
-                     "id": key, "action": action, "status": status})
-        atomic_json(_HISTORY, data[-200:])
+        entry = _FORMULA_REVIEWS.pop(token, None)
+    if not entry or monotonic() - entry[0] > 600:
+        raise ValueError("Formula review expired")
+    _, previous, identity = entry
+    key = previous["id"]
+    if not _CHANGE.acquire(blocking=False):
+        raise RuntimeError("Another Store operation is in progress")
+    status, after = "failed", ""
+    try:
+        # Repeat dependency, pin, version, location and receipt checks after
+        # confirmation. Homebrew also checks dependencies during removal.
+        data, current = _formula_context(key)
+        if data != previous or identity != current:
+            raise ValueError("Formula or its dependents changed. Review again.")
+        brew = current[0]
+        command = "uninstall" if action == "formula_remove" else "reinstall"
+        run(["/usr/bin/env", "HOMEBREW_NO_AUTOREMOVE=1", "HOMEBREW_NO_INSTALL_CLEANUP=1",
+             brew, command, "--formula", "homebrew/core/" + key], timeout=3600)
+        after = _receipts(brew, ("formula",)).get(key, "")
+        if command == "uninstall":
+            if after or (Path(data["location"]) / data["version"]).exists():
+                raise RuntimeError("Removal was not confirmed. Refresh the installed list.")
+        elif not after:
+            raise RuntimeError("Homebrew did not confirm reinstallation")
+        status = "ok"
+        return {"id": key, "status": status, "detail": after or data["version"]}
+    finally:
+        _CHANGE.release()
+        _record(action, key, status, previous["version"], after)
 
 
-def _packages(action, ids):
+
+def _verified_receipt(brew, key, expected=None):
+    item = CATALOG[key]
+    kind = item["kind"]
+    versions = _receipts(brew, (kind,), all_versions=True).get(key, [])
+    if not versions:
+        raise RuntimeError("Homebrew did not confirm installation")
+    if expected is not None and expected not in versions:
+        raise RuntimeError(f"Expected {expected}, found {', '.join(versions)}. Refresh updates.")
+    if "app" in item or "pkg_app" in item:
+        # A Caskroom receipt may outlive the application. Never report a
+        # missing or unrelated .app as a successful install or upgrade.
+        actual = "firefox" if key == "firefox@esr" else key
+        apps = _apps()
+        if (sum(a["catalog"] == actual for a in apps) != 1
+                or any(actual in a["conflicts"] for a in apps)):
+            raise RuntimeError("Homebrew registered the package, but its app was not verified in Applications.")
+    return expected or versions[-1]
+
+
+def _packages(action, ids, expected=None):
     if (not isinstance(ids, list) or not 1 <= len(ids) <= len(CATALOG)
             or any(not isinstance(key, str) or key not in CATALOG for key in ids)
             or len(set(ids)) != len(ids)):
@@ -269,6 +399,8 @@ def _packages(action, ids):
     github = {key for key in ids if CATALOG[key]["kind"] == "github"}
     if (github and action not in ("download", "install")) or (action == "download" and len(github) != len(ids)):
         raise ValueError("Select official GitHub releases for ZIP downloads")
+    if expected is not None and (action != "upgrade" or not isinstance(expected, dict) or set(expected) != set(ids)):
+        raise ValueError("Select the reviewed updates")
     brew = _brew() if len(github) != len(ids) else None
     if not brew and not github:
         raise RuntimeError("Homebrew is required at /opt/homebrew/bin/brew or /usr/local/bin/brew")
@@ -287,6 +419,7 @@ def _packages(action, ids):
                 _PROGRESS.update(current=key, completed=len(results))
             item = CATALOG[key]
             status, detail = "ok", ""
+            before = inventory.get("installed", {}).get(key, "")
             if key in github:
                 if action == "install" and key in inventory["installed"]:
                     status, detail = "skipped", inventory["installed"][key]
@@ -305,26 +438,30 @@ def _packages(action, ids):
                 status = "skipped"
             elif action == "install" and key in inventory["installed"]:
                 status, detail = "skipped", inventory["installed"][key]
-            elif action == "upgrade" and (key not in inventory["managed"] or key not in available):
-                status = "skipped"
+            elif action == "upgrade" and (key not in inventory["managed"] or key not in available
+                                          or key in _ignored() or
+                                          (expected is not None and expected[key] !=
+                                           {"current": before, "latest": available[key]})):
+                status, detail = "skipped", "Update changed or was ignored. Refresh updates."
             else:
                 kind = item["kind"]
                 source = "homebrew/cask/" if kind == "cask" else "homebrew/core/"
                 try:
                     flags = ["--deps"] if action == "fetch" and kind == "formula" else []
-                    run([brew, action, "--" + kind, *flags, source + key], timeout=3600)
-                    if action != "fetch":
-                        receipt = _receipts(brew, (kind,)).get(key)
-                        if not receipt:
-                            raise RuntimeError("Homebrew did not confirm installation")
-                        detail = receipt
+                    # A previous operation in this batch can also upgrade
+                    # dependencies. Only apply the user's reviewed transition.
+                    if (action == "upgrade" and results and
+                            _receipts(brew, (kind,)).get(key) != before):
+                        status, detail = "skipped", "Installed version changed. Refresh updates."
+                    else:
+                        run([brew, action, "--" + kind, *flags, source + key], timeout=3600)
+                        if action != "fetch":
+                            detail = _verified_receipt(brew, key, available.get(key))
                 except _ERRORS as exc:
                     status, detail = "failed", str(exc)[-1600:]
             results.append({"id": key, "status": status, "detail": detail})
-            try:
-                _record("download" if key in github else action, key, status)
-            except (ValueError, OSError):
-                pass  # Avoid repeating an installer after a log write failure.
+            after = detail if status == "ok" else ""
+            _record("download" if key in github else action, key, status, before, after)
         return {"results": results, "stopped": len(results) != len(ids)}
     finally:
         with _STATE:
@@ -394,6 +531,7 @@ def _remove(review, selected, confirmed):
     path = Path(app["path"])
     if not _CHANGE.acquire(blocking=False):
         raise RuntimeError("Another Store operation is in progress")
+    status = "failed"
     try:
         # Never kill a process. A running app could recreate or overwrite its data.
         commands = run(["/bin/ps", "-axww", "-o", "comm="]).splitlines()
@@ -414,21 +552,33 @@ def _remove(review, selected, confirmed):
                 _move(*leftovers[i])
             except _ERRORS as exc:
                 errors.append(str(exc))
+        status = "partial" if errors else "ok"
         return {"moved": 1 + len(selected) - len(errors), "errors": errors}
     finally:
         _CHANGE.release()
+        _record("remove", app["catalog"] or "local-app", status, app["version"])
 
 
 def handle(action, args):
-    if action == "list":
-        inventory = _inventory(_brew())
+    if action in ("list", "catalog"):
+        brew = _brew()
+        inventory = _inventory(brew) if action == "list" else {"brew": bool(brew)}
         history = [row for row in _read(_HISTORY) if isinstance(row, dict)
-                   and isinstance(row.get("id"), str) and row["id"] in CATALOG
-                   and row.get("status") in ("ok", "failed", "skipped", "downloaded")
-                   and row.get("action") in ("install", "upgrade", "fetch", "reinstall", "download")
+                   and isinstance(row.get("id"), str) and (row["id"] in CATALOG or row["id"] == "local-app")
+                   and row.get("status") in ("ok", "failed", "skipped", "downloaded", "partial")
+                   and row.get("action") in ("install", "upgrade", "fetch", "reinstall", "download",
+                                             "formula_remove", "formula_reinstall", "remove")
                    and isinstance(row.get("time"), str)]
         return dict(inventory, catalog=list(CATALOG.values()), github=bool(author.cli()), favorites=_favorites(),
-                    history=history[::-1])
+                    history=history[::-1], ignored=sorted(_ignored()))
+    if action == "snapshot":
+        return _inventory(_brew())
+    if action == "ignore":
+        return _ignore(args["id"], args["enabled"])
+    if action == "clear_history" and args.get("confirmed") is True:
+        with _STATE:
+            atomic_json(_HISTORY, [])
+        return True
     if action == "favorite":
         return _favorite(args["id"], args["enabled"])
     if action == "updates":
@@ -436,10 +586,11 @@ def handle(action, args):
         if not brew:
             raise RuntimeError("Homebrew is required")
         installed = _inventory(brew, strict=True)["managed"]
+        ignored = _ignored()
         return {key: {"current": installed[key], "latest": latest}
-                for key, latest in _outdated(brew).items() if key in installed}
+                for key, latest in _outdated(brew).items() if key in installed and key not in ignored}
     if action in ("install", "upgrade", "fetch"):
-        return _packages(action, args["ids"])
+        return _packages(action, args["ids"], args.get("expected"))
     if action == "download" and args.get("confirmed") is True:
         return _packages(action, args["ids"])
     if action == "reinstall" and args.get("confirmed") is True and len(args["ids"]) == 1:
@@ -451,6 +602,10 @@ def handle(action, args):
             return dict(_PROGRESS)
     if action == "apps":
         return _apps()
+    if action == "formula_review":
+        return _formula_review(args["id"])
+    if action in ("formula_remove", "formula_reinstall"):
+        return _formula_change(action, args.get("review"), args.get("confirmed"))
     if action in ("open", "reveal"):
         target = _find(_apps(), args["id"])
         (open_path if action == "open" else reveal)(Path(target["path"]))

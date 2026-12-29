@@ -17,7 +17,7 @@
   const noHits = () => tr("No matches","Ничего не найдено","Keine Treffer","Aucun résultat","Sin resultados","没有结果");
   const scanLabel = () => tr("Scanning","Сканирование","Scan läuft","Analyse","Analizando","正在扫描");
   const skipped = () => tr("Skipped","Пропущено","Übersprungen","Ignorés","Omitidos","已跳过");
-  const masks = ["*.pdf","*.zip","ext:jpg;png","*.mp4","*.txt !draft"];
+  const masks = ["*.pdf","*.docx","*.zip","ext:jpg;png","*.mp4","*.txt !draft"];
   const paths = {
     lens:"M16 16l5 5 M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0Z",
     folder:"M3 19V5h7l2 3h9v11H3Z M3 11h18",
@@ -28,6 +28,7 @@
     reveal:"M3 18V5h7l2 3h9v3 M11 18H3 M20 16a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0Z M19 19l3 3",
     x:"M6 6l12 12M6 18 18 6",
     refresh:"M20 10a8 8 0 1 0-1 7M20 4v6h-6",
+    filters:"M4 7h6m4 0h6M4 17h3m4 0h9M10 5h4v4h-4zM7 15h4v4H7z",
     down:"M12 3v12 M7 10l5 5 5-5 M4 17v4h16v-4",
     desktop:"M3 4h18v13H3Z M12 17v3M8 21h8",
     arrow:"M8 5l7 7-7 7",
@@ -95,6 +96,9 @@
     .cf-volume progress {display:block;margin:7px 0}
     .cf-name-btn svg {flex:none}
     .cf-ask:focus-within>svg {stroke-width:2}
+    .cf-advanced {padding:8px 14px;display:flex;flex-wrap:wrap;gap:6px;border-bottom:1px solid var(--line)}
+    .cf-advanced select,.cf-advanced button {font-size:12px;padding:4px 7px;max-width:31%}
+    .cf-ask [aria-pressed=true] {color:var(--accent);background:var(--soft)}
     .cf-review-anchor {position:sticky;bottom:0;z-index:2}
     .cf-review {background:var(--card);padding:10px;border:1px solid var(--line);border-radius:12px;box-shadow:0 -4px 16px #1324370d}
     .cf-panel details summary {cursor:pointer;color:var(--muted);padding:5px 0}
@@ -121,25 +125,42 @@
     const origin = {mode:"search",quick};
     let path = params.path || "", kind = "all", selected = 0, items = [], offset = 0;
     let token = "", revision = 0, indexing = false, hint = "", timer, lastScan = 0, epoch = 0, omitted = 0;
+    let watching = "", polling = false;
     const $ = sel => root.querySelector(sel);
     const placeholder = tr("Find files, folders and apps","Файлы, папки и программы","Dateien, Ordner und Apps suchen","Fichiers, dossiers et apps","Archivos, carpetas y apps","搜索文件、文件夹和应用");
     const filters = [["all",all()],["app",apps()],["file",files()],["folder",folders()]];
+    const filterLabel = tr("Filters","Фильтры","Filter","Filtres","Filtros","筛选");
     root.innerHTML = `<div class="cf-search ${quick?"cf-quick":""}">
       <div class="cf-ask">${icon("lens",25)}
         <input aria-label="${placeholder}" placeholder="${placeholder}" role="combobox" aria-controls="cf-list" aria-expanded="true" spellcheck="false" autocomplete="off" maxlength="1024">
         ${ib("clear",tr("Clear","Очистить","Leeren","Effacer","Borrar","清空"),"x","Esc")}
+        ${ib("filters",filterLabel,"filters","⌘⇧F")}
         ${ib("refresh",refresh(),"refresh","⌘R")}
       </div>
       <div class="cf-chips">${filters.map(([id,text])=>`<button data-kind="${id}" aria-pressed="${kind===id}">${id==="all"?"":icon(id,14)}${text}</button>`).join("")}
         <button class="cf-location" data-action="choose" title="${choose()}">${icon("folder",15)}<span class="cf-cut"></span>⌄</button></div>
+      <div class="cf-advanced" hidden>
+        <select data-criterion="minimum" aria-label="${sizeLabel()}">${opts([[0,tr("Any size","Любой размер","Alle Größen","Toute taille","Cualquier tamaño","任意大小")],...[1048576,104857600,1073741824].map(n=>[n,"≥ "+fmt(n)])])}</select>
+        <select data-criterion="older" aria-label="${ageLabel()}">${pickAge([0,7,30,180,365])}</select>
+        <select data-criterion="sort" aria-label="${filterLabel}">${opts([["rank",tr("Relevance","По совпадению","Relevanz","Pertinence","Relevancia","相关性")],["name","A–Z"],["date",tr("Newest","Новые","Neueste","Récents","Recientes","最新")],["size","↓ "+sizeLabel()]])}</select>
+        ${ib("reset",tr("Reset","Сбросить","Zurücksetzen","Réinitialiser","Restablecer","重置"),"x")}
+      </div>
       <div id="cf-list" class="cf-results" role="listbox"></div>
       <div class="cf-foot"><span class="grow cf-cut"></span><span><kbd>↑↓</kbd></span><span><kbd>↩</kbd>${openLabel()}</span><span><kbd>⌘↩</kbd>Finder</span><span class="cf-help"><kbd>⌘C</kbd>${copyLabel()}</span></div>
     </div>`;
     const input = $(".cf-ask input"), results = $(".cf-results"), foot = $(".cf-foot .grow");
     const home = tr("Home","Домашняя папка","Benutzerordner","Dossier de départ","Inicio","个人目录");
+    const advanced=$(".cf-advanced"), toggle=$("[data-action=filters]");
+    const criteria=()=>Object.fromEntries([...advanced.querySelectorAll("select")].map(s=>[s.dataset.criterion,s.dataset.criterion==="sort"?s.value:Number(s.value)]));
+    const filtered=()=>Object.values(criteria()).some(value=>value!==0 && value!=="rank");
+    const showFilters=()=>{
+      advanced.hidden=!advanced.hidden;
+      toggle.setAttribute("aria-expanded",String(!advanced.hidden));
+    };
     const shortcuts = [
       ["Desktop",tr("Desktop","Рабочий стол","Schreibtisch","Bureau","Escritorio","桌面"),"desktop"],
       ["Documents",tr("Documents","Документы","Dokumente","Documents","Documentos","文稿"),"folder"],
+      ["Pictures",tr("Pictures","Изображения","Bilder","Images","Imágenes","图片"),"folder"],
       ["Downloads",tr("Downloads","Загрузки","Downloads","Téléchargements","Descargas","下载"),"down"]
     ];
     input.value = params.query || "";
@@ -210,17 +231,21 @@
     }
     async function search() {
       const version = ++revision, query = input.value.trim();
+      const filtersActive=filtered() && kind!=="app";
+      toggle.setAttribute("aria-pressed",String(filtersActive));
+      toggle.disabled=kind==="app";
+      if (kind==="app") advanced.hidden=true;
       $(".cf-ask [data-action=clear]").style.display = query ? "" : "none";
-      if (!query && kind !== "app") {
-        draw(shortcuts.map(([shortcut,name,symbol])=>({shortcut,name,symbol,path:"~/"+shortcut,folder:true})),3,version,true);
+      if (!query && kind !== "app" && !filtersActive) {
+        draw(shortcuts.map(([shortcut,name,symbol])=>({shortcut,name,symbol,path:"~/"+shortcut,folder:true})),shortcuts.length,version,true);
         return;
       }
       if (!token && !indexing && kind!=="app") index(true);
-      const matches = kind==="app" || kind==="all" ? await call("search",{query}) : [];
+      const matches = kind==="app" || (kind==="all" && !filtersActive) ? await call("search",{query}) : [];
       const applications = kind==="all" ? matches.slice(0,5) : matches;
       if (version!==revision || !root.isConnected) return;
       const snapshot=token;
-      const report = kind!=="app" && snapshot ? await call("list",{...origin,token:snapshot,view:"search",kind,query,sort:"rank",
+      const report = kind!=="app" && snapshot ? await call("list",{...origin,token:snapshot,view:"search",kind,query,...criteria(),
           offset:Math.max(0,offset-applications.length)}) : null;
       if (version!==revision || !root.isConnected) return;
       const listed = new Set(applications.map(a=>a.path));
@@ -237,6 +262,12 @@
       foot.textContent = hint;
       try {
         let status = await call("start",{...origin,path,reuse});
+        if (task!==epoch || !root.isConnected) return;
+        if (status.root && watching!==status.root) {
+          const enabled=await api("native.watchFiles",{path:status.root}).catch(()=>false);
+          if (task!==epoch || !root.isConnected) return;
+          watching=enabled?status.root:"";
+        }
         let lastPartial=0;
         while (status.phase==="scan") {
           if (!root.isConnected || task!==epoch) return;
@@ -245,7 +276,7 @@
           if (status.available && (!token || token===status.token) && Date.now()-lastPartial>1500) {
             token=status.token;
             lastPartial=Date.now();
-            if (input.value.trim() && kind!=="app") await search();
+            if ((input.value.trim() || filtered()) && kind!=="app") await search();
           }
           await sleep(350);
           if (task!==epoch || !root.isConnected) return;
@@ -280,9 +311,10 @@
       clearTimeout(timer);
       timer = setTimeout(search,75);
     };
+    advanced.onchange=()=>{offset=0;search()};
     root.onkeydown = async event => {
       const key = event.key, mod = event.metaKey || event.ctrlKey;
-      if (event.isComposing) return;
+      if (event.isComposing || event.target.tagName==="SELECT") return;
       if (key==="ArrowDown" || key==="ArrowUp") {
         event.preventDefault();
         select(selected+(key==="ArrowDown"?1:-1));
@@ -293,6 +325,8 @@
         event.preventDefault(); await activate("copy");
       } else if (mod && key.toLowerCase()==="r") {
         event.preventDefault(); await index(false);
+      } else if (mod && event.shiftKey && key.toLowerCase()==="f" && !toggle.disabled) {
+        event.preventDefault();showFilters();
       } else if (key==="Escape") {
         event.preventDefault();
         if (quick) await api("native.hide");
@@ -313,6 +347,10 @@
           await search();
         } else if (data.mask || data.action==="clear") {
           input.value=data.mask || "";offset=0;await search();
+        } else if (data.action==="filters") showFilters();
+        else if (data.action==="reset") {
+          advanced.querySelectorAll("select").forEach(s=>s.selectedIndex=0);
+          offset=0;await search();
         } else if (data.action==="refresh") await index(false);
         else if (data.action==="choose") {
           const picked = await pick("folder");
@@ -329,10 +367,28 @@
     await search();
     // Refresh only an index being actively used. The previous snapshot remains
     // searchable while the new scan is in flight.
-    const live = setInterval(()=>{
+    const live = setInterval(async ()=>{
       if (!root.isConnected) {clearInterval(live);return}
-      if (!indexing && kind!=="app" && token && input.value.trim() && document.hasFocus() && Date.now()-lastScan>180000) index(false);
-    },15000);
+      if (indexing || polling || kind==="app" || !token || !document.hasFocus() || (!input.value.trim() && !filtered())) return;
+      const previous=epoch;
+      polling=true;
+      try {
+        if (!watching) {
+          if (Date.now()-lastScan>180000) await index(false);
+          return;
+        }
+        const changes=await api("native.fileChanges",{path:watching});
+        if (previous!==epoch || !root.isConnected) return;
+        if (changes.rescan) {await index(false);return}
+        if (!changes.paths.length) return;
+        const update=await call("poll",{...origin,token,paths:changes.paths});
+        if (previous!==epoch || !root.isConnected) return;
+        if (update.rescan) await index(false);
+        else if (update.changed) await search();
+      } catch (_) {
+        if (previous===epoch) watching="";
+      } finally {polling=false}
+    },2200);
   });
 
 

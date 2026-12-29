@@ -87,6 +87,7 @@ def parse(payload):
     if not choices or len(choices) > 1000 or len(set(choices)) != len(choices):
         raise ValueError("Empty profile or repeated choices")
     labels = settings.labels()
+    codes = settings.choice_codes()
     result = {"values": {}, "ids": [], "skipped": []}
     seen = set()
     for token in choices:
@@ -104,6 +105,13 @@ def parse(payload):
                     raise ValueError("macOS uses a single appearance")
                 result["values"][key] = value
                 continue
+        elif kind == "mac":
+            setting, _, variant = key.partition(".")
+            if variant in codes.get(setting, ()):
+                if setting in result["values"]:
+                    raise ValueError("Conflicting choices")
+                result["values"][setting] = variant
+                continue
         elif kind in ("app", "package", "catalog", "msstore", "brew", "winutil"):
             match = store.resolve(key if kind == "winutil" else token)
             if match in store.CATALOG:
@@ -116,11 +124,15 @@ def parse(payload):
 
 
 def document(values, ids):
-    if (not isinstance(values, dict) or not all(k in settings.labels() and type(v) is bool
-                                                for k, v in values.items())
+    labels = settings.labels()
+    codes = settings.choice_codes()
+    if (not isinstance(values, dict) or not all(
+            (k in labels and type(v) is bool) or (k in codes and isinstance(v, str) and v in codes[k])
+            for k, v in values.items())
             or not all(i in store.CATALOG for i in _strings(ids)) or len(set(ids)) != len(ids)):
         raise ValueError("Unsupported choice")
-    choices = [("on:" if v else "off:") + k for k, v in values.items()]
+    choices = [f"mac:{k}.{v}" if k in codes else ("on:" if v else "off:") + k
+               for k, v in values.items()]
     choices += [("app:" if i in ("translate", "beam") else "brew:") + i for i in ids]
     if not 1 <= len(choices) <= 1000:
         raise ValueError("Select 1–1000 items")
@@ -134,7 +146,9 @@ def apply_profile(values, ids):
         if values:
             # Preserve exact preferences (including absent keys and custom sizes).
             # This transaction is independent of the Appearance page's Undo.
-            result["settings"] = settings.apply(values, backup=ROLLBACK)
+            flags = {k: v for k, v in values.items() if type(v) is bool}
+            choices = {k: v for k, v in values.items() if isinstance(v, str)}
+            result["settings"] = settings.apply(flags, backup=ROLLBACK, choices=choices)
         if ids:
             try:
                 result["apps"] = store.handle("install", {"ids": ids})
@@ -146,7 +160,11 @@ def apply_profile(values, ids):
 def handle(action, args):
     if action == "options":
         meta = settings.handle("options", {})
-        return {"labels": settings.labels(), "values": meta["values"], "groups": meta["groups"],
+        choices = meta["choices"]
+        return {"labels": {**meta["labels"], **{k: o["title"] for k, o in choices.items()}},
+                "values": {**meta["values"], **{k: o["value"] for k, o in choices.items()}},
+                "groups": {**meta["groups"], **{k: o["group"] for k, o in choices.items()}},
+                "codes": settings.choice_codes(),
                 "manual": meta["manual"],
                 "apps": {k: v["name"] for k, v in store.CATALOG.items()},
                 "mine": MINE.exists(), "undo": settings.undo_backup(ROLLBACK)}

@@ -32,18 +32,24 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
       - name: Test modules and JavaScript
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
         run: |
           build/python/bin/python3 -B -m unittest discover -s tests -v
           for file in web/*.js; do node --check "$file"; done
       - name: Package native app
         run: bash build.sh "$PWD/build/python"
-      - name: Test the packaged WebKit view and backend
+      - name: Install the archive and test WebKit with the installed backend
+        if: runner.environment == 'github-hosted'
         run: |
+          test ! -e /Applications/ClickNWin.app
+          ditto -x -k "build/ClickNWin-macOS-$(uname -m).zip" /Applications
+          codesign --verify --deep --strict /Applications/ClickNWin.app
           mkdir -p build/Example/Design
           for name in 'Design System.pdf' 'Design 2026.zip' 'Design overview.docx' 'Design palette.png'; do
             mkfile "$((RANDOM % 25000 + 135))k" "build/Example/$name"
           done
-          build/ClickNWin.app/Contents/MacOS/ClickNWin --smoke
+          /Applications/ClickNWin.app/Contents/MacOS/ClickNWin --smoke
       - uses: actions/upload-artifact@v4
         if: always() && matrix.arch == 'arm64'
         with:
@@ -56,3 +62,21 @@ jobs:
           path: Mac/build/ClickNWin-macOS-*.zip
           if-no-files-found: error
           compression-level: 0
+      - name: Test real macOS catalog installs, reinstalls and removal
+        if: runner.environment == 'github-hosted' && github.ref == 'refs/heads/macos'
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+          HOMEBREW_NO_AUTO_UPDATE: '1'
+          HOMEBREW_NO_INSTALL_CLEANUP: '1'
+          HOMEBREW_NO_AUTOREMOVE: '1'
+          HOMEBREW_NO_ANALYTICS: '1'
+        run: /Applications/ClickNWin.app/Contents/Resources/python/bin/python3 -I -B tests/live_install.py
+      - name: Validate published macOS applications without launching them
+        if: "!cancelled() && runner.environment == 'github-hosted' && github.ref == 'refs/heads/macos'"
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if test -x /Applications/ClickNWin.app/Contents/Resources/python/bin/python3; then
+            /Applications/ClickNWin.app/Contents/Resources/python/bin/python3 -I -B tests/live_install.py --author
+          fi

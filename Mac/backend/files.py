@@ -212,6 +212,10 @@ class _Cancelled(Exception):
     pass
 
 
+class _Rescan(Exception):
+    """A live update would block the launcher. Rebuild in a background job."""
+
+
 class _Scan:
     """A private temporary database. No names survive application exit.
 
@@ -236,6 +240,8 @@ class _Scan:
         self.db = None
         self.available = False
         self.last = 0
+        self.deadline = 0
+        self.finished = 0
         self.guard = threading.RLock()
         self.links = set()
         self.apps = set()
@@ -244,12 +250,15 @@ class _Scan:
     def check(self):
         if self.cancel.is_set():
             raise _Cancelled()
+        if self.deadline and time.monotonic() > self.deadline:
+            raise _Rescan()
 
     def status(self):
         return dict(token=self.token, root=str(self.root), phase=self.phase,
                     error=self.error, checked=self.checked, hashed=self.hashed,
                     skipped=self.skipped, samples=list(self.samples), recent=self.recent,
-                    busy=self.busy, started=self.started, available=self.available)
+                    busy=self.busy, started=self.started, finished=self.finished,
+                    available=self.available)
 
     def skip(self, path, why):
         self.skipped += 1
@@ -282,6 +291,12 @@ class _Scan:
         here = self.last
         with self.guard:
             self.db.execute("INSERT INTO dirs VALUES (?, ?)", (here, str(path)))
+            if self.mode == "search" and _fold(path.name).endswith(_BUNDLES):
+                # Finder packages are a single launchable search result. Only
+                # FreeSpace needs to count the directory tree inside each one.
+                self.db.execute(_INSERT, (here, container, path.name, _fold(path.name),
+                                          "", 1, 0, 0, 0, info.st_mtime, _stamp(info), here, 0))
+                return 0, 0, 0
         before = self.skipped
         size = disk = count = 0
         batch = []
@@ -355,7 +370,8 @@ class _Scan:
                     count += 1
                     batch.append((self.last, here, name, fold, os.path.splitext(fold)[1],
                                   0, item.st_size, allocated, 1, item.st_mtime,
-                                  _stamp(item) if item.st_nlink == 1 else "", self.last, 0))
+                                  _stamp(item) if item.st_nlink == 1 or self.mode == "search" else "",
+                                  self.last, 0))
                     if len(batch) >= 512:
                         with self.guard:
                             self.db.executemany(_INSERT, batch)
@@ -409,6 +425,7 @@ class _Scan:
         db.executescript("""
             PRAGMA journal_mode=OFF;
             PRAGMA synchronous=OFF;
+            PRAGMA cache_size=-16384;
             CREATE TABLE dirs(dir_id INTEGER PRIMARY KEY,parent TEXT);
             CREATE TABLE entries(id INTEGER PRIMARY KEY,container INTEGER,name TEXT,
                 folded TEXT,ext TEXT,folder INTEGER,size INTEGER,disk INTEGER,
@@ -439,12 +456,17 @@ class _Scan:
             self.walk(self.root, self.root.lstat())
         self.links.clear()
         self.check()
-        if self.mode != "search":
+        with self.guard:
             db.execute("CREATE INDEX children ON entries(container)")
+            if self.mode == "search":
+                db.execute("CREATE UNIQUE INDEX path_lookup ON dirs(parent)")
+                db.execute("CREATE INDEX extension_lookup ON entries(ext) WHERE folder=0")
         if self.mode == "duplicates":
             self.find_copies()
         with self.guard:
             db.commit()
+            if self.mode == "search":
+                db.execute("PRAGMA journal_mode=MEMORY").fetchone()
         self.check()
 
     def worker(self):
@@ -453,6 +475,7 @@ class _Scan:
             with _lock:
                 self.check()
                 _ready[self.channel] = self
+                self.finished = time.time()
                 self.phase = "ready"
         except _Cancelled:
             self.phase = "cancelled"
@@ -479,6 +502,133 @@ def _row(scan, entry):
     if not row:
         raise ValueError("Item unavailable. Refresh the index.")
     return row
+
+
+def _drop_subtree(scan, item):
+    """Delete index rows only, preserving the IDs of all other search hits."""
+    if item["folder"]:
+        rows = scan.db.execute("""
+            WITH RECURSIVE tree(id,folder) AS (
+                SELECT ?,1 UNION ALL SELECT e.id,e.folder FROM entries e
+                JOIN tree t ON t.id=e.container WHERE t.folder=1)
+            SELECT id,folder FROM tree LIMIT 5001""", (item["id"],)).fetchall()
+        if len(rows) > 5000:
+            raise _Rescan()
+        scan.db.executemany("DELETE FROM dirs WHERE dir_id=?",
+                            ((r["id"],) for r in rows if r["folder"]))
+        scan.db.executemany("DELETE FROM entries WHERE id=?", ((r["id"],) for r in rows))
+    else:
+        scan.db.execute("DELETE FROM entries WHERE id=?", (item["id"],))
+
+
+def _sync_directory(scan, path):
+    """Apply one FSEvents directory notification to a completed search index."""
+    db = scan.db
+    directory = db.execute("""
+        SELECT e.* FROM entries e JOIN dirs ON e.id=dir_id WHERE parent=?
+    """, (str(path),)).fetchone()
+    if not directory or _fold(path.name).endswith(_BUNDLES):
+        return False
+    here = directory["id"]
+    info = path.lstat()
+    if (_linked(info) or not stat.S_ISDIR(info.st_mode) or
+            _stamp(info).split(":")[:2] != directory["stamp"].split(":")[:2]):
+        raise _Rescan()
+    old = {r["name"]: r for r in db.execute(
+        "SELECT * FROM entries WHERE container=? LIMIT 10001", (here,))}
+    if len(old) > 10000:
+        raise _Rescan()
+    changed = False
+    depth = len(path.parts) - len(scan.root.parts)
+    with scan._entries(path, None, info) as (entries, parent):
+        for entry in entries:
+            scan.check()
+            name, folded = entry.name, _fold(entry.name)
+            name.encode("utf-8")
+            item = os.lstat(entry.path) if os.name == "nt" else entry.stat(follow_symlinks=False)
+            if (_linked(item) or folded in _TRASH or getattr(item, "st_flags", 0) & 0x40000000
+                    or not (stat.S_ISDIR(item.st_mode) or stat.S_ISREG(item.st_mode))):
+                continue
+            if scan.root == Path("/") and (
+                    (path == scan.root and name in ("dev", "Volumes")) or
+                    (path == Path("/System") and name == "Volumes")):
+                continue
+            previous = old.pop(name, None)
+            stamp = _stamp(item)
+            folder = stat.S_ISDIR(item.st_mode)
+            if previous:
+                if previous["folder"] == folder and (
+                        stamp == previous["stamp"] or
+                        (folder and stamp.split(":")[:2] == previous["stamp"].split(":")[:2])):
+                    continue
+                _drop_subtree(scan, previous)
+            changed = True
+            if folder:
+                scan.walk(path / name, item, here, parent, depth + 1)
+            else:
+                scan.last += 1
+                blocks = getattr(item, "st_blocks", None)
+                disk = item.st_size if blocks is None else blocks * 512
+                db.execute(_INSERT, (scan.last, here, name, folded, os.path.splitext(folded)[1],
+                                     0, item.st_size, disk, 1, item.st_mtime, stamp, scan.last, 0))
+    for previous in old.values():
+        scan.check()
+        _drop_subtree(scan, previous)
+        changed = True
+    if changed:
+        totals = db.execute("""
+            SELECT coalesce(sum(size),0),coalesce(sum(disk),0),coalesce(sum(count),0)
+            FROM entries WHERE container=?""", (here,)).fetchone()
+        db.execute("""
+            WITH RECURSIVE ancestors(id) AS (
+                SELECT ? UNION ALL SELECT e.container FROM entries e JOIN ancestors a
+                ON e.id=a.id WHERE e.container>0)
+            UPDATE entries SET size=size+?,disk=disk+?,count=count+?,last=?
+            WHERE id IN (SELECT id FROM ancestors)
+            """, (here, totals[0] - directory["size"], totals[1] - directory["disk"],
+                  totals[2] - directory["count"], scan.last))
+        db.execute("UPDATE entries SET modified=?,stamp=? WHERE id=?",
+                   (info.st_mtime, _stamp(info), here))
+    return changed
+
+
+def _poll(scan, paths):
+    if scan.mode != "search" or scan.phase != "ready" or not isinstance(paths, list):
+        raise ValueError("A completed search index is required")
+    if len(paths) > 500:
+        return dict(rescan=True)
+    affected = set()
+    for raw in paths:
+        path = Path(raw)
+        if ".." in path.parts or path != scan.root and scan.root not in path.parents:
+            raise ValueError("The notification is outside this search root")
+        # A rename may notify us about a vanished or not-yet-indexed child.
+        # Start from its nearest known, still accessible parent in that case.
+        while path != scan.root:
+            exists = scan.db.execute("SELECT 1 FROM dirs WHERE parent=?", (str(path),)).fetchone()
+            if exists and not path.is_symlink() and path.is_dir():
+                break
+            path = path.parent
+        affected.add(path)
+    previous = scan.last, scan.checked, scan.skipped, list(scan.samples)
+    changed = False
+    scan.deadline = time.monotonic() + 0.4
+    try:
+        # Keep the old snapshot intact on races, event storms or large imports.
+        # New rows get monotonically increasing IDs even for same-name changes.
+        with scan.db:
+            for path in sorted(affected, key=lambda p: len(p.parts)):
+                scan.check()
+                if _sync_directory(scan, path):
+                    changed = True
+            scan.check()
+        return dict(rescan=False, changed=changed)
+    except (_Rescan, OSError, UnicodeError, sqlite3.Error):
+        scan.last, scan.checked, scan.skipped, scan.samples = previous
+        return dict(rescan=True)
+    finally:
+        scan.deadline = 0
+        scan.links.clear()
 
 
 def _roots(scan):
@@ -511,6 +661,12 @@ def _list(scan, args):
     measure = "disk" if args.get("disk") is True else "size"
     view = args.get("view", "tree")
     clauses, values = ["id>? AND id<=?"], [scope, folder["last"]]
+    if scan.mode == "search" and scope != 1:
+        # Live updates append new descendants beyond their original DFS range.
+        clauses = ["""container IN (WITH RECURSIVE below(id) AS (
+            SELECT ? UNION ALL SELECT e.id FROM entries e JOIN below b
+            ON e.container=b.id WHERE e.folder=1) SELECT id FROM below)"""]
+        values = [scope]
     source = _FROM
     fields = "e.*,parent"
     if view == "tree":
@@ -808,7 +964,7 @@ def handle(action, args):
     if action == "search":
         return _search_apps(args.get("query", ""))
     if action in ("reveal", "open", "copy") and "shortcut" in args:
-        if args["shortcut"] not in ("Desktop", "Documents", "Downloads"):
+        if args["shortcut"] not in ("Desktop", "Documents", "Downloads", "Pictures"):
             raise ValueError("Invalid shortcut")
         return _perform(action, _plain_folder(Path.home() / args["shortcut"]))
     if action in ("reveal", "open", "copy") and "app" in args:
@@ -841,6 +997,8 @@ def handle(action, args):
     channel = "quick" if mode == "search" and args.get("quick") else mode
     if action == "start":
         root = Path.home() if mode == "clean" else _plain_folder(args.get("path") or Path.home())
+        if mode == "duplicates" and any(_fold(p).endswith(_BUNDLES) for p in root.parts):
+            raise ValueError("Choose a folder outside a Finder package")
         with _lock:
             current = _active.get(channel)
             if current and current.phase in ("scan", "hash"):
@@ -873,6 +1031,8 @@ def handle(action, args):
             raise ValueError("Refresh the index")
         if action == "list":
             return _list(scan, args)
+        if action == "poll":
+            return _poll(scan, args.get("paths"))
         if action == "roots":
             return _roots(scan)
         if action in ("reveal", "open", "copy"):

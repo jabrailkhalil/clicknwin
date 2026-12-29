@@ -37,9 +37,25 @@ class Profiles(unittest.TestCase):
 
     def test_roundtrip_full_catalog(self):
         values = {k: i % 2 == 0 for i, k in enumerate(settings.labels())}
+        values.update({k: codes[-1] for k, codes in settings.choice_codes().items()})
         ids = list(store.CATALOG)
         encoded = json.dumps(profiles.document(values, ids)).encode()
         self.assertEqual(profiles.parse(encoded), {"values": values, "ids": ids, "skipped": []})
+
+    def test_choice_codes_are_checked_on_import_and_export(self):
+        for key, codes in settings.choice_codes().items():
+            for code in codes:
+                token = "mac:" + key + "." + code
+                exported = profiles.document({key: code}, [])
+                self.assertEqual(exported["choices"], [token])
+                self.assertEqual(profiles.parse(json.dumps(exported).encode())["values"], {key: code})
+            for bad in (False, None, "arbitrary", ["blue"]):
+                with self.assertRaises(ValueError):
+                    profiles.apply_profile({key: bad}, [])
+        self.assertEqual(profiles.parse(b'{"clicknwin":3,"choices":["mac:accent.unknown"]}')["skipped"],
+                         ["mac:accent.unknown"])
+        with self.assertRaises(ValueError):
+            profiles.parse(b'{"clicknwin":3,"choices":["mac:accent.blue","mac:accent.red"]}')
 
     def test_bad_profile(self):
         for document in (b'{"clicknwin":3,"choices":[]}', b'{"clicknwin":3,"choices":["app:../../bad"]}',
@@ -68,7 +84,7 @@ class Profiles(unittest.TestCase):
                 profiles.github_path(value)
 
     def test_restore_point_saved_before_changes(self):
-        state = {"taskbar-small": 58}
+        state = {"taskbar-small": 58, "highlight": "custom", "accent": 0}
         def update(key, value):
             self.assertTrue(profiles.ROLLBACK.exists())
             state[key] = value
@@ -76,11 +92,14 @@ class Profiles(unittest.TestCase):
              patch.object(settings, "_read", side_effect=lambda keys: {k:state[k] for k in keys}), \
              patch.object(settings, "_write", side_effect=update), \
              patch.object(store, "handle", side_effect=RuntimeError("No Homebrew")):
-            payload = profiles.apply_profile({"taskbar-small": True}, ["firefox"])
+            payload = profiles.apply_profile({"taskbar-small": True, "highlight": "blue", "accent": "default"},
+                                             ["firefox"])
             self.assertEqual(payload["appError"], "No Homebrew")
             self.assertEqual(state["taskbar-small"], 32)
+            self.assertIsNone(state["accent"])
+            self.assertIn("Blue", state["highlight"])
             profiles.handle("undo", {"expected": payload["settings"]["changed"]})
-            self.assertEqual(state["taskbar-small"], 58)
+            self.assertEqual(state, {"taskbar-small": 58, "highlight": "custom", "accent": 0})
 
 
 class Tools(unittest.TestCase):

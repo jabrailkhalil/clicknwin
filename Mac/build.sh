@@ -39,7 +39,7 @@ for n in 16 32 128 256 512; do
 done
 iconutil --convert icns -o "$res/AppIcon.icns" "$stage/AppIcon.iconset"
 xcrun swiftc -swift-version 5 -O -target "$arch-apple-macos13.0" -framework AppKit -framework WebKit \
-    -framework Carbon -framework ServiceManagement -framework UniformTypeIdentifiers \
+    -framework Carbon -framework CoreServices -framework ServiceManagement -framework UniformTypeIdentifiers \
     native/*.swift -o "$contents/MacOS/ClickNWin"
 codesign --force --sign - "$app"
 codesign --verify --strict "$app"

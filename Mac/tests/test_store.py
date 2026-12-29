@@ -27,7 +27,7 @@ class StoreTests(unittest.TestCase):
         self.lib.mkdir()
         stubs = patch.multiple(store, _ROOTS=(self.apps,), _LIBRARY=self.lib,
                                _HISTORY=self.root / "history.json", _REVIEWS={},
-                               _FAVORITES=self.root / "stars.json")
+                               _FAVORITES=self.root / "stars.json", _IGNORED=self.root / "ignored.json")
         stubs.start()
         self.addCleanup(stubs.stop)
         self.brew = self.stub("_brew", return_value="/opt/homebrew/bin/brew")

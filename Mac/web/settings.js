@@ -24,6 +24,8 @@
     '.pref-changes{position:sticky;bottom:0;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;box-shadow:0 3px 20px #0001;z-index:2}',
     '.pref-report{max-height:420px;white-space:pre-wrap;overflow:auto;overflow-wrap:anywhere}',
     '.pref-path{overflow-wrap:anywhere;user-select:text}',
+    '.pref-dot{display:inline-block;width:14px;height:14px;border:1px solid var(--line);border-radius:50%;flex:none}',
+    '.pref-choice select{min-width:145px;max-width:55%}',
     '.pref-tools button[aria-pressed=true]{color:var(--accent);background:var(--soft);border-color:var(--accent)}'
   ].join('\n');
   document.head.append(style);
@@ -42,6 +44,14 @@
     recovery:'Recovery|Восстановление|Wiederherstellung|Récupération|Recuperación|恢复'
   };
   const labels = {
+    'finder-view':'Вид по умолчанию в Finder|Standardansicht im Finder|Présentation du Finder|Vista del Finder|访达默认显示方式',
+    'dock-position':'Положение Dock|Dock-Position|Position du Dock|Posición del Dock|程序坞位置',
+    accent:'Акцентный цвет|Akzentfarbe|Couleur d’accentuation|Color de contraste|强调色',
+    highlight:'Цвет выделения|Auswahlfarbe|Couleur de surbrillance|Color de resalte|高亮颜色',
+    'finder-tabs':'Открывать папки во вкладках вместо окон|Ordner in Tabs öffnen|Ouvrir les dossiers dans des onglets|Abrir carpetas en pestañas|在标签页中打开文件夹',
+    'finder-quit':'Добавить команду «Завершить» в Finder|Beenden im Finder-Menü anzeigen|Afficher Quitter dans le Finder|Mostrar Salir en Finder|在访达中显示退出命令',
+    'dock-dim':'Затемнять значки скрытых программ|Ausgeblendete Apps abdunkeln|Estomper les apps masquées|Atenuar apps ocultas|淡化隐藏应用',
+    'dock-active':'Показывать только запущенные программы|Nur aktive Apps anzeigen|Afficher les apps en cours|Mostrar solo apps abiertas|仅显示运行中的应用',
     extensions:'Расширения файлов|Dateiendungen|Extensions de fichier|Extensiones de archivo|文件扩展名',
     hidden:'Скрытые файлы|Versteckte Dateien|Fichiers masqués|Archivos ocultos|隐藏文件',
     pc:'Новое окно открывает «Компьютер» вместо домашней папки|Computer statt Benutzerordner öffnen|Ordinateur au lieu du dossier de départ|Ordenador en vez de carpeta personal|新窗口打开电脑而非个人文件夹',
@@ -81,6 +91,24 @@
   };
   const title = (id, en) => labels[id] ? tr(en, ...labels[id].split('|')) : en;
   window.settingTitle = title;
+  const variants = {
+    default:'System default|Системный|Systemstandard|Par défaut|Por omisión|系统默认',
+    custom:'Custom|Другой|Benutzerdefiniert|Personnalisé|Personalizado|自定',
+    icons:'Icons|Значки|Symbole|Icônes|Iconos|图标',
+    list:'List|Список|Liste|Liste|Lista|列表',
+    columns:'Columns|Колонки|Spalten|Colonnes|Columnas|分栏',
+    gallery:'Gallery|Галерея|Galerie|Galerie|Galería|画廊',
+    left:'Left|Слева|Links|À gauche|Izquierda|左侧',
+    bottom:'Bottom|Снизу|Unten|En bas|Abajo|底部',
+    right:'Right|Справа|Rechts|À droite|Derecha|右侧',
+    blue:'Blue|Синий|Blau|Bleu|Azul|蓝色', purple:'Purple|Фиолетовый|Lila|Violet|Morado|紫色',
+    pink:'Pink|Розовый|Rosa|Rose|Rosa|粉色', red:'Red|Красный|Rot|Rouge|Rojo|红色',
+    orange:'Orange|Оранжевый|Orange|Orange|Naranja|橙色', yellow:'Yellow|Жёлтый|Gelb|Jaune|Amarillo|黄色',
+    green:'Green|Зелёный|Grün|Vert|Verde|绿色', graphite:'Graphite|Графит|Graphit|Graphite|Grafito|石墨色'
+  };
+  const colors = {blue:'#087afa', purple:'#9e50cc', pink:'#ed388c', red:'#f84435', orange:'#f99013',
+                  yellow:'#f8c335', green:'#45ad54', graphite:'#86868a'};
+  const choiceName = window.settingChoice = code => L(variants[code] || variants.custom);
   const act = {
     folders:'Folder icons|Значки папок|Ordnersymbole|Icônes des dossiers|Iconos de carpetas|文件夹图标',
     image:'Set wallpaper…|Выбрать обои…|Hintergrundbild…|Choisir un fond…|Elegir fondo…|选取墙纸…',
@@ -195,7 +223,7 @@
     page(section, async (root, params = {}) => {
       const pending = new Map(), tabs = Object.keys(items);
       let active = tabs.includes(params.tab) ? params.tab : tabs[0];
-      let meta = {values:{},groups:{},labels:{},undo:[]};
+      let meta = {values:{},groups:{},labels:{},choices:{},undo:[]};
       root.innerHTML = `<div class="toolbar"><input class="grow" type="search" placeholder="${search()}"><button>${refresh()}</button><button hidden>${undo()}</button></div>
         <div class="toolbar pref-tools"></div><div class="pref-content"></div>
         <div class="pref-changes" hidden><div class="row"><strong class="grow"></strong><button>${L('Reset|Сбросить|Zurücksetzen|Réinitialiser|Restablecer|重置')}</button><button class="primary">${apply()}</button></div></div>`;
@@ -203,7 +231,7 @@
       const body = root.querySelector('.pref-content'), bar = root.querySelector('.pref-changes');
       const [reload, revert, reset, commit] = root.querySelectorAll('button');
       input.value = params.query || '';
-      const name = key => title(key, meta.labels[key]);
+      const name = key => title(key, meta.labels[key] || meta.choices?.[key]?.title || key);
       const staged = () => {
         bar.hidden = !pending.size;
         bar.querySelector('strong').textContent = L('Changes|Изменений|Änderungen|Modifications|Cambios|更改') + ' · ' + pending.size;
@@ -216,21 +244,33 @@
           if (!q && group !== active) continue;
           const all = matches(L(names[group]));
           const keys = Object.keys(meta.values).filter(k => meta.groups[k] === group && (all || matches(name(k) + ' ' + k + ' ' + meta.labels[k])));
+          const choices = Object.keys(meta.choices || {}).filter(k => meta.choices[k].group === group &&
+            (all || matches(name(k) + ' ' + k + ' ' + meta.choices[k].title)));
           const actions = tools.split(' ').map(tool => [tool, L(act[tool.replace(':','')])]).filter(([tool, label]) => all || matches(tool + ' ' + label));
-          if (!keys.length && !actions.length && !(group === 'network' && matches('DNS'))) continue;
+          if (!keys.length && !choices.length && !actions.length && !(group === 'network' && matches('DNS'))) continue;
           const card = document.createElement('div');
           card.className = 'card';
           card.innerHTML = `<h3>${L(names[group])}</h3>
             <div class="pref-actions">${actions.map(([tool, label]) =>
               `<button data-tool="${tool}">${label}<span class="muted">${tool.startsWith(':')?'⌄':'↗'}</span></button>`).join('')}</div>
             <div class="pref-output"></div>
+            ${choices.map(key => {
+              const {value,codes} = meta.choices[key];
+              const selected = pending.get(key) ?? value;
+              return `<label class="item pref-choice"><span class="grow ${pending.has(key)?'pref-staged':''}">${esc(name(key))}</span>
+                <i class="pref-dot" style="background:${colors[selected] || 'transparent'}" ${colors[selected]?'':'hidden'}></i>
+                <select data-key="${key}">
+                ${value===null?`<option value="" ${!selected?'selected':''}>${choiceName(null)}</option>`:''}
+                ${codes.map(v=>`<option value="${esc(v)}" ${v===selected?'selected':''}>${choiceName(v)}</option>`).join('')}
+                </select></label>`;
+            }).join('')}
             ${keys.map(key => {
               const auto = key === 'app-theme' && !meta.manual;
               return `<label class="item"><span class="grow ${pending.has(key)?'pref-staged':''}">${esc(name(key))}
                 ${auto ? '<small> · Auto</small>' : ''}</span><input class="pref-switch" type="checkbox" role="switch" data-key="${key}"
                 ${(pending.get(key) ?? meta.values[key]) ? 'checked':''} ${auto?'disabled':''}></label>`;
             }).join('')}
-            ${keys.length?`<p class="muted small">${L('Some settings take effect the next time you sign in.|Часть настроек вступит в силу после следующего входа.|Einige Änderungen greifen nach erneuter Anmeldung.|Certaines modifications nécessitent une reconnexion.|Algunos ajustes requieren volver a iniciar sesión.|部分设置会在下次登录后生效。')}</p>`:''}`;
+            ${keys.length || choices.length?`<p class="muted small">${L('Some settings take effect the next time you sign in.|Часть настроек вступит в силу после следующего входа.|Einige Änderungen greifen nach erneuter Anmeldung.|Certaines modifications nécessitent une reconnexion.|Algunos ajustes requieren volver a iniciar sesión.|部分设置会在下次登录后生效。')}</p>`:''}`;
           body.append(card);
           if (group === 'network' && (all || matches('DNS'))) {
             const box = document.createElement('div');
@@ -290,8 +330,15 @@
       body.onchange = e => {
         const key = e.target.dataset.key;
         if (!key) return;
-        if (meta.values[key] === e.target.checked) pending.delete(key);
-        else pending.set(key, e.target.checked);
+        const choice = meta.choices?.[key];
+        const next = choice ? (e.target.value || null) : e.target.checked;
+        if ((choice ? choice.value : meta.values[key]) === next) pending.delete(key);
+        else pending.set(key,next);
+        if (choice) {
+          const swatch=e.target.closest('label').querySelector('.pref-dot');
+          swatch.hidden=!colors[next];
+          swatch.style.background=colors[next]||'transparent';
+        }
         e.target.closest('label').querySelector('span').classList.toggle('pref-staged', pending.has(key));
         staged();
       };
@@ -308,8 +355,13 @@
         } finally { reset.disabled = commit.disabled = reload.disabled = revert.disabled = false; }
       };
       commit.onclick = async () => {
-        const text = [...pending].map(([key,v]) => name(key) + ' → ' + yes(v)).join('\n');
-        if (await ask(apply(), text, apply())) await change('apply',{values:Object.fromEntries(pending)});
+        const values={}, choices={};
+        const text = [...pending].map(([key,v]) => {
+          const choice = meta.choices?.[key];
+          (choice ? choices : values)[key] = v;
+          return name(key) + ' → ' + (choice ? choiceName(v) : yes(v));
+        }).join('\n');
+        if (await ask(apply(), text, apply())) await change('apply',{values,choices});
       };
       revert.onclick = async () => {
         if (await ask(undo(), meta.undo.map(name).join('\n'),undo())) await change('undo',{expected:meta.undo});

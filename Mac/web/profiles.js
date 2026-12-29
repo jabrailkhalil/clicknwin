@@ -31,6 +31,8 @@
     const meta=await api("profile.options");
     const keys=Object.keys(meta.values);
     const label=k=>settingTitle(k,meta.labels[k]);
+    const showValue=(k,v)=>meta.codes[k]?settingChoice(v):w(v?"on":"off");
+    const readValue=(k,v)=>meta.codes[k]?v:v==="1";
     const presetButtons=Object.keys(presetNames).filter(k=>k==="undo"?meta.undo.length:k!=="mine"||meta.mine);
     root.innerHTML=`<div class="toolbar"><button data-act="open">${w("load")}</button><button data-act="github">GitHub</button>
       ${presetButtons.map(k=>`<button data-act="${k}">${L(presetNames[k])}</button>`).join("")}</div>
@@ -66,14 +68,21 @@
       get("#prefs").innerHTML=ordered.map(k=>{
         const current=meta.values[k],v=enable.get(k)??current;
         const disabled=k==="app-theme"&&!meta.manual;
-        return `<div class="item"><label class="row grow"><input type="checkbox" data-pref="${k}" ${enable.has(k)?"checked":""} ${disabled?"disabled":""}>
-          <span>${esc(label(k))}</span></label><small>${disabled?"Auto":w(current?"on":"off")} →</small>
-          <select aria-label="${esc(label(k))}" data-value="${k}" ${disabled?"disabled":""}><option value="1" ${v?"selected":""}>${w("on")}</option><option value="0" ${v?"":"selected"}>${w("off")}</option></select></div>`;
+        const options=meta.codes[k]
+          ? (v===null?`<option value="" selected disabled>${esc(settingChoice(null))}</option>`:"")+
+            meta.codes[k].map(code=>`<option value="${code}" ${v===code?"selected":""}>${esc(settingChoice(code))}</option>`).join("")
+          : `<option value="1" ${v?"selected":""}>${w("on")}</option><option value="0" ${v?"":"selected"}>${w("off")}</option>`;
+        return `<div class="item"><label class="row grow"><input type="checkbox" data-pref="${k}" ${enable.has(k)?"checked":""} ${disabled||v===null?"disabled":""}>
+          <span>${esc(label(k))}</span></label><small>${disabled?"Auto":esc(showValue(k,current))} →</small>
+          <select aria-label="${esc(label(k))}" data-value="${k}" ${disabled?"disabled":""}>${options}</select></div>`;
       }).join("");
       drawApps();count();
     };
     function load(data) {
       enable=new Map(Object.entries(data.values));
+      for(const [key,value] of enable)if(value===null){
+        enable.delete(key);data.skipped.push(label(key)+" · "+settingChoice(null));
+      }
       if(!meta.manual && enable.delete("app-theme"))data.skipped.push("app-theme · Auto");
       apps=new Set(data.ids);
       get("#filter").value="";
@@ -88,8 +97,12 @@
     root.onchange=e=>{
       const el=e.target,{app,pref,value}=el.dataset;
       if(app)el.checked?apps.add(app):apps.delete(app);
-      if(pref)el.checked?enable.set(pref,get(`[data-value="${pref}"]`).value==="1"):enable.delete(pref);
-      if(value){enable.set(value,el.value==="1");get(`[data-pref="${value}"]`).checked=true}
+      if(pref)el.checked?enable.set(pref,readValue(pref,get(`[data-value="${pref}"]`).value)):enable.delete(pref);
+      if(value){
+        enable.set(value,readValue(value,el.value));
+        const check=get(`[data-pref="${value}"]`);
+        check.disabled=false;check.checked=true;
+      }
       count();
     };
     async function perform(mode) {
@@ -134,7 +147,7 @@
         toast(await api("profile.save",{...payload,mine,path}));
         if(mine)go("profiles",{mode:"mine"});
       } else if(mode==="apply"){
-        const details=[...enable].map(([k,v])=>label(k)+" → "+w(v?"on":"off"));
+        const details=[...enable].map(([k,v])=>label(k)+" → "+showValue(k,v));
         if(apps.size)details.push("\n"+w("install"),...[...apps].map(id=>meta.apps[id]+" · "+source(id)));
         if(!await ask(title(),details.join("\n"),applyText()))return;
         const result=await api("profile.apply",payload);

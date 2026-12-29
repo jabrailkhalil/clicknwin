@@ -12,6 +12,8 @@ final class Launcher: NSPanel {
 final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithReply, WKNavigationDelegate, NSWindowDelegate {
     private let resources = Bundle.main.resourceURL!
     private let backend = Backend()
+    private let mainWatch = FileWatch()
+    private let quickWatch = FileWatch()
     private var window: NSWindow!
     private var main: WKWebView!
     private var panel: Launcher?
@@ -391,6 +393,8 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRepl
 
     func applicationWillTerminate(_ notification: Notification) {
         if let key = hotKey { UnregisterEventHotKey(key) }
+        mainWatch.stop()
+        quickWatch.stop()
         backend.stop()
     }
 
@@ -426,6 +430,11 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRepl
             return
         }
         switch name {
+        case "native.watchFiles", "native.fileChanges":
+            guard let path = args["path"] as? String else { reply(nil, "Missing folder"); return }
+            let watcher = web === quick ? quickWatch : mainWatch
+            if name == "native.watchFiles" { reply(watcher.start(path), nil) }
+            else { reply(watcher.take(path), nil) }
         case "native.pick": choose(args, in: web, reply: reply)
         case "native.shortcut": saveShortcut(reply)
         case "native.quick": showQuick(); reply(true, nil)

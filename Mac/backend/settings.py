@@ -5,14 +5,21 @@ domain, AppleScript source, or launch path is taken from a profile.
 """
 import ipaddress
 import json
+import os
+import platform
 import plistlib
 import re
+import secrets
+import stat
+import subprocess
 import threading
 import time
 import xml.etree.ElementTree as ET
 from collections import Counter
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
+from xml.parsers.expat import ExpatError
 
 from .common import DATA, atomic_json, atomic_write, run
 
@@ -50,6 +57,8 @@ _options = {
     "finder-first": Preference("Keep folders on top when sorting by name", "finder", _finder, "_FXSortFoldersFirst"),
     "finder-local": Preference("Search the current folder instead of This Mac", "finder", _finder, "FXDefaultSearchScope", "SCcf", "SCev"),
     "finder-title": Preference("Show full path in window title", "finder", _finder, "_FXShowPosixPathInTitle"),
+    "finder-tabs": Preference("Open folders in tabs instead of windows", "finder", _finder, "FinderSpawnTab", default=True),
+    "finder-quit": Preference("Show Quit in the Finder menu", "finder", _finder, "QuitMenuItem"),
     "app-theme": Preference("Dark appearance", "desktop", _global, "AppleInterfaceStyle", "Dark", None),
     "desktop-icons": Preference("Show desktop icons", "desktop", _finder, "CreateDesktop", default=True),
     "desktop-hd": Preference("Hard disks on desktop", "desktop", _finder, "ShowHardDrivesOnDesktop"),
@@ -65,6 +74,8 @@ _options = {
     "dock-effects": Preference("Animate opening applications", "dock", _dock, "launchanim", default=True),
     "dock-minimize": Preference("Minimize windows into application icon", "dock", _dock, "minimize-to-application"),
     "dock-scale": Preference("Scale effect instead of Genie", "dock", _dock, "mineffect", "scale", "genie"),
+    "dock-dim": Preference("Dim hidden applications", "dock", _dock, "showhidden"),
+    "dock-active": Preference("Show only running applications", "dock", _dock, "static-only"),
     "spaces-order": Preference("Reorder Spaces by recent use", "dock", _dock, "mru-spaces", default=True),
     "spaces-group": Preference("Group windows by app in Mission Control", "dock", _dock, "expose-group-apps"),
     "natural-scroll": Preference("Natural scrolling", "pointer", _global, "com.apple.swipescrolldirection", default=True),
@@ -79,6 +90,53 @@ _options = {
     "save-expand": Preference("Expand Save dialogs", "documents", _global, "NSNavPanelExpandedStateForSaveMode"),
     "print-expand": Preference("Expand Print dialogs", "documents", _global, "PMPrintingExpandedStateForPrint"),
 }
+
+
+@dataclass(frozen=True)
+class Choice:
+    title: str
+    group: str
+    domain: str
+    key: str
+    variants: dict
+
+
+# Profile codes are stable across languages. Values written to defaults come
+# exclusively from this table. 'default' removes the user override.
+_choices = {
+    "finder-view": Choice("Preferred Finder view", "finder", _finder, "FXPreferredViewStyle",
+                          {"default": None, "icons": "icnv", "list": "Nlsv", "columns": "clmv", "gallery": "Flwv"}),
+    "dock-position": Choice("Dock position", "dock", _dock, "orientation",
+                            {"default": None, "left": "left", "bottom": "bottom", "right": "right"}),
+    "accent": Choice("Accent color", "desktop", _global, "AppleAccentColor",
+                     {"default": None, "blue": 4, "purple": 5, "pink": 6, "red": 0, "orange": 1,
+                      "yellow": 2, "green": 3, "graphite": -1}),
+    "highlight": Choice("Selection color", "desktop", _global, "AppleHighlightColor",
+                        {"default": None, "blue": "0.698039 0.843137 1.000000 Blue",
+                         "purple": "0.968627 0.831373 1.000000 Purple", "pink": "1.000000 0.749020 0.823529 Pink",
+                         "red": "1.000000 0.733333 0.721569 Red", "orange": "1.000000 0.874510 0.701961 Orange",
+                         "yellow": "1.000000 0.937255 0.690196 Yellow", "green": "0.752941 0.964706 0.678431 Green",
+                         "graphite": "0.847059 0.847059 0.862745 Graphite"}),
+}
+
+
+def _pref(key):
+    return _choices[key] if key in _choices else _options[key]
+
+
+def choice_codes():
+    return {key: tuple(opt.variants) for key, opt in _choices.items()}
+
+
+def _choice_values(raw):
+    # An unrecognized value may be custom or introduced by a newer macOS.
+    # Show it as custom, don't export it as a different choice.
+    result = {}
+    for key, opt in _choices.items():
+        code = next((name for name, value in opt.variants.items()
+                     if type(raw[key]) is type(value) and raw[key] == value), None)
+        result[key] = {"title": opt.title, "group": opt.group, "codes": list(opt.variants), "value": code}
+    return result
 
 
 def labels():
@@ -116,7 +174,7 @@ def _domain(domain):
 
 
 def _domains(ids):
-    return {d: _domain(d) for d in dict.fromkeys(_options[key].domain for key in ids)}
+    return {d: _domain(d) for d in dict.fromkeys(_pref(key).domain for key in ids)}
 
 
 def _state(opt, raw):
@@ -134,7 +192,7 @@ def _state(opt, raw):
 
 def _read(ids):
     domains = _domains(ids)
-    return {key: domains[_options[key].domain].get(_options[key].key) for key in ids}
+    return {key: domains[_pref(key).domain].get(_pref(key).key) for key in ids}
 
 
 def snapshot():
@@ -149,7 +207,7 @@ def _valid_value(value):
 
 
 def _write(key, value):
-    opt = _options[key]
+    opt = _pref(key)
     if key == "app-theme":
         # Apple Events updates a live session. It may prompt for Automation
         # consent. Never overwrite a scheduled automatic theme from a profile.
@@ -173,7 +231,7 @@ def _set_and_verify(before, after):
         observed = _read(after)
         for key in after:
             if observed[key] != after[key]:
-                raise RuntimeError("macOS did not confirm: " + _options[key].title)
+                raise RuntimeError("macOS did not confirm: " + _pref(key).title)
     except Exception as error:
         failures = []
         for key in reversed(touched):
@@ -188,7 +246,7 @@ def _set_and_verify(before, after):
             raise RuntimeError(f"{error} · Check preferences: {', '.join(failures)}") from error
         raise
     return {"changed": list(after),
-            "restart": sorted({_options[key].group for key in after if key != "app-theme"})}
+            "restart": sorted({_pref(key).group for key in after if key != "app-theme"})}
 
 
 def _manual_theme():
@@ -196,13 +254,19 @@ def _manual_theme():
     return not values.get("AppleInterfaceStyleSwitchesAutomatically", False)
 
 
-def apply(values, *, backup=None):
+def apply(values, *, backup=None, choices=None):
     with _lock:
         target = backup if backup is not None else _undo_file
         if not isinstance(values, dict) or any(
                 k not in _options or type(v) is not bool for k, v in values.items()):
             raise ValueError("Invalid settings selection")
-        raw = _read(values)
+        if choices is None:
+            choices = {}
+        if not isinstance(choices, dict) or any(
+                k not in _choices or not isinstance(v, str) or v not in _choices[k].variants
+                for k, v in choices.items()):
+            raise ValueError("Invalid appearance choice")
+        raw = _read([*values, *choices])
         before, after = {}, {}
         for key, enabled in values.items():
             opt = _options[key]
@@ -214,6 +278,14 @@ def apply(values, *, backup=None):
                 raise ValueError("Switch Appearance from Automatic to Light or Dark first.")
             before[key] = raw[key]
             after[key] = opt.on if enabled else opt.off
+        for key, code in choices.items():
+            wanted = _choices[key].variants[code]
+            if raw[key] == wanted and type(raw[key]) is type(wanted):
+                continue
+            if not _valid_value(raw[key]):
+                raise ValueError("Unsupported preference: " + _choices[key].title)
+            before[key] = raw[key]
+            after[key] = wanted
         if not before:
             return {"changed": [], "restart": []}
         prior = target.read_bytes() if target.is_file() else None
@@ -236,9 +308,10 @@ def _undo(preview, backup=None):
         record = json.loads(target.read_text(encoding="utf-8"))
         before, after = record["before"], record["after"]
         if (not isinstance(before, dict) or not isinstance(after, dict)
-                or before.keys() != after.keys() or not before.keys() <= _options.keys()
+                or before.keys() != after.keys() or not before.keys() <= (_options.keys() | _choices.keys())
                 or not all(_valid_value(v) for v in before.values())
-                or any(v not in (_options[k].on, _options[k].off) for k, v in after.items())):
+                or any(v not in (_choices[k].variants.values() if k in _choices
+                                 else (_options[k].on, _options[k].off)) for k, v in after.items())):
             raise ValueError("Invalid settings backup")
         current = _read(before)
         keys = [k for k in before if current[k] != before[k]]
@@ -593,11 +666,13 @@ def _login_toggle(path, key, enabled):
 def handle(action, args):
     if action == "options":
         with _lock:
-            return {"values": snapshot(), "labels": labels(), "manual": _manual_theme(),
+            raw = _read([*_options, *_choices])
+            return {"values": {k: _state(v, raw[k]) for k, v in _options.items()},
+                    "labels": labels(), "manual": _manual_theme(), "choices": _choice_values(raw),
                     "groups": {k: v.group for k, v in _options.items()},
                     "undo": _undo(True)["changed"]}
     if action == "apply":
-        return apply(args["values"])
+        return apply(args["values"], choices=args.get("choices"))
     if action == "undo":
         with _lock:
             if _undo(True)["changed"] != args["expected"]:
