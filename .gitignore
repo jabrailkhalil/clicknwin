@@ -26,3 +26,6 @@
 **/*.pvk
 **/*.key
 **/*.pem
+!/tools/
+/tools/*
+!/tools/SignPreview.ps1

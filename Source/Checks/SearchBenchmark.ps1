@@ -1,4 +1,4 @@
-﻿param([Parameter(Mandatory=$true)][string]$Exe)
+﻿param([Parameter(Mandatory=$true)][string]$Exe,[switch]$LocalOnly)
 $ErrorActionPreference='Stop'
 Add-Type -AssemblyName WindowsBase,PresentationCore,PresentationFramework
 $a=[Reflection.Assembly]::LoadFrom((Resolve-Path -LiteralPath $Exe).Path)
@@ -26,10 +26,24 @@ try{
     }
     $w=[diagnostics.stopwatch]::StartNew()
     $data=$scan.GetMethod('Read',$st).Invoke($null,@($root,$ct,$null))
-    $indexes[0]=$find.GetConstructors($ins)[0].Invoke(@($data,$ct))
+    $ctor=$find.GetConstructor($ins,$null,[type[]]@($scan,[Threading.CancellationToken]),$null)
+    $indexes[0]=$ctor.Invoke(@($data,$ct))
     $setup=$w.Elapsed.TotalMilliseconds
     $query=$find.GetMethod('Search',$st)
     $windows=@();$app=@()
+    if($LocalOnly){
+        # CI scratch folders are not covered by the Windows Search service.
+        # Exercise the embedded index without changing Windows indexing scopes.
+        for($i=0;$i -lt 22;$i++){
+            $w.Restart()
+            $result=$query.Invoke($null,@($indexes,'*.txt',1,$ct))
+            $elapsed=$w.Elapsed.TotalMilliseconds
+            if($result.GetType().GetField('Total',$ins).GetValue($result) -ne 100){throw 'Index count'}
+            if($i){$app+=$elapsed}
+        }
+        "PASS 10000 files, 100 folders, 100 matches, median $([Math]::Round(($app|Sort-Object)[10],3)) ms"
+        return
+    }
     $conn=New-Object -ComObject 'ADODB.Connection'
     $conn.Open("Provider=Search.CollatorDSO;Extended Properties='Application=Windows';")
     $scope="SCOPE='file:$($root.Replace("'","''"))'"
@@ -67,6 +81,7 @@ try{
     }
     [pscustomobject]@{Version=$a.GetName().Version.ToString();Files=10000;Folders=100;Hits=100;Trials=21;IndexMs=$setup;SearchMedianMs=($app|Sort-Object)[10];WindowsSearchMedianMs=($windows|Sort-Object)[10];SearchMs=$app;WindowsSearchMs=$windows}|ConvertTo-Json
 }finally{
+    if($indexes[0]){$indexes[0].Dispose()}
     if($conn -and $conn.State){$conn.Close()}
     if($id -cmatch '^cnw-speed-[a-f0-9]{32}$' -and [IO.Path]::GetFullPath($root) -eq [IO.Path]::Combine($benchmarkParent,$id)){
         foreach($f in $created){[IO.File]::Delete($f)}

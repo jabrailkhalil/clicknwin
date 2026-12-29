@@ -3,6 +3,7 @@ using System.IO;
 using System.Diagnostics;
 using System.Text;
 using System.Threading.Tasks;
+using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
 
@@ -36,7 +37,10 @@ namespace Clicknwin {
                 var ids=SkippedReleases();
                 if(ignore)ids.Add(id);else ids.Remove(id);
                 Choices.Save(SkippedFile,ids);
-                if(!ignore){showIgnored=false;notifiedRelease=null;checkAfter=DateTime.MinValue;}
+                if(!ignore){
+                    showIgnored=false;notifiedRelease=null;checkAfter=DateTime.MinValue;
+                    if(dismissedRelease!=null&&dismissedRelease.ToString(3)==id)dismissedRelease=null;
+                }
                 return true;
             }catch(Exception e){Error(UpdateTitle,e);return false;}
         }
@@ -59,6 +63,29 @@ namespace Clicknwin {
         DateTime checkAfter,installAfter;
         bool stoppingUpdates,checkingRelease,installingRelease,updateSheet,updateBalloon;
         Version notifiedRelease;
+        DateTime noticeTime;
+        const string NoticeFormat="yyyyMMddHHmmss";
+        // A successful network check is not a notification. Remember only a
+        // notice shown to the user. Never use these files to select a package.
+        bool NoticeDue(Version version,DateTime now){
+            if(!Newer(version)||dismissedRelease==version||UpdateMode()!="1"||
+                UpdateSetting("download-only-release")==version.ToString(3))return false;
+            DateTime last=noticeTime;
+            if(notifiedRelease!=version&&(UpdateSetting("latest-release")!=version.ToString(3)||
+                !DateTime.TryParseExact(UpdateSetting("update-day"),NoticeFormat,CultureInfo.InvariantCulture,
+                    DateTimeStyles.AssumeUniversal|DateTimeStyles.AdjustToUniversal,out last)))return true;
+            return now<last||now-last>=TimeSpan.FromDays(1);
+        }
+        void RememberNotice(Version version,DateTime now){
+            if(version==null)return;
+            if(notifiedRelease==version&&now>=noticeTime&&now-noticeTime<TimeSpan.FromMinutes(1))return;
+            notifiedRelease=version;
+            noticeTime=now;
+            try{
+                SetUpdateSetting("update-day",now.ToString(NoticeFormat,CultureInfo.InvariantCulture));
+                SetUpdateSetting("latest-release",version.ToString(3));
+            }catch(Exception error){HostError(UpdateTitle,error);}
+        }
         static string UpdateMode(){
             string value=UpdateSetting("update-check");
             return value=="0"||value=="auto"?value:"1";
@@ -73,8 +100,11 @@ namespace Clicknwin {
                     RefreshReleaseBar();
                     if(availableRelease!=null&&!busy&&page=="tray"&&programSection==2&&!showIgnored)ScheduleRender();
                 }
-                else if(!stoppingUpdates&&!exitTray&&availableRelease!=null)
+                else if(!stoppingUpdates&&!exitTray&&availableRelease!=null){
+                    if(releaseBar!=null&&releaseBar.Visibility==Visibility.Visible&&availableRelease==notifiedRelease)
+                        RememberNotice(availableRelease,DateTime.UtcNow);
                     Dispatcher.BeginInvoke(new Action(CheckForNewVersion));
+                }
             };
             updateTimer.Start();
             try{
@@ -96,13 +126,10 @@ namespace Clicknwin {
                 var latest=await releaseQuery;
                 availableRelease=latest;
                 checkAfter=DateTime.UtcNow.AddHours(6);
-                try{
-                    SetUpdateSetting("latest-release",latest.ToString());
-                    SetUpdateSetting("update-day",DateTime.UtcNow.ToString("yyyyMMdd",System.Globalization.CultureInfo.InvariantCulture));
-                }catch(Exception error){HostError(UpdateTitle,error);}
                 return latest;
             }catch{
                 availableRelease=null;RefreshReleaseBar();
+                if(!busy&&IsVisible&&page=="tray"&&programSection==2&&!showIgnored)ScheduleRender();
                 checkAfter=DateTime.UtcNow.AddMinutes(15);
                 throw;
             }finally{releaseQuery=null;}
@@ -110,7 +137,7 @@ namespace Clicknwin {
         bool CanInstallHidden(Version v){
             return !stoppingUpdates&&!exitTray&&Resident==this&&!IsVisible&&!busy&&!updateSheet&&IsEnabled&&
                 (popup==null||!popup.IsOpen)&&(quickWindow==null||!quickWindow.IsVisible)&&
-                UpdateMode()=="auto"&&Newer(v)&&v==availableRelease&&UpdateSetting("download-only-release")!=v.ToString(3);
+                UpdateMode()=="auto"&&Newer(v)&&v==availableRelease&&v!=dismissedRelease&&UpdateSetting("download-only-release")!=v.ToString(3);
         }
         async void CheckForNewVersion(){
             if(Resident!=this||checkingRelease||installingRelease||stoppingUpdates||exitTray||updateSheet||UpdateMode()=="0")return;
@@ -130,10 +157,10 @@ namespace Clicknwin {
                     // Search and folder dialogs have their own process. Leave them alone.
                     try{AppRelease.CheckSearchClosed(Platform.AppDir);}catch(IOException){return;}
                     ApplyOwnUpdate(v,true);
-                }else if(UpdateMode()=="1"&&notifiedRelease!=v){
-                    notifiedRelease=v;
+                }else if(NoticeDue(v,DateTime.UtcNow)){
                     updateBalloon=true;
                     quickIcon.ShowBalloonTip(7000,UpdateTitle,L.S("Доступна версия ","Available version ","可用版本 ")+v.ToString(3),System.Windows.Forms.ToolTipIcon.Info);
+                    RememberNotice(v,DateTime.UtcNow);
                 }
             }catch(Exception ex){HostError(UpdateTitle,ex);}
             finally{checkingRelease=false;}
@@ -156,7 +183,7 @@ namespace Clicknwin {
                 return;
             }
             // The user has seen the notice. Do not send a second notification on hide.
-            notifiedRelease=target;
+            if(notifiedRelease!=target||releaseBar.Visibility!=Visibility.Visible)RememberNotice(target,DateTime.UtcNow);
             var row=V.Grid(43,-1,0,36);V.Rows(row,0,0);
             row.Margin=new Thickness(12,9,7,9);
             var icon=V.IconTile("\uE896","#3298ED",34);
@@ -189,7 +216,7 @@ namespace Clicknwin {
             string later=L.S("Скрыть до следующего запуска","Hide until next launch","隐藏至下次启动");
             var close=V.IconButton("\uE711",later,()=>{
                 dismissedRelease=target;
-                notifiedRelease=target;
+                RememberNotice(target,DateTime.UtcNow);
                 RefreshReleaseBar();
             });
             V.Name(close,"release-dismiss",later);V.At(row,close,3);
@@ -219,7 +246,7 @@ namespace Clicknwin {
             V.At(row,label,1);
             var actions=new StackPanel{Orientation=Orientation.Horizontal};
             var button=V.Btn(canUpdate?L.T("Обновить"):L.S("Проверить","Check","检查"),()=>{
-                if(canUpdate&&Newer(offered))ApplyOwnUpdate(offered);
+                if(canUpdate&&offered==availableRelease&&Newer(offered))ApplyOwnUpdate(offered);
                 else OpenUpdates();
             },canUpdate);
             V.Name(button,"update-own-app",UpdateTitle);actions.Children.Add(button);
@@ -254,9 +281,12 @@ namespace Clicknwin {
                 L.S("Когда cliknwin в трее и Search закрыт, обновление установится в фоне. Настройки сохранятся.",
                     "Updates install in the background when cliknwin is in the tray and Search is closed. Your settings are kept.",
                     "cliknwin 位于托盘且搜索已关闭时，自动在后台安装更新并保留设置。"),
-                L.S("Проверяем при запуске и каждые 6 часов. Установка только по кнопке «Обновить».",
-                    "Checks at startup and every 6 hours. Select Update to install.",
-                    "启动时及每 6 小时检查一次。点击更新后才会安装。"),
+                PortableRelease.Text("Проверяем при запуске и каждые 6 часов. В трее напоминаем раз в сутки. Для установки нажмите «Обновить».",
+                    "Checks at startup and every 6 hours. One tray reminder per day. Select Update to install.",
+                    "启动时及每 6 小时检查一次。每天在托盘提醒一次。点击更新后才会安装。",
+                    "Prüfung beim Start und alle 6 Stunden. Eine Erinnerung pro Tag im Infobereich. Zum Installieren auf „Aktualisieren“ klicken.",
+                    "Vérification au démarrage et toutes les 6 heures. Un rappel par jour dans la zone de notification. Cliquez sur « Mettre à jour » pour installer.",
+                    "Se comprueba al iniciar y cada 6 horas. Un aviso diario en la bandeja. Pulsa «Actualizar» para instalar."),
                 L.S("Проверяем обновления только при открытии этого окна.","Check for updates only when you open this window.","仅在打开此窗口时检查更新。")
             };
             var keys=new[]{"auto","1","0"};
@@ -296,7 +326,7 @@ namespace Clicknwin {
             components.Margin=V.M(0,9);dialog.Body.Children.Add(components);
             Version target=null;
             bool saveOnly=false;
-            var fallback=V.Btn("GitHub  ↗",()=>Platform.Open(AppRelease.Releases+"latest"));
+            var fallback=V.Btn("GitHub  ↗",()=>Platform.Open(AppRelease.Releases));
             fallback.Visibility=Visibility.Collapsed;dialog.Body.Children.Add(fallback);
             dialog.ActionButton(L.T("Закрыть"),false,false).IsCancel=true;
             var skip=V.Btn(IgnoreTitle,()=>{
@@ -316,6 +346,7 @@ namespace Clicknwin {
                 else if(latest>AppRelease.Current){
                     status.Text=L.S("Доступна версия ","Available version ","可用版本 ")+latest.ToString(3);
                     bool ignored=!Newer(latest);
+                    if(!ignored&&UpdateMode()!="0")RememberNotice(latest,DateTime.UtcNow);
                     skip.Content=ignored?L.S("Вернуть","Restore","恢复"):IgnoreTitle;
                     skip.ToolTip=ignored?skip.Content:IgnoreHint;
                     V.Name(skip,"ignore-release",skip.Content+" · "+latest.ToString(3));
@@ -336,7 +367,12 @@ namespace Clicknwin {
                         while(dialog.IsVisible&&installingRelease)await Task.Delay(250);
                         if(dialog.IsVisible)showRelease(latest);
                     }
-                }catch(Exception){fallback.Visibility=Visibility.Visible;status.Text=L.S("GitHub недоступен. Попробуйте позже или скачайте вручную.","GitHub is unavailable. Try again later or download manually.","无法连接 GitHub。请稍后重试或手动下载。");}
+                }catch(Exception error){
+                    fallback.Visibility=Visibility.Visible;
+                    status.Text=error is InvalidDataException||error is System.Security.Cryptography.CryptographicException
+                        ? AppRelease.Invalid().Message
+                        : L.S("GitHub недоступен. Попробуйте позже или скачайте вручную.","GitHub is unavailable. Try again later or download manually.","无法连接 GitHub。请稍后重试或手动下载。");
+                }
             };
             bool submit;
             updateSheet=true;

@@ -60,6 +60,39 @@ try{
     if($saved -ne "$temp\package (1).zip" -or [IO.File]::ReadAllText("$temp\package.zip") -ne 'keep'){throw 'Download collision'}
     if($save.Invoke($null,@([string]$temp,'package','.zip',[byte[]](17,18,19))) -ne $saved){throw 'Duplicate download'}
     'PASS download-only protection, multiple releases, restore, file collisions'
+    $due=$shell.GetMethod('NoticeDue',$inst)
+    $remember=$shell.GetMethod('RememberNotice',$inst)
+    $dismiss=$shell.GetField('dismissedRelease',$inst)
+    $now=[datetime]::new(2026,1,1,23,59,59,[DateTimeKind]::Utc)
+    function Assert-Reminder([version]$Release,[datetime]$Time,[bool]$Expected){
+        if($due.Invoke($w,@($Release,$Time)) -ne $Expected){throw "Unexpected reminder for $Release at $Time"}
+    }
+    Assert-Reminder $v $now $false
+    $dismiss.SetValue($w,$v)
+    Check-Mode $false
+    [IO.File]::WriteAllText("$temp\update-check.txt",'1')
+    Assert-Reminder $v $now $false
+    $dismiss.SetValue($w,$null)
+    # Older versions recorded a poll date, never evidence of a notification.
+    [IO.File]::WriteAllText("$temp\update-day.txt",'20260101')
+    [IO.File]::WriteAllText("$temp\latest-release.txt",$v.ToString())
+    Assert-Reminder $v $now $true
+    $remember.Invoke($w,@($v,$now))
+    Assert-Reminder $v ($now.AddSeconds(1)) $false
+    Assert-Reminder $v ($now.AddHours(24)) $true
+    Assert-Reminder ([version]'999.0.1.0') $now $true
+    Assert-Reminder ([version]'998.0.0.0') ($now.AddDays(2)) $false
+    $shell.GetField('notifiedRelease',$inst).SetValue($w,$null)
+    Assert-Reminder $v ($now.AddHours(23)) $false
+    Assert-Reminder $v ($now.AddHours(24)) $true
+    [IO.File]::WriteAllText("$temp\download-only-release.txt",$v.ToString(3))
+    Assert-Reminder $v ($now.AddDays(3)) $false
+    [IO.File]::WriteAllText("$temp\update-check.txt",'0')
+    Assert-Reminder ([version]'999.0.1.0') ($now.AddDays(3)) $false
+    'PASS daily reminders, restart, dismissal, ignored and manual versions'
+    [IO.File]::WriteAllText("$temp\download-only-release.txt",'0.0.1')
+    [IO.File]::WriteAllText("$temp\update-check.txt",'auto')
+    Check-Mode $true
     $resident.SetValue($null,$null)
     Check-Mode $false
     $w.Close()
