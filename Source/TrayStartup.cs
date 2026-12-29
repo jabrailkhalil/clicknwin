@@ -22,7 +22,11 @@ namespace Clicknwin {
             try{
                 return target.GetType().InvokeMember(name,action|BindingFlags.Public|BindingFlags.Instance,null,target,args);
             }catch(TargetInvocationException ex){
-                if(ex.InnerException is COMException)throw ex.InnerException;
+                // GetTask on a missing optional task can map its HRESULT to
+                // FileNotFoundException or DirectoryNotFoundException. Let
+                // ScanPrograms handle those during discovery. Writes still fail.
+                if(ex.InnerException!=null)
+                    System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(ex.InnerException).Throw();
                 throw;
             }
         }

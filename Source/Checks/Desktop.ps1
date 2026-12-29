@@ -162,7 +162,9 @@ try{
     if($shared.GetMethod('InitializeDefaults',$st).Invoke($null,$null) -or $shared.GetProperty('Enabled',$st).GetValue($null)){throw 'Reset opt out'}
     $shared.GetMethod('Configure',$st).Invoke($null,@($true))
     'PASS first launch startup and tray defaults, saved opt-out and explicit opt-in'
-    $entries=$tray.GetMethod('Read',$st).Invoke($null,$null)
+    try{$entries=$tray.GetMethod('Read',$st).Invoke($null,$null)}
+    catch{throw "TrayStartup.Read failed. $($_.Exception.GetBaseException().ToString())"}
+    if($entries.Length -ne $apps.GetField('All',$st).GetValue($null).Length){throw 'Incomplete startup inventory'}
     $path=[IO.Path]::Combine($dir,'test.xml')
     $profile.GetMethod('Save',$st).Invoke($null,@($path,$entries))
     $read=$profile.GetMethod('Read',$st)

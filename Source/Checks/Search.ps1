@@ -86,7 +86,8 @@ try{
     Wait-Layout
     $data=$shell.GetField('programSnapshot',$instance)
     $first=$data.GetValue($window)
-    if(!$first -or !(Find-Control $window.Content 'program-info-firefox')){throw 'Missing Firefox after reload'}
+    if(!$first){throw "No program inventory after reload. $(Field 'programReadError')"}
+    if(!(Find-Control $window.Content 'program-info-firefox')){throw "Missing Firefox after reload with $($first.Length) programs"}
     foreach($q in 'п','пр','про','f','fi','firefox'){$search.Text=$q}
     Wait-Layout
     if(![object]::ReferenceEquals($first,$data.GetValue($window))){throw 'Typing repeated discovery'}

@@ -26,12 +26,22 @@ jobs:
       - name: Check both search hosts and Windows integrations
         shell: powershell
         run: |
+          $runner = "$env:RUNNER_TEMP\isolated-check.ps1"
+          @'
+          param([string]$Path,[string]$Exe)
+          $ErrorActionPreference = 'Stop'
+          try { & $Path -Exe $Exe } catch {
+            Write-Output $_.ScriptStackTrace
+            Write-Output $_.Exception.ToString()
+            exit 1
+          }
+          '@ | Set-Content -LiteralPath $runner -Encoding utf8
           $failed = @()
           foreach ($check in 'Verify','LanguagesAndTools','Taskbar','Search','SearchEdges','Store','Presets','Desktop','Menu','StartupDrop') {
-            powershell.exe -NoProfile -NonInteractive -STA -File ".\Source\Checks\$check.ps1" -Exe "$PWD\dist\cliknwin.exe"
+            powershell.exe -NoProfile -NonInteractive -STA -File $runner -Path "$PWD\Source\Checks\$check.ps1" -Exe "$PWD\dist\cliknwin.exe"
             if ($LASTEXITCODE) { $failed += $check }
           }
-          powershell.exe -NoProfile -NonInteractive -STA -File .\Source\Checks\SearchEdges.ps1 -Exe "$PWD\dist\cliknwin.Search.exe"
+          powershell.exe -NoProfile -NonInteractive -STA -File $runner -Path "$PWD\Source\Checks\SearchEdges.ps1" -Exe "$PWD\dist\cliknwin.Search.exe"
           if ($LASTEXITCODE) { $failed += 'Standalone' }
           if ($failed.Count -gt 0) { throw "Failed checks $failed" }
       - name: Build the per-user MSI

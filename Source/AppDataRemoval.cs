@@ -39,7 +39,7 @@ namespace Clicknwin {
             string root=Platform.UserStore;
             if(!Directory.Exists(root))return;
             Platform.EnsureNormal(root);
-            string bin=Path.Combine(root,"ClickNWin-"+Guid.NewGuid().ToString("N"));
+            string bin=Path.Combine(root,Brand.DisplayName+"-"+Guid.NewGuid().ToString("N"));
             var moved=new List<string>();
             var folders=new HashSet<string>();
             try{
