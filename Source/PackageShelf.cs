@@ -452,10 +452,12 @@ namespace Clicknwin {
                 if(drive!=DriveType.Fixed&&drive!=DriveType.Removable)return null;
                 Platform.EnsureNormal(path);
                 var exe=new FileInfo(path);
-                if(!exe.Exists||exe.Length!=12095488)return null;
+                if(!exe.Exists||(exe.Length!=12095488&&exe.Length!=12141568))return null;
                 using(var hash=SHA256.Create())using(var stream=File.OpenRead(path)){
                     const string v146="AE3C71AEDFA4CBEFBE16F25EAC146FC6910FF9277494D34C17DEDAB1398333D3";
-                    return BitConverter.ToString(hash.ComputeHash(stream)).Replace("-","")==v146?path:null;
+                    const string v147="74A05A495325B66C8DEB87D75D3D3013B0080742FB7204F6FC02B9742B801A04";
+                    string digest=BitConverter.ToString(hash.ComputeHash(stream)).Replace("-","");
+                    return digest==v146||digest==v147?path:null;
                 }
             }catch(IOException){}catch(UnauthorizedAccessException){}catch(ArgumentException){}
             catch(NotSupportedException){}catch(System.Security.SecurityException){}
