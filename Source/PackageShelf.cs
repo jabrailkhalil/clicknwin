@@ -282,7 +282,7 @@ namespace Clicknwin {
         // Local search aliases are display words only and cannot become commands.
         static string SearchTerms(string id){
             switch(id){
-                case Shifrus:return "шифрус privacy приватность трекеры защита от слежки firefox windows";
+                case Shifrus:return "шифрус privacy приватность трекеры фильтр трекеров защита от слежки tracker blocking firefox windows";
                 case Ide:return Author+" xynapse ide synopsys xenops ксенопс синопс";
                 case Light:return Author+" xynapse light synopsys xenops ксенопс синопс школа школьник обучение python javascript typescript c++ sqlite html учеба school classroom école educación";
                 case Finder:return "clicknwin search поиск файлов и папок find files folders 电脑搜索";
@@ -446,8 +446,12 @@ namespace Clicknwin {
         internal static string KnownShifrus(string path){
             try{
                 if(String.IsNullOrEmpty(path)||path.Length<4||!Char.IsLetter(path[0])||path[1]!=':'||
-                    path[2]!='\\'||path.IndexOf(':',2)>=0||Path.GetFullPath(path)!=path||
-                    !String.Equals(Path.GetFileName(path),"Shifrus.exe",StringComparison.OrdinalIgnoreCase))return null;
+                    path[2]!='\\'||path.IndexOf(':',2)>=0||Path.GetFullPath(path)!=path)return null;
+                // The ZIP and the direct GitHub download use different names
+                // for the same binary. Always verify its contents below.
+                string file=Path.GetFileName(path);
+                if(!String.Equals(file,"Shifrus.exe",StringComparison.OrdinalIgnoreCase)&&
+                   !String.Equals(file,"shifrus-windows-amd64.exe",StringComparison.OrdinalIgnoreCase))return null;
                 var drive=new DriveInfo(path.Substring(0,3)).DriveType;
                 if(drive!=DriveType.Fixed&&drive!=DriveType.Removable)return null;
                 Platform.EnsureNormal(path);
@@ -475,7 +479,8 @@ namespace Clicknwin {
                 }
             }catch(UnauthorizedAccessException){}catch(IOException){}catch(System.Security.SecurityException){}
             string match=null;
-            foreach(var process in Process.GetProcessesByName("Shifrus"))using(process){
+            foreach(var name in new[]{"Shifrus","shifrus-windows-amd64"})
+            foreach(var process in Process.GetProcessesByName(name))using(process){
                 if(match!=null)continue;
                 try{
                     var module=process.MainModule;

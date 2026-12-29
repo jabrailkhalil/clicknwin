@@ -1,5 +1,5 @@
 ﻿# Windows PowerShell, offline fixtures. No registry access, downloads or installs.
-param([Parameter(Mandatory=$true)][string]$Exe)
+param([Parameter(Mandatory=$true)][string]$Exe,[string]$ShifrusExe)
 $ErrorActionPreference='Stop'
 $library=[Reflection.Assembly]::LoadFrom((Resolve-Path -LiteralPath $Exe).Path)
 $st=[Reflection.BindingFlags]'Static,NonPublic'
@@ -11,6 +11,31 @@ $ct=[Threading.CancellationToken]::None
 $knownShifrus=$library.GetType('Clicknwin.PackageShelf').GetMethod('KnownShifrus',$st)
 foreach($invalidPath in 'Shifrus.exe','\\server\share\Shifrus.exe','C:\x\..\Shifrus.exe','C:\x\Shifrus.exe:other','C:\x\Shifrus.exe" --tray'){
     if($knownShifrus.Invoke($null,@($invalidPath))){throw 'Untrusted standalone executable accepted'}
+}
+# Optional local release fixture. Never launch the downloaded program.
+if($ShifrusExe){
+    $folder=[IO.Path]::Combine([IO.Path]::GetTempPath(),[Guid]::NewGuid().ToString('N'))
+    $bytes=[IO.File]::ReadAllBytes((Resolve-Path -LiteralPath $ShifrusExe).Path)
+    [void][IO.Directory]::CreateDirectory($folder)
+    try {
+        foreach($file in 'Shifrus.exe','shifrus-windows-amd64.exe','other.exe'){
+            $path=[IO.Path]::Combine($folder,$file)
+            [IO.File]::WriteAllBytes($path,$bytes)
+            try{
+                $found=$knownShifrus.Invoke($null,@($path))
+                if($file -eq 'other.exe'){
+                    if($found){throw 'Unrecognized Shifrus filename accepted'}
+                    continue
+                }
+                if($found -cne $path){throw "Shifrus not recognized under $file"}
+                $copy=$bytes.Clone()
+                $copy[0]=$copy[0] -bxor 1
+                [IO.File]::WriteAllBytes($path,$copy)
+                if($knownShifrus.Invoke($null,@($path))){throw "Modified $file accepted"}
+            }finally{[IO.File]::Delete($path)}
+        }
+    }finally{[IO.Directory]::Delete($folder)}
+    'PASS Shifrus ZIP and direct downloads, rejected unknown filename and modified copies'
 }
 function New-StoreRelease([string]$Kind,[string]$Version){
     $repo='xynapse'

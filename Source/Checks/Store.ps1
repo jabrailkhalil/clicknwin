@@ -197,6 +197,7 @@ try{
     }
     foreach($entry in @(
         @('Steam','Valve.Steam'),@('mozilla.firefox','Mozilla.Firefox'),@("'l;",'Microsoft.Edge'),@('шифрус','app:shifrus'),
+        @('фильтр трекеров','app:shifrus'),@('tracker blocking','app:shifrus'),
         @('Adobe.Acrobat.Reader.64-bit','Adobe.Acrobat.Reader.64-bit'),
         @('VS сode','Microsoft.VisualStudioCode'),@('7 зип','7zip.7zip'),
         @('браузеры ашкуащч esr','Mozilla.Firefox.ESR'),@('торрент','qBittorrent.qBittorrent'),

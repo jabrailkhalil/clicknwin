@@ -58,7 +58,7 @@ Portable uses ZIP and installed copies use MSI. Search updates with Click’n’
 
 Choose browsers, messengers, games and utilities by category, then install your selection together. Check the source of each app in the catalog. Xynapse and Xynapse Light follow separate GitHub releases.
 
-In the development build, [Shifrus](https://github.com/jabrailkhalil/shifrus) is the first pick in Store. Choose **Portable** and a folder. Click’n’Win checks the latest stable Windows ZIP before unpacking it. Firefox integration is optional.
+In the development build, [Shifrus](https://clickn.dev/en/shifrus/) is the first pick in Store. Choose **Portable** and a folder. Click’n’Win checks the latest stable Windows ZIP before unpacking it. Firefox integration is optional.
 
 On Home, Save settings writes supported Windows settings to JSON. Full profile lets you add apps. Preview changes before importing.
 
