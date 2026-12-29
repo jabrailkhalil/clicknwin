@@ -8,9 +8,9 @@ namespace Clicknwin {
     internal static class Skin {
         internal static bool Dark;internal static string Mode;
         internal static event Action PaletteChanged;
-        static readonly string[] Names={"Canvas","Side","Card","Button","Line","Ink","Muted","Accent","OnAccent","Selected","HeroA","HeroB","Good","Alert"};
-        static readonly string[] Night={"#111620","#0C111B","#1C2330","#293446","#19FFFFFF","#F2F6FC","#ABB8CD","#8EC9FF","#081C26","#203B5D","#1E2127","#111620","#80D8AF","#FFBE83"};
-        static readonly string[] Day={"#F6F8FC","#E9EFF8","#FFFFFF","#FFFFFF","#19000000","#152035","#55637B","#0067C0","#FFFFFF","#D4E7FF","#EDF4FE","#F6F2F9","#126B45","#9C4B13"};
+        static readonly string[] Names={"Canvas","Side","Card","Button","Line","Ink","Muted","Accent","OnAccent","Selected","HeroA","HeroB","Good","Alert","FrameLine"};
+        static readonly string[] Night={"#101114","#0B0C0E","#191B1F","#282B30","#19FFFFFF","#F5F6F7","#A9AFB8","#8EE4BF","#0D211D","#19372E","#19252A","#101114","#8EE4BF","#FFBE83","#303338"};
+        static readonly string[] Day={"#F5F7F8","#EDF1F2","#FFFFFF","#FFFFFF","#1A102B2D","#152124","#556267","#006C54","#FFFFFF","#D5EDE5","#DBF3EC","#F4F7FA","#126B45","#9C4B13","#CAD3D4"};
         internal static Brush Brush(string hex){
             var b=new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex));b.Freeze();return b;
         }
@@ -43,9 +43,9 @@ namespace Clicknwin {
                 else if(brush.Color!=color)brush.Color=color;
             }
             var glow=new LinearGradientBrush{StartPoint=new Point(0,0),EndPoint=new Point(1,1)};
-            glow.GradientStops.Add(new GradientStop(((SolidColorBrush)Brush(Dark?"#151D2C":"#E3EFFD")).Color,0));
-            glow.GradientStops.Add(new GradientStop(((SolidColorBrush)Brush(Dark?"#121925":"#F3F5F8")).Color,.48));
-            glow.GradientStops.Add(new GradientStop(((SolidColorBrush)Brush(Dark?"#111620":"#F6F8FC")).Color,1));
+            glow.GradientStops.Add(new GradientStop(((SolidColorBrush)Brush(Dark?"#131617":"#F0F6F5")).Color,0));
+            glow.GradientStops.Add(new GradientStop(((SolidColorBrush)Brush(Dark?"#111214":"#F5F7F8")).Color,.48));
+            glow.GradientStops.Add(new GradientStop(((SolidColorBrush)Brush(Dark?"#101114":"#F6F7F8")).Color,1));
             var old=resources["Surface"] as LinearGradientBrush;
             if(old==null||old.IsFrozen)resources["Surface"]=glow;
             else old.GradientStops=glow.GradientStops;
@@ -66,7 +66,7 @@ namespace Clicknwin {
                 DwmSetWindowAttribute(hwnd,20,ref dark,sizeof(int));
                 if(!Platform.Windows.IsWindows11)return;
                 int round=2;DwmSetWindowAttribute(hwnd,33,ref round,sizeof(int));
-                int caption=Dark?0x1B110C:0xFAF2EA;
+                int caption=Dark?0x0E0C0B:0xF2F1ED;
                 DwmSetWindowAttribute(hwnd,35,ref caption,sizeof(int));
             }
         }

@@ -75,13 +75,36 @@
         <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Hover" Property="Opacity" Value=".046"/></Trigger>
         <MultiTrigger><MultiTrigger.Conditions>
           <Condition Property="IsMouseOver" Value="True"/><Condition Property="BorderThickness" Value="0"/>
-        </MultiTrigger.Conditions><Setter TargetName="Hover" Property="Opacity" Value="0"/><Setter Property="Opacity" Value=".82"/></MultiTrigger>
+        </MultiTrigger.Conditions><Setter TargetName="Hover" Property="Opacity" Value=".065"/></MultiTrigger>
         <Trigger Property="IsPressed" Value="True"><Setter TargetName="Hover" Property="Opacity" Value=".10"/></Trigger>
         <MultiTrigger><MultiTrigger.Conditions>
           <Condition Property="IsPressed" Value="True"/><Condition Property="BorderThickness" Value="0"/>
         </MultiTrigger.Conditions><Setter TargetName="Hover" Property="Opacity" Value="0"/><Setter Property="Opacity" Value=".70"/></MultiTrigger>
         <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value=".62"/><Setter Property="Cursor" Value="Arrow"/></Trigger>
       </ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
+  </Style>
+  <Style x:Key="TitleControl" TargetType="Button">
+    <Setter Property="FocusVisualStyle" Value="{StaticResource ControlFocus}"/>
+    <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
+    <Setter Property="Width" Value="42"/><Setter Property="Height" Value="32"/>
+    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+      <Border x:Name="Hit" Background="{TemplateBinding Background}" CornerRadius="7">
+        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+      </Border>
+      <ControlTemplate.Triggers>
+        <Trigger Property="IsMouseOver" Value="True">
+          <Setter TargetName="Hit" Property="Background" Value="{DynamicResource Line}"/>
+          <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+        </Trigger>
+        <MultiTrigger><MultiTrigger.Conditions>
+          <Condition Property="IsMouseOver" Value="True"/><Condition Property="Tag" Value="close"/>
+        </MultiTrigger.Conditions>
+          <Setter TargetName="Hit" Property="Background" Value="#C93646"/>
+          <Setter Property="Foreground" Value="White"/>
+        </MultiTrigger>
+        <Trigger Property="IsPressed" Value="True"><Setter TargetName="Hit" Property="Opacity" Value=".68"/></Trigger>
+      </ControlTemplate.Triggers>
+    </ControlTemplate></Setter.Value></Setter>
   </Style>
   <Style TargetType="TextBox">
     <Setter Property="Foreground" Value="{DynamicResource Ink}"/><Setter Property="CaretBrush" Value="{DynamicResource Ink}"/>

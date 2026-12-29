@@ -45,7 +45,7 @@ namespace Clicknwin {
         internal Shell(string file){
             initialFolder=file;Title=Brand.DisplayName;FontFamily=new FontFamily("Segoe UI Variable Text, Segoe UI");FontSize=14;
             WindowStartupLocation=WindowStartupLocation.CenterScreen;UseLayoutRounding=true;SnapsToDevicePixels=true;
-            var wa=SystemParameters.WorkArea;Width=Math.Min(962,Math.Max(735,wa.Width-48));Height=Math.Min(664,Math.Max(480,wa.Height-56));
+            var wa=SystemParameters.WorkArea;Width=Math.Min(980,Math.Max(735,wa.Width-48));Height=Math.Min(690,Math.Max(480,wa.Height-56));
             MinWidth=Math.Min(735,wa.Width);MinHeight=Math.Min(480,wa.Height);
             SetResourceReference(BackgroundProperty,"Canvas");SetResourceReference(ForegroundProperty,"Ink");
             Icon=Platform.AssetIcon("brand",256);
@@ -171,70 +171,69 @@ namespace Clicknwin {
         void FitSidebar(){
             double h=layout.ActualHeight>0?layout.ActualHeight:ActualHeight-40;
             bool compact=h<484,small=h<690||ActualWidth<890;
-            sidebar.RowDefinitions[0].Height=new GridLength(compact?10:13);
-            sidebar.RowDefinitions[1].Height=new GridLength(compact?37:43);
-            searchBox.Margin=new Thickness(10,0,10,compact?4:9);
+            sidebar.RowDefinitions[0].Height=new GridLength(compact?5:10);
             footDivider.Margin=compact?new Thickness(10,3,10,4):new Thickness(10,6,10,8);
-            double available=Math.Max(compact?24:29,Math.Min(41,Math.Floor((h-(compact?79:104))/Math.Max(1,navButtons.Count))));
+            double available=Math.Max(compact?24:29,Math.Min(41,Math.Floor((h-(compact?42:50))/Math.Max(1,navButtons.Count))));
             foreach(var n in navButtons.Values){
                 if(n.Parent!=navigation)n.MinHeight=available;n.Margin=V.M(0,0);n.Padding=new Thickness(0,1,0,1);
                 var content=(Grid)n.Content;
-                content.ColumnDefinitions[1].Width=new GridLength(small?31:35);
-                var icon=(Image)content.Children[1];icon.Width=icon.Height=compact?18:21;
+                content.ColumnDefinitions[1].Width=new GridLength(small?35:38);
+                var icon=(System.Windows.Shapes.Path)content.Children[1];icon.Width=icon.Height=compact?15:17;
                 var label=(TextBlock)content.Children[2];
-                label.FontSize=small?12.5:13.5;
+                label.FontSize=small?13:13.5;
                 if(n==navButtons["uninstall"])label.Text=ActualWidth<850?L.S("Удаление","Uninstaller","卸载应用"):RemovalTitle;
             }
             FitNavRows();
         }
+        WindowFrame frame;
         void Build(){
             Language=L.Tag;
-            layout=V.Grid(211,-1);layout.SetResourceReference(Panel.BackgroundProperty,"Surface");sideCol=layout.ColumnDefinitions[0];Content=layout;
-            var side=sidebar=new Grid();side.SetResourceReference(Panel.BackgroundProperty,"Side");V.Rows(side,13,43,-1,0);V.At(layout,side);
+            layout=V.Grid(ActualWidth>0&&ActualWidth<850?181:211,-1);layout.SetResourceReference(Panel.BackgroundProperty,"Surface");sideCol=layout.ColumnDefinitions[0];
+            var side=sidebar=new Grid();side.SetResourceReference(Panel.BackgroundProperty,"Side");V.Rows(side,10,-1,0);V.At(layout,side);
             languageButton=LanguageButton();
-            navigation=new StackPanel{Margin=new Thickness(7,0,6,0)};
-            AddNav("home",L.T("Главная"),"\uE80F");AddNav("tray",StoreTitle,"\uE7F4");
-            AddNav("uninstall",RemovalTitle,"\uE74D");
-            AddNav("clean",L.T("Очистка"),"\uE74D");AddNav("space","FreeSpace","\uE9D2");
+            navigation=new StackPanel{Margin=new Thickness(9,0,9,0)};
+            AddNav("home",L.T("Главная"));AddNav("tray",StoreTitle);
+            AddNav("uninstall",RemovalTitle);
+            AddNav("clean",L.T("Очистка"));AddNav("space","FreeSpace");
             EnableSpaceDrop(navButtons["space"]);
             navDivider=V.Rule();navDivider.Margin=new Thickness(12,6,12,6);navigation.Children.Add(navDivider);
             foreach(string id in new[]{"appearance","menu","system","drivers","apps","tools"}){
-                var section=Catalog.Sections.Single(x=>x.Id==id);AddNav(id,section.Name,section.Glyph);
+                var section=Catalog.Sections.Single(x=>x.Id==id);AddNav(id,section.Name);
             }
             navViewport=V.Grid(-1);navScroll=V.Scroll(navigation);navScroll.VerticalAlignment=VerticalAlignment.Top;navScroll.Margin=V.M(2,2);
-            V.At(navViewport,navScroll);V.At(side,navViewport,0,2);
+            V.At(navViewport,navScroll);V.At(side,navViewport,0,1);
             navViewport.SizeChanged+=(s,e)=>FitNavRows();
-            var foot=new StackPanel{Margin=new Thickness(7,0,6,6)};
+            var foot=new StackPanel{Margin=new Thickness(9,0,9,6)};
             footDivider=V.Rule();footDivider.Margin=new Thickness(10,6,10,8);foot.Children.Add(footDivider);
-            var startupTab=MakeNav("startup",L.T("Автозагрузка"),"\uE7AD");
+            var startupTab=MakeNav("startup",L.T("Автозагрузка"));
             startupTab.ToolTip=L.T("Перетащите сюда ярлыки или EXE");
             EnableStartupDrop(startupTab,true);foot.Children.Add(startupTab);
-            foot.Children.Add(MakeNav("journal",L.T("Журнал действий"),"\uE81C"));
-            foot.Children.Add(MakeNav("device",L.T("Об устройстве"),"\uE950"));
-            V.At(side,foot,0,3);side.SizeChanged+=(s,e)=>FitSidebar();
+            foot.Children.Add(MakeNav("journal",L.T("Журнал действий")));
+            foot.Children.Add(MakeNav("device",L.T("Об устройстве")));
+            V.At(side,foot,0,2);side.SizeChanged+=(s,e)=>FitSidebar();
             main=new Grid();main.MaxWidth=1050;V.Rows(main,0,-1,0);V.At(layout,main,1);
             main.Background=Brushes.Transparent;EnableStartupDrop(main,false);
             var header=V.Grid(-1,37,37,37,37,37);V.At(header,languageButton,5);header.Margin=new Thickness(19,1,15,0);
             crumb=V.Text(L.T("Главная"),22,"Ink",true);crumb.FontFamily=new FontFamily("Segoe UI Variable Display, Segoe UI");crumb.Margin=new Thickness(0,0,8,0);
             var titleBox=new Viewbox{Child=crumb,Stretch=Stretch.Uniform,StretchDirection=StretchDirection.DownOnly,HorizontalAlignment=HorizontalAlignment.Left,MaxHeight=42};V.At(header,titleBox);
             var searchName=L.S("Поиск настроек","Find a setting","搜索设置");
-            searchArea=V.Grid(31,-1,0);
-            var glass=V.Icon("\uE721",16,"Accent");glass.IsHitTestVisible=false;V.At(searchArea,glass);
-            search=new TextBox{Background=Brushes.Transparent,BorderThickness=new Thickness(0),Padding=new Thickness(0,1,0,1),FontSize=14,MaxLength=160};
+            searchArea=V.Grid(36,-1,0);
+            var glass=V.Icon("\uE721",14,"Muted");glass.IsHitTestVisible=false;V.At(searchArea,glass);
+            search=new TextBox{Background=Brushes.Transparent,BorderThickness=new Thickness(0),Padding=new Thickness(0,1,0,1),FontSize=13,MaxLength=160};
             V.Name(search,"Search",searchName);search.ToolTip=searchName+" · Ctrl+K";V.At(searchArea,search,1);
             searchHint=V.Text(searchName,13,"Muted");searchHint.Margin=new Thickness(2,0,3,0);searchHint.IsHitTestVisible=false;searchHint.TextWrapping=TextWrapping.NoWrap;searchHint.TextTrimming=TextTrimming.CharacterEllipsis;V.At(searchArea,searchHint,1);
-            var shortcut=V.Text("Ctrl+K",10,"Muted",true);shortcut.TextAlignment=TextAlignment.Center;
-            var keys=V.Box(shortcut,"Canvas",4);keys.Width=39;keys.Height=21;keys.Margin=new Thickness(0,0,6,0);keys.VerticalAlignment=VerticalAlignment.Center;
+            var shortcut=V.Text("Ctrl + K",10,"Muted",true);shortcut.TextAlignment=TextAlignment.Center;
+            var keys=V.Box(shortcut,"Canvas",4);keys.Width=50;keys.Height=21;keys.Margin=new Thickness(0,0,6,0);keys.VerticalAlignment=VerticalAlignment.Center;
             keys.IsHitTestVisible=false;V.At(searchArea,keys,2);
             var clear=V.IconButton("\uE711",L.T("Очистить поиск"),()=>{search.Clear();search.Focus();});
             clear.Height=30;clear.Width=30;clear.Visibility=Visibility.Collapsed;V.At(searchArea,clear,2);
-            searchBox=V.Box(searchArea,"Card",8);searchBox.Height=37;searchBox.Margin=new Thickness(10,0,10,9);V.At(side,searchBox,0,1);
+            searchBox=V.Box(searchArea,"Card",9);searchBox.Height=33;
             searchBox.MouseLeftButtonDown+=(s,e)=>{if(!e.Handled)search.Focus();};
             search.GotKeyboardFocus+=(s,e)=>searchBox.SetResourceReference(Border.BorderBrushProperty,"Accent");
             search.LostKeyboardFocus+=(s,e)=>searchBox.SetResourceReference(Border.BorderBrushProperty,"Line");
             searchHint.Measure(new Size(Double.PositiveInfinity,Double.PositiveInfinity));
             double promptWidth=searchHint.DesiredSize.Width;
-            Action showShortcut=()=>keys.Visibility=search.Text.Length==0&&searchArea.ActualWidth>=31+promptWidth+keys.Width+keys.Margin.Right+2?
+            Action showShortcut=()=>keys.Visibility=search.Text.Length==0&&searchArea.ActualWidth>=36+promptWidth+keys.Width+keys.Margin.Right+2?
                 Visibility.Visible:Visibility.Collapsed;
             searchArea.SizeChanged+=(s,e)=>showShortcut();
             search.TextChanged+=(s,e)=>{
@@ -254,7 +253,7 @@ namespace Clicknwin {
             V.Name(refreshButton,"RefreshState",L.T("Перечитать состояние Windows (F5)"));V.At(header,refreshButton,4);
             var appUpdates=V.IconButton("\uE896",UpdateTitle,OpenUpdates);
             V.Name(appUpdates,"app-update",UpdateTitle);V.At(header,appUpdates,1);
-            header.Height=58;
+            header.Height=56;
             releaseBar=new Border{Margin=new Thickness(19,0,19,12),Visibility=Visibility.Collapsed};
             V.At(main,V.Stack(header,releaseBar));
             body=new StackPanel{Margin=new Thickness(19,0,19,24)};
@@ -281,25 +280,27 @@ namespace Clicknwin {
             progress=V.Meter(3);progress.Visibility=Visibility.Collapsed;
             progress.Margin=new Thickness(19,5,19,3);
             progress.IsVisibleChanged+=(s,e)=>more.Visibility=progress.IsVisible?Visibility.Collapsed:Visibility.Visible;
-            V.At(main,V.Stack(progress,messageBar),0,2);UpdateNav();
+            V.At(main,V.Stack(progress,messageBar),0,2);
+            if(frame==null)frame=new WindowFrame(this);
+            frame.Show(layout,searchBox);UpdateNav();
         }
         Border messageBar;
-        Button MakeNav(string id,string label,string glyph){
+        Button MakeNav(string id,string label){
             var grid=V.Grid(5,38,-1);
             var rail=V.Box(null,"Accent",2,0,false);rail.Width=3;rail.Height=15;rail.VerticalAlignment=VerticalAlignment.Center;V.At(grid,rail);
-            string vector=id=="space"?"chart":id=="clean"?"cleanup":id=="drivers"||id=="uninstall"||id=="menu"?id:null;
-            V.At(grid,vector!=null?SpaceArt.Icon(vector,22):V.Fluent(id=="device"?"board":id=="startup"?"timer":id=="tray"?"store":id,21),1);
+            V.At(grid,NavigationArt.Icon(id),1);
             var t=V.Text(label,14,"Ink");t.TextWrapping=TextWrapping.NoWrap;t.TextTrimming=TextTrimming.CharacterEllipsis;t.Margin=new Thickness(1,0,3,0);V.At(grid,t,2);
             var b=V.Flat(grid,()=>Go(id),label);b.Margin=V.M(0,3);b.Padding=new Thickness(0,7,0,7);b.MinHeight=38;
             b.ToolTip=id=="tray"?StoreTitle+" · "+L.T("Программы"):label;V.Name(b,"nav-"+id,label);navButtons[id]=b;return b;
         }
-        void AddNav(string id,string name,string glyph){navigation.Children.Add(MakeNav(id,name,glyph));}
+        void AddNav(string id,string name){navigation.Children.Add(MakeNav(id,name));}
         void UpdateNav(){
             string active=page=="icons"?"appearance":page=="packages"?"apps":page;
             foreach(var kv in navButtons){
                 bool selected=kv.Key==active && String.IsNullOrWhiteSpace(search==null?null:search.Text);
                 if(selected)kv.Value.SetResourceReference(Control.BackgroundProperty,"Selected");else kv.Value.Background=Brushes.Transparent;
                 Grid g=(Grid)kv.Value.Content;g.Children[0].Visibility=selected?Visibility.Visible:Visibility.Hidden;
+                ((System.Windows.Shapes.Path)g.Children[1]).SetResourceReference(Shape.StrokeProperty,selected?"Accent":"Muted");
                 ((TextBlock)g.Children[2]).SetResourceReference(TextBlock.ForegroundProperty,selected?"Accent":"Ink");
                 ((TextBlock)g.Children[2]).FontWeight=selected?FontWeights.SemiBold:FontWeights.Normal;
             }

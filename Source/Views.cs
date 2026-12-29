@@ -123,7 +123,7 @@ namespace Clicknwin {
             Width=Math.Min(big?720:530,SystemParameters.WorkArea.Width-36);MaxHeight=SystemParameters.WorkArea.Height-40;
             SizeToContent=SizeToContent.Height;ResizeMode=ResizeMode.CanResize;MinWidth=Math.Min(big?560:400,Width);
             SetResourceReference(BackgroundProperty,"Canvas");SetResourceReference(ForegroundProperty,"Ink");
-            var root=new Grid();V.Rows(root,0,-1,0);Content=root;root.SetResourceReference(Panel.BackgroundProperty,"Card");
+            var root=new Grid();V.Rows(root,0,-1,0);new WindowFrame(this).Show(root,null);root.SetResourceReference(Panel.BackgroundProperty,"Card");
             var text=V.Stack(V.Text(title,22,"Ink",true));
             if(!String.IsNullOrEmpty(hint)){var h=V.Text(hint,14,"Muted");h.Margin=V.M(7,0);text.Children.Add(h);}
             text.Margin=new Thickness(24,20,24,16);V.At(root,text);

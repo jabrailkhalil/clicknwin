@@ -74,3 +74,30 @@ jobs:
             cliknwin-portable.zip
           if-no-files-found: error
           compression-level: 0
+      - name: Check WPF previews, caption hit tests and native window states
+        id: window
+        if: "!cancelled() && runner.environment == 'github-hosted' && hashFiles('dist/cliknwin.exe') != ''"
+        timeout-minutes: 3
+        shell: powershell
+        run: |
+          $render = @('-NoProfile', '-NonInteractive', '-STA', '-WindowStyle', 'Hidden', '-ExecutionPolicy', 'RemoteSigned',
+                      '-File', "$PWD\Source\Checks\Window.ps1",
+                      '-Exe', "$PWD\dist\cliknwin.exe", '-Output', "$env:RUNNER_TEMP\window-qa")
+          & powershell.exe @render -RequireChrome -TestWindowState
+          $result = $LASTEXITCODE
+          if ($result) {
+            # Collect diagnostics even if the first caption assertion failed.
+            if (!(Test-Path -LiteralPath "$env:RUNNER_TEMP\window-qa\search-ru-dark.png")) {
+              Write-Warning 'Rendering diagnostic previews without caption assertions.'
+              & powershell.exe @render
+            }
+            exit $result
+          }
+      - name: Upload window previews
+        if: always() && (steps.window.outcome == 'success' || steps.window.outcome == 'failure')
+        uses: actions/upload-artifact@v4
+        with:
+          name: cliknwin-Windows-window-previews
+          path: ${{ runner.temp }}/window-qa/*.png
+          if-no-files-found: warn
+          compression-level: 0

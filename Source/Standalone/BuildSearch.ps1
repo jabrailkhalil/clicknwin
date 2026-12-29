@@ -16,7 +16,7 @@ foreach($dll in 'System.Runtime.dll','System.Runtime.InteropServices.WindowsRunt
 }
 foreach($name in 'Foundation','UI'){$argsCsc+='/reference:'+(Join-Path $env:SystemRoot "System32\WinMetadata\Windows.$name.winmd")}
 # Deliberate allowlist. No installers, settings worker or tray components.
-foreach($file in 'WinOperation','Brand','Language','Pick','Platform','Skin','Views','ShellLink','SpaceArt','SpaceShared',
+foreach($file in 'WinOperation','Brand','Language','Pick','Platform','Skin','WindowFrame','Views','ShellLink','SpaceArt','SpaceShared',
     'SpaceScan','SpaceNative','SpaceMft','NtfsVolume','FindIndex','FindLive','FindLink','FindWindow','FindApps','FindAppIcon'){
     $argsCsc+=Join-Path $root ($file+'.cs')
 }
