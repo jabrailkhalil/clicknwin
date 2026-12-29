@@ -54,7 +54,7 @@ foreach($id in $ids){
     if(!$img.IsFrozen -or $img.PixelWidth -ne 56 -or $img.PixelHeight -ne 56){throw "Invalid dimensions for $id"}
     $logos++
 }
-if($logos -ne 250 -or $art.GetField('recent',$flags).GetValue($null).Count -gt 48){throw "Unexpected catalog icon count"}
+if($logos -ne ($ids.Length - 12) -or $art.GetField('recent',$flags).GetValue($null).Count -gt 48){throw "Unexpected catalog icon count"}
 'PASS offline package icons, HWiNFO, known fallback list and bounded WPF cache'
 $updates=$a.GetType('Clicknwin.ProgramUpdateInfo')
 $raw="Name            Id                  Version    Available
