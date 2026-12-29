@@ -90,7 +90,7 @@ namespace Clicknwin {
         internal static SetupSet Fetch(string url){
             var req=(HttpWebRequest)WebRequest.Create(Raw(url));
             req.Method="GET";req.AllowAutoRedirect=false;req.Timeout=req.ReadWriteTimeout=12000;
-            req.UseDefaultCredentials=false;req.UserAgent="ClickNWin/0.13";
+            req.UseDefaultCredentials=false;req.UserAgent=Brand.UserAgent;
             using(var response=(HttpWebResponse)req.GetResponse()){
                 if(response.StatusCode!=HttpStatusCode.OK||response.ContentLength>65536)
                     throw new InvalidDataException(L.T("GitHub не вернул файл набора до 64 КБ."));

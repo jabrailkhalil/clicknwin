@@ -256,7 +256,7 @@ namespace Clicknwin {
         static string Fetch(string repo,int page,CancellationToken ct){
             var uri=new Uri("https://api.github.com/repos/"+Owner+"/"+repo+"/releases?per_page=100&page="+page);
             var request=(HttpWebRequest)WebRequest.Create(uri);
-            request.UserAgent="ClicknWin-Store";request.Accept="application/vnd.github+json";
+            request.UserAgent=Brand.UserAgent;request.Accept="application/vnd.github+json";
             request.AllowAutoRedirect=false;request.Timeout=request.ReadWriteTimeout=11000;
             request.Headers[HttpRequestHeader.CacheControl]="no-cache";
             request.AutomaticDecompression=DecompressionMethods.GZip|DecompressionMethods.Deflate;

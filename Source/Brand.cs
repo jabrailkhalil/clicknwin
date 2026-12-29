@@ -9,6 +9,7 @@ using Icon=System.Drawing.Icon;
 namespace Clicknwin {
     internal static class Brand {
         internal const string DisplayName="cliknwin";
+        internal static readonly string UserAgent=DisplayName+"/"+typeof(Brand).Assembly.GetName().Version.ToString(3);
         internal const string LegacyName="Click'n'Win";
         internal const string PriorName="Click’n’Win";
         internal const string CurrentExe=DisplayName+".exe",PreviousExe="clicknwin.exe";

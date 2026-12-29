@@ -276,6 +276,19 @@ function Test-SnapPress {
     Write-Output 'PASS HTMAXBUTTON release on the button maximizes and UI Automation restores'
 }
 
+function Test-LanguageChanges([string]$Query) {
+    $originalFrame=$window.Content
+    foreach ($lang in 'en','de','es','fr','zh','ru') {
+        [IO.File]::WriteAllText([IO.Path]::Combine($temp,'language.txt'),$lang)
+        $language.GetMethod('Initialize',$static).Invoke($null,$null)
+        $shell.GetMethod('RefreshLanguage',$instance).Invoke($window,$null)
+        Wait-WindowLayout
+        Test-WindowControls (Get-WindowControls) $Query
+        if ($window.Content -ne $originalFrame) { throw 'Duplicate or replaced window frame' }
+    }
+    Write-Output 'PASS all six language switches with query intact'
+}
+
 function Test-CaptionActions {
     if (!$TestWindowState) { throw 'Window state changes are disabled' }
     # This portion may activate the HWND. Only run on disposable CI desktops,
@@ -376,7 +389,10 @@ function Invoke-WindowCase([string]$Name,[string]$Locale,[string]$Mode,[int]$Wid
         }
         Test-WindowControls (Get-WindowControls) $Query
         Save-WindowPng $Name $Width $Height
-        if ($TestWindowState -and $Name -eq 'search-ru-dark') { Test-CaptionActions }
+        if ($RequireChrome -and $Name -eq 'search-ru-dark') {
+            Test-LanguageChanges $Query
+            if ($TestWindowState) { Test-CaptionActions }
+        }
     } finally {
         (Get-WindowField 'updateTimer').Stop()
         (Get-WindowField 'noticeTimer').Stop()

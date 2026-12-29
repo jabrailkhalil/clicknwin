@@ -48,7 +48,7 @@ namespace Clicknwin {
                             apartment=System.Windows.Threading.Dispatcher.CurrentDispatcher;
                             prepared.Set();
                             System.Windows.Threading.Dispatcher.Run();
-                        })){IsBackground=true,Name="ClicknWin Taskbar"};
+                        })){IsBackground=true,Name=Brand.DisplayName+" Taskbar"};
                         worker.SetApartmentState(ApartmentState.STA);worker.Start();prepared.WaitOne();
                     }
                 }

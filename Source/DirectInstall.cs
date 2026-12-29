@@ -127,7 +127,7 @@ namespace Clicknwin {
                 cancel.ThrowIfCancellationRequested();
                 if(own?!ApprovedAsset(uri,hop):!VendorRedirect(first,uri,hop))throw new IOException(L.T("Не удалось получить установщик по HTTPS."));
                 var req=(HttpWebRequest)WebRequest.Create(uri);req.Timeout=probe?8500:30000;req.ReadWriteTimeout=probe?8500:35000;
-                req.UserAgent="ClicknWin-Store";req.AllowAutoRedirect=false;
+                req.UserAgent=Brand.UserAgent;req.AllowAutoRedirect=false;
                 using(cancel.Register(req.Abort))
                 using(var res=(HttpWebResponse)req.GetResponse()){
                     int code=(int)res.StatusCode;

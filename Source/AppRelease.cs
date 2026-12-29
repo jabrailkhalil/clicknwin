@@ -29,7 +29,7 @@ namespace Clicknwin {
         static string Hash(byte[] bytes){using(var sha=SHA256.Create())return BitConverter.ToString(sha.ComputeHash(bytes)).Replace("-","");}
         static byte[] Fetch(string uri,int limit){
             var request=(HttpWebRequest)WebRequest.Create(uri);
-            request.UserAgent="cliknwin/"+Current.ToString(3);request.Timeout=20000;request.ReadWriteTimeout=20000;
+            request.UserAgent=Brand.UserAgent;request.Timeout=20000;request.ReadWriteTimeout=20000;
             request.MaximumAutomaticRedirections=5;
             using(var response=(HttpWebResponse)request.GetResponse()){
                 if(response.StatusCode!=HttpStatusCode.OK||response.ResponseUri.Scheme!="https"||response.ContentLength>limit)throw Invalid();
@@ -43,7 +43,7 @@ namespace Clicknwin {
         internal static Version Latest(){
             // The public latest URL also works when the anonymous API quota is exhausted.
             var request=(HttpWebRequest)WebRequest.Create(Releases+"latest");
-            request.Method="HEAD";request.UserAgent="cliknwin/"+Current.ToString(3);
+            request.Method="HEAD";request.UserAgent=Brand.UserAgent;
             request.Timeout=15000;request.MaximumAutomaticRedirections=4;
             using(var response=(HttpWebResponse)request.GetResponse()){
                 string prefix=Releases+"tag/v",uri=response.ResponseUri.AbsoluteUri;

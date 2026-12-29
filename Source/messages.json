@@ -1940,7 +1940,7 @@
   "Управление приложениями": ["App management", "应用管理"],
   "Управление системой": ["System management", "系统管理"],
   "Управление средствами Windows и языковыми компонентами.": ["Manage Windows and language components.", "管理Windows及语言组件"],
-  "Управление через медиасеансы Windows. Если места мало, плеер свернётся в трей. Полноэкранные приложения скрывают панель.\r\n\r\nВ cliknwin использованы части проекта github.com/RDirven/TaskbarPlayer.": ["Control via Windows media sessions. If space is limited, the player will minimize to the tray. Full-screen applications hide the panel.\n\nTaskbarPlayer in cliknwin uses parts of the github.com/RDirven/TaskbarPlayer project.", "通过 Windows 媒体会话控制。如果空间有限，播放器将最小化到托盘。全屏应用程序会隐藏面板。\n\nClickNWin 中的 TaskbarPlayer 使用了 github.com/RDirven/TaskbarPlayer 项目的部分内容。"],
+  "Управление через медиасеансы Windows. Если места мало, плеер свернётся в трей. Полноэкранные приложения скрывают панель.\r\n\r\nВ cliknwin использованы части проекта github.com/RDirven/TaskbarPlayer.": ["Control via Windows media sessions. If space is limited, the player will minimize to the tray. Full-screen applications hide the panel.\n\nTaskbarPlayer in cliknwin uses parts of the github.com/RDirven/TaskbarPlayer project.", "通过 Windows 媒体会话控制。如果空间有限，播放器将最小化到托盘。全屏应用程序会隐藏面板。\n\ncliknwin 中的 TaskbarPlayer 使用了 github.com/RDirven/TaskbarPlayer 项目的部分内容。"],
   "Управляет Windows": ["Manage Windows", "管理 Windows"],
   "Управляется в Windows.": ["Managed by Windows.", "由 Windows 管理。"],
   "Управляется политикой Windows.": ["Managed by Windows policy.", "由Windows策略管理。"],
