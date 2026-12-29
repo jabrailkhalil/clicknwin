@@ -1,4 +1,4 @@
-"""Pinned macOS release downloads. No extraction, launch or Gatekeeper changes."""
+"""Pinned GitHub releases and a bundled Mac preview. ZIP export only."""
 from dataclasses import dataclass
 import hashlib
 import json
@@ -13,6 +13,7 @@ import tempfile
 import time
 import uuid
 import zipfile
+from xml.parsers.expat import ExpatError
 
 from backend.common import reveal, run
 
@@ -26,6 +27,7 @@ class Release:
     sha256: str
     executable: str
     bundle: str
+    app: str = ""
 
 
 _TRANSLATE = dict(repo="jabrailkhalil/clickntranslate", version="1.8.3",
@@ -45,6 +47,34 @@ _PINNED = {
 _DOWNLOADS = Path.home() / "Downloads"
 _CPU = {"arm64": 0x0100000C, "x86_64": 0x01000007}
 _Q = "com.apple.quarantine"
+_EXTRAS = Path(__file__).resolve().parents[1] / "Extras"
+_SHIFRUS = "Shifrus-macos-universal.zip"
+_ZIP_LIMIT = 96 * 1024 * 1024
+
+
+def _regular_size(path, limit):
+    info = path.lstat()
+    if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or not 0 < info.st_size <= limit:
+        raise ValueError("Invalid bundled archive or checksum")
+    return info.st_size
+
+
+def bundled_release():
+    """Absence is normal for source checkouts and builds without Extras."""
+    try:
+        if not stat.S_ISDIR(_EXTRAS.lstat().st_mode):
+            return None
+        path, checksum = _EXTRAS / _SHIFRUS, _EXTRAS / (_SHIFRUS + ".sha256")
+        size = _regular_size(path, _ZIP_LIMIT)
+        _regular_size(checksum, 66)
+        with checksum.open("rb") as stream:
+            match = re.fullmatch(rb"([0-9a-f]{64})(?:\r?\n)?", stream.read(67))
+        if match:
+            return Release("", "1.4.8", _SHIFRUS, size, match[1].decode("ascii"),
+                           "shifrus", "dev.clickn.shifrus", "Shifrus")
+    except (OSError, ValueError):
+        pass
+    return None
 
 
 def cli():
@@ -91,6 +121,41 @@ def _architectures(header):
     raise ValueError("Invalid Mach-O header")
 
 
+def _verify_universal(binary, header, size):
+    # Check both actual 64-bit executable slices, not just the fat CPU table.
+    if (_architectures(header) != set(_CPU.values()) or size > 256 * 1024 * 1024
+            or struct.unpack_from(">I", header, 4)[0] != 2):
+        raise ValueError("Expected a universal Intel and Apple Silicon application")
+    wide = header[:4].hex() == "cafebabf"
+    stride = 32 if wide else 20
+    ranges = []
+    for offset in (8, 8 + stride):
+        cpu, _, start, length = struct.unpack_from(">IIQQ" if wide else ">IIII", header, offset)
+        ranges.append((start, length, cpu))
+    end = 8 + 2 * stride
+    for start, length, cpu in sorted(ranges):
+        if start < end or length < 32 or start + length > size:
+            raise ValueError("Invalid Mach-O slice range")
+        binary.seek(start)
+        thin = binary.read(32)
+        if (len(thin) != 32 or thin[:4].hex() != "cffaedfe" or _architectures(thin) != {cpu}
+                or struct.unpack_from("<I", thin, 12)[0] != 2):
+            raise ValueError("Invalid universal executable")
+        end = start + length
+
+
+def _check_members(archive, app):
+    names = set()
+    for entry in archive.infolist():
+        name = entry.filename.rstrip("/")
+        if (not name or any(part in ("", ".", "..") for part in name.split("/"))
+                or "\\" in name or name.casefold() in names
+                or name.split("/", 1)[0] not in (app + ".app", "__MACOSX")
+                or stat.S_ISLNK(entry.external_attr >> 16)):
+            raise ValueError("Unexpected ZIP entry")
+        names.add(name.casefold())
+
+
 def _verify(path, spec, arch):
     s = path.lstat()
     if not stat.S_ISREG(s.st_mode) or s.st_nlink != 1 or s.st_size != spec.size:
@@ -103,19 +168,28 @@ def _verify(path, spec, arch):
             raise ValueError("SHA-256 mismatch")
         try:
             with zipfile.ZipFile(stream) as z:
-                base = spec.executable + ".app/Contents/"
+                base = (spec.app or spec.executable) + ".app/Contents/"
+                if spec.app:
+                    _check_members(z, spec.app)
                 info = z.getinfo(base + "Info.plist")
                 if info.file_size > 1024 * 1024:
                     raise ValueError("Invalid app metadata")
                 props = plistlib.loads(z.read(info))
-                if (props.get("CFBundleIdentifier") != spec.bundle
+                if (not isinstance(props, dict) or props.get("CFBundleIdentifier") != spec.bundle
                         or props.get("CFBundleShortVersionString") != spec.version
+                        or (spec.app and (props.get("CFBundleName") != spec.app
+                                         or props.get("CFBundlePackageType") != "APPL"))
                         or props.get("CFBundleExecutable") != spec.executable):
                     raise ValueError("Unexpected application in ZIP")
-                with z.open(base + "MacOS/" + spec.executable) as binary:
-                    if _CPU[arch] not in _architectures(binary.read(1024)):
+                exe = z.getinfo(base + "MacOS/" + spec.executable)
+                with z.open(exe) as binary:
+                    header = binary.read(1024)
+                    if spec.app:
+                        _verify_universal(binary, header, exe.file_size)
+                    elif _CPU[arch] not in _architectures(header):
                         raise ValueError("Application does not support this Mac")
-        except (zipfile.BadZipFile, KeyError, plistlib.InvalidFileException) as exc:
+        except (zipfile.BadZipFile, KeyError, plistlib.InvalidFileException, ExpatError,
+                struct.error, OverflowError, RecursionError) as exc:
             raise ValueError("Invalid macOS archive") from exc
     return s.st_dev, s.st_ino
 
@@ -150,12 +224,43 @@ def download(key):
     os_version = platform.mac_ver()[0]
     if key == "translate" and os_version and tuple(map(int, os_version.split(".")[:2])) < (13, 4):
         raise RuntimeError("Click’n’Translate requires macOS 13.4 or newer")
-    folder = _folder()
     _metadata(gh, spec)
-    with tempfile.TemporaryDirectory(prefix=".clicknwin-", dir=_DOWNLOADS) as tmp:
-        path = Path(tmp) / "download.zip"
+
+    def fetch(path):
         run([gh, "release", "download", "v" + spec.version, "--repo", "github.com/" + spec.repo,
              "--pattern", spec.file, "--output", path], timeout=1800)
+
+    return _publish(spec, arch, fetch)
+
+
+def export_shifrus(expected_size, expected_sha256):
+    spec = bundled_release()
+    if not spec or (spec.size, spec.sha256) != (expected_size, expected_sha256):
+        raise ValueError("The bundled Shifrus ZIP has changed or is unavailable.")
+    version = platform.mac_ver()[0]
+    if not version or int(version.split(".")[0]) < 13:
+        raise RuntimeError("Shifrus preview requires macOS 13 or later")
+
+    def copy(path):
+        with (_EXTRAS / spec.file).open("rb") as src, path.open("xb") as dst:
+            remaining = spec.size
+            while remaining:
+                data = src.read(min(remaining, 1024 * 1024))
+                if not data:
+                    raise ValueError("Incomplete Shifrus ZIP")
+                dst.write(data)
+                remaining -= len(data)
+            if src.read(1):
+                raise ValueError("Shifrus ZIP size changed")
+
+    return _publish(spec, "universal", copy)
+
+
+def _publish(spec, arch, acquire):
+    folder = _folder()
+    with tempfile.TemporaryDirectory(prefix=".cliknwin-", dir=_DOWNLOADS) as tmp:
+        path = Path(tmp) / "download.zip"
+        acquire(path)
         identity = _verify(path, spec, arch)
         _quarantine(path)
         # Hard-link the verified, quarantined inode on the same volume. This

@@ -114,7 +114,7 @@ def parse(payload):
                 continue
         elif kind in ("app", "package", "catalog", "msstore", "brew", "winutil"):
             match = store.resolve(key if kind == "winutil" else token)
-            if match in store.CATALOG:
+            if match in store.CATALOG and store.CATALOG[match]["kind"] != "bundled":
                 if match not in result["ids"]:
                     result["ids"].append(match)
                 continue
@@ -129,7 +129,8 @@ def document(values, ids):
     if (not isinstance(values, dict) or not all(
             (k in labels and type(v) is bool) or (k in codes and isinstance(v, str) and v in codes[k])
             for k, v in values.items())
-            or not all(i in store.CATALOG for i in _strings(ids)) or len(set(ids)) != len(ids)):
+            or not all(i in store.CATALOG and store.CATALOG[i]["kind"] != "bundled" for i in _strings(ids))
+            or len(set(ids)) != len(ids)):
         raise ValueError("Unsupported choice")
     choices = [f"mac:{k}.{v}" if k in codes else ("on:" if v else "off:") + k
                for k, v in values.items()]
@@ -167,6 +168,7 @@ def handle(action, args):
                 "codes": settings.choice_codes(),
                 "manual": meta["manual"],
                 "apps": {k: v["name"] for k, v in store.CATALOG.items()},
+                "storeOnly": [k for k, v in store.CATALOG.items() if v["kind"] == "bundled"],
                 "mine": MINE.exists(), "undo": settings.undo_backup(ROLLBACK)}
     if action == "undo":
         with _CHANGE:

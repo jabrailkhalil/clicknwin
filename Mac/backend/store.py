@@ -26,9 +26,15 @@ from backend.common import DATA, atomic_json, open_path, reveal, run, trash
 def _catalog():
     items = json.loads(Path(__file__).with_name("catalog.json").read_text(encoding="utf-8"))
     catalog = {}
+    preview = author.bundled_release()
+    if preview:
+        catalog["shifrus"] = {"id": "shifrus", "kind": "bundled", "group": "clickn.dev",
+                               "name": preview.app, "app": preview.app + ".app", "bundle": preview.bundle,
+                               "minMac": "13.0", "version": preview.version, "size": preview.size,
+                               "sha256": preview.sha256}
     for item in items:
         key = item["id"]
-        if (not re.fullmatch(r"[a-z0-9][a-z0-9+@.-]*", key) or key in catalog
+        if (not re.fullmatch(r"[a-z0-9][a-z0-9+@.-]*", key) or key in catalog or key == "shifrus"
                 or item["kind"] not in ("cask", "formula", "github")
                 or (item["kind"] == "github") != (key in ("translate", "beam"))):
             raise ValueError(f"Invalid catalog ID: {key}")
@@ -104,7 +110,7 @@ def resolve(token):
         return _ALIASES.get(low[len("wpfinstall"):])
     if low.startswith("brew:"):
         low = low[5:]
-        return low if low in CATALOG else None
+        return low if low in CATALOG and CATALOG[low]["kind"] != "bundled" else None
     return low if low in CATALOG else _WINDOWS.get(low, _ALIASES.get(low))
 
 
@@ -133,11 +139,11 @@ def _favorite(key, enabled):
 
 def _ignored():
     return {key for key in _read(_IGNORED) if isinstance(key, str)
-            and key in CATALOG and CATALOG[key]["kind"] != "github"}
+            and key in CATALOG and CATALOG[key]["kind"] in ("cask", "formula")}
 
 
 def _ignore(key, enabled):
-    if (not isinstance(key, str) or key not in CATALOG or CATALOG[key]["kind"] == "github"
+    if (not isinstance(key, str) or key not in CATALOG or CATALOG[key]["kind"] not in ("cask", "formula")
             or type(enabled) is not bool):
         raise ValueError("Invalid update preference")
     with _STATE:
@@ -432,13 +438,15 @@ def _packages(action, ids, expected=None):
             or any(not isinstance(key, str) or key not in CATALOG for key in ids)
             or len(set(ids)) != len(ids)):
         raise ValueError("Choose distinct catalog packages")
-    github = {key for key in ids if CATALOG[key]["kind"] == "github"}
-    if (github and action not in ("download", "install")) or (action == "download" and len(github) != len(ids)):
-        raise ValueError("Select official GitHub releases for ZIP downloads")
+    archives = {key for key in ids if CATALOG[key]["kind"] in ("github", "bundled")}
+    if "shifrus" in ids and (action != "download" or len(ids) != 1):
+        raise ValueError("Save the Shifrus preview separately in Store.")
+    if (archives and action not in ("download", "install")) or (action == "download" and len(archives) != len(ids)):
+        raise ValueError("Choose ZIP archives for this operation")
     if expected is not None and (action != "upgrade" or not isinstance(expected, dict) or set(expected) != set(ids)):
         raise ValueError("Select the reviewed updates")
-    brew = _brew() if len(github) != len(ids) else None
-    if not brew and not github:
+    brew = _brew() if len(archives) != len(ids) else None
+    if not brew and not archives:
         raise RuntimeError("Homebrew is required at /opt/homebrew/bin/brew or /usr/local/bin/brew")
     if not _CHANGE.acquire(blocking=False):
         raise RuntimeError("Another Store operation is in progress")
@@ -446,7 +454,7 @@ def _packages(action, ids, expected=None):
     try:
         with _STATE:
             _PROGRESS.update(action=action, current="", total=len(ids), completed=0, stop=False)
-        inventory = _inventory(brew, strict=not github) if action != "fetch" else {}
+        inventory = _inventory(brew, strict=not archives) if action not in ("fetch", "download") else {}
         available = _outdated(brew) if action == "upgrade" else {}
         for key in ids:
             with _STATE:
@@ -456,12 +464,14 @@ def _packages(action, ids, expected=None):
             item = CATALOG[key]
             status, detail = "ok", ""
             before = inventory.get("installed", {}).get(key, "")
-            if key in github:
+            if key in archives:
                 if action == "install" and key in inventory["installed"]:
                     status, detail = "skipped", inventory["installed"][key]
                 else:
                     try:
-                        status, detail = "downloaded", author.download(key)
+                        detail = (author.export_shifrus(item["size"], item["sha256"])
+                                  if item["kind"] == "bundled" else author.download(key))
+                        status = "downloaded"
                     except _ERRORS as exc:
                         status, detail = "failed", str(exc)[-1600:]
             elif not brew or inventory.get("issue"):
@@ -497,7 +507,7 @@ def _packages(action, ids, expected=None):
                     status, detail = "failed", str(exc)[-1600:]
             results.append({"id": key, "status": status, "detail": detail})
             after = detail if status == "ok" else ""
-            _record("download" if key in github else action, key, status, before, after)
+            _record("download" if key in archives else action, key, status, before, after)
         return {"results": results, "stopped": len(results) != len(ids)}
     finally:
         with _STATE:

@@ -17,11 +17,25 @@ cp web/*.html web/*.css web/*.js "$res/web/"
 cp -R ../Source/Assets/Fluent "$res/web/assets/"
 cp ../Source/Assets/Companions/welcome.png ../Source/Assets/Companions/README.md "$res/web/assets/"
 cp ../Source/Assets/brand.png "$res/web/assets/"
-cp ../Source/Assets/translate.ico ../Source/Assets/softbeam.ico "$res/web/assets/"
+cp ../Source/Assets/translate.ico ../Source/Assets/softbeam.ico ../Source/Assets/shifrus.ico "$res/web/assets/"
 unzip -q ../Source/Assets/CatalogIcons.zip -d "$res/web/assets/catalog"
 cp ../Source/Libraries/Devicon-LICENSE.txt "$res/"
 cp -R ../Source/Presets "$res/"
 cp ../Source/Libraries/WinUtil-LICENSE.txt "$res/"
+# Only a build-time input. Local developers can omit the companion completely.
+if [[ -n "${2:-}" ]]; then
+    test -f "$2" && test -s "$2"
+    mkdir -p "$stage/verify" "$res/Extras"
+    archive="$res/Extras/Shifrus-macos-universal.zip"
+    cp "$2" "$archive"
+    ditto -x -k "$archive" "$stage/verify"
+    companion="$stage/verify/Shifrus.app"
+    codesign --verify --strict "$companion"
+    test "$(plutil -extract CFBundleIdentifier raw "$companion/Contents/Info.plist")" = dev.clickn.shifrus
+    test "$(plutil -extract CFBundleShortVersionString raw "$companion/Contents/Info.plist")" = 1.4.8
+    lipo "$companion/Contents/MacOS/shifrus" -verify_arch x86_64 arm64
+    shasum -a 256 "$archive" | awk '{print $1}' > "$archive.sha256"
+fi
 if [[ -n "${1:-}" ]]; then
     test -x "$1/bin/python3"
     ditto "$1" "$res/python"

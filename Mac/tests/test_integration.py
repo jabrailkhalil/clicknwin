@@ -38,7 +38,7 @@ class Profiles(unittest.TestCase):
     def test_roundtrip_full_catalog(self):
         values = {k: i % 2 == 0 for i, k in enumerate(settings.labels())}
         values.update({k: codes[-1] for k, codes in settings.choice_codes().items()})
-        ids = list(store.CATALOG)
+        ids = [k for k, item in store.CATALOG.items() if item["kind"] != "bundled"]
         encoded = json.dumps(profiles.document(values, ids)).encode()
         self.assertEqual(profiles.parse(encoded), {"values": values, "ids": ids, "skipped": []})
 

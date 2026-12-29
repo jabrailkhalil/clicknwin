@@ -29,6 +29,7 @@
     let enable=new Map(),apps=new Set();
     root.innerHTML=`<div class="empty">${loadingText()}</div>`;
     const meta=await api("profile.options");
+    const storeOnly=new Set(meta.storeOnly||[]);
     const keys=Object.keys(meta.values);
     const label=k=>settingTitle(k,meta.labels[k]);
     const showValue=(k,v)=>meta.codes[k]?settingChoice(v):w(v?"on":"off");
@@ -60,7 +61,9 @@
       const q=get("#filter").value.trim().toLowerCase();
       const list=Object.keys(meta.apps).filter(id=>(meta.apps[id]+" "+id).toLowerCase().includes(q));
       list.sort((a,b)=>Number(apps.has(b))-Number(apps.has(a))||meta.apps[a].localeCompare(meta.apps[b]));
-      get("#apps").innerHTML=list.map(id=>`<label class="item"><input type="checkbox" data-app="${esc(id)}" ${apps.has(id)?"checked":""}>
+      get("#apps").innerHTML=list.map(id=>storeOnly.has(id)
+        ? `<div class="item"><span class="grow">${esc(meta.apps[id])}</span><small>${L("Save the test ZIP separately in Store|ZIP тестовой версии сохраняется отдельно в Магазине|Test-ZIP separat im Store sichern|ZIP de test à enregistrer depuis la boutique|Guarda el ZIP de prueba desde la tienda|请在商店单独保存测试版 ZIP")}</small></div>`
+        : `<label class="item"><input type="checkbox" data-app="${esc(id)}" ${apps.has(id)?"checked":""}>
         <span class="grow">${esc(meta.apps[id])}</span><small>${source(id)} · ${esc(id)}</small></label>`).join("");
     };
     const draw=()=>{
@@ -122,7 +125,7 @@
       if(mode==="github"){get("#github").hidden=false;get("#github input").focus();return}
       if(mode==="installed"){
         const inventory=await api("store.list");
-        for(const id of Object.keys(inventory.installed)) if(meta.apps[id])apps.add(id);
+        for(const id of Object.keys(inventory.installed)) if(meta.apps[id]&&!storeOnly.has(id))apps.add(id);
         appsBlock.open=true;drawApps();count();return;
       }
       if(mode==="save"||mode==="full"){

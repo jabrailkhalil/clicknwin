@@ -9,7 +9,36 @@ permissions:
   contents: read
 
 jobs:
+  shifrus:
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.x'
+          cache: false
+      - name: Build the universal Mac companion from a fixed revision
+        env:
+          SHIFRUS_REF: b8d95ffa4a1f6bf05dbd43436d18eb4e4262415f
+          GOTOOLCHAIN: local
+          GOPROXY: 'off'
+        run: |
+          git init companion
+          cd companion
+          git fetch --no-tags --depth=1 https://github.com/jabrailkhalil/shifrus.git "$SHIFRUS_REF"
+          git checkout --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$SHIFRUS_REF"
+          bash build.sh --mac-only
+          codesign --verify --strict dist/Shifrus.app
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Shifrus-companion
+          path: companion/dist/Shifrus-macos-universal.zip
+          if-no-files-found: error
+          compression-level: 0
+
   build:
+    needs: shifrus
     strategy:
       fail-fast: false
       matrix:
@@ -37,8 +66,12 @@ jobs:
         run: |
           build/python/bin/python3 -B -m unittest discover -s tests -v
           for file in web/*.js; do node --check "$file"; done
+      - uses: actions/download-artifact@v4
+        with:
+          name: Shifrus-companion
+          path: Mac/build/Extras
       - name: Package native app
-        run: bash build.sh "$PWD/build/python"
+        run: bash build.sh "$PWD/build/python" "$PWD/build/Extras/Shifrus-macos-universal.zip"
       - name: Install the archive and test WebKit with the installed backend
         if: runner.environment == 'github-hosted'
         run: |

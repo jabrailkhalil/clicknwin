@@ -13,6 +13,8 @@ import plistlib
 import subprocess
 import sys
 import time
+import zipfile
+from unittest.mock import patch
 
 RESOURCES = Path("/Applications/cliknwin.app/Contents/Resources")
 FORMULAE = ("tree", "duf", "hyperfine")
@@ -56,24 +58,54 @@ def batch(store, action, ids, expected):
     return rows
 
 
-def releases(store, author):
-    # Keep both archives for the lifetime of this fresh runner. They are
+def releases(store, author, token):
+    # Keep the archives for the lifetime of this fresh runner. They are
     # inspected as data, and never extracted, installed or executed.
     (Path.home() / "Downloads").mkdir(exist_ok=True)
     arch = author.architecture()
-    for key in ("beam", "translate"):
-        spec = author._PINNED[key, "universal" if key == "beam" else arch]
-        row, = batch(store, "download", [key], "downloaded")
+    require("GH_TOKEN" not in os.environ, "GitHub credentials must be scoped to gh only")
+    run = subprocess.run
+    gh = author.cli()
+    require(gh, "Missing GitHub CLI")
+    for key in ("shifrus", "beam", "translate"):
+        local = key == "shifrus"
+        spec = author.bundled_release() if local else author._PINNED[key, "universal" if key == "beam" else arch]
+        require(spec and key in store.CATALOG, f"Missing {key} release")
+
+        def scoped_run(argv, *args, **kwargs):
+            # Run the packaged backend unchanged. Neither xattr, Finder,
+            # nor the local archive export should inherit a GitHub token.
+            env = dict(kwargs.get("env") or os.environ)
+            require("GH_TOKEN" not in env, "Unexpected token inheritance")
+            if os.fspath(argv[0]) == gh:
+                require(not local, "Bundled preview unexpectedly invoked gh")
+                env["GH_TOKEN"] = token
+            return run(argv, *args, **dict(kwargs, env=env))
+
+        with patch.object(subprocess, "run", scoped_run):
+            row, = batch(store, "download", [key], "downloaded")
         path = Path(row["detail"])
         require(path.parent == Path.home() / "Downloads" and path.name == spec.file and
                 not path.is_symlink() and path.stat().st_size == spec.size, "Wrong release path or size")
         with path.open("rb") as stream:
             checksum = hashlib.file_digest(stream, "sha256").hexdigest()
         require(checksum == spec.sha256, "Final ZIP checksum mismatch")
+        if local:
+            require(path.name == "Shifrus-macos-universal.zip" and spec.version == "1.4.8",
+                    "Wrong bundled preview")
+            base = "Shifrus.app/Contents/"
+            with zipfile.ZipFile(path) as archive:
+                info = plistlib.loads(archive.read(base + "Info.plist"))
+                require(info.get("CFBundleName") == "Shifrus" and info.get("CFBundleIdentifier") == "dev.clickn.shifrus"
+                        and info.get("CFBundleExecutable") == "shifrus"
+                        and info.get("CFBundleShortVersionString") == spec.version, "Wrong preview identity")
+                with archive.open(base + "MacOS/shifrus") as binary:
+                    require(author._architectures(binary.read(1024)) == {0x0100000C, 0x01000007},
+                            "Missing universal Mach-O slices")
         marker = cli("/usr/bin/xattr", "-p", "com.apple.quarantine", path)
         require(int(marker.partition(";")[0], 16) & 0x41 == 1, "Missing quarantine")
         emit("verified-archive", package=key, archive=path.name, bytes=spec.size, sha256=checksum,
-             quarantine=True, cpu=arch)
+             quarantine=True, cpu="universal" if local else arch, source="cliknwin" if local else "gh")
 
 
 def candidates(store, prefix):
@@ -187,12 +219,13 @@ def main():
     parser.add_argument("--author", action="store_true")
     args = parser.parse_args()
     guard(args.author)
+    token = os.environ.pop("GH_TOKEN", None)
     sys.path.insert(0, str(RESOURCES))
     from backend import author, profiles, store
     require(Path(store.__file__).resolve().parent == RESOURCES / "backend", "Wrong backend")
     emit("packaged-backend", macOS=platform.mac_ver()[0], cpu=platform.machine())
     if args.author:
-        releases(store, author)
+        releases(store, author, token)
     else:
         packages(store, profiles)
 

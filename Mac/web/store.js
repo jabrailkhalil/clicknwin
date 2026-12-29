@@ -56,6 +56,17 @@
     chosen: ["Selected", "Выбрано", "Ausgewählt", "Sélection", "Selección", "已选择"],
     install: ["Install", "Установить", "Installieren", "Installer", "Instalar", "安装"],
     download: ["Download ZIP", "Скачать ZIP", "ZIP laden", "Télécharger le ZIP", "Descargar ZIP", "下载 ZIP"],
+    bundled: ["Save ZIP", "Сохранить ZIP", "ZIP sichern", "Enregistrer le ZIP", "Guardar ZIP", "保存 ZIP"],
+    preview: ["Test build", "Тестовая версия", "Testversion", "Version de test", "Versión de prueba", "测试版"],
+    privacy: ["Privacy controls for Mac and Firefox", "Настройки приватности Mac и Firefox", "Datenschutz für Mac und Firefox", "Confidentialité sur Mac et Firefox", "Privacidad para Mac y Firefox", "Mac 和 Firefox 隐私设置"],
+    localZip: [
+      "cliknwin will verify the bundled test build and save a ZIP in Downloads. Open the ZIP and move Shifrus to Applications if you want to install it.",
+      "cliknwin проверит тестовую версию из комплекта и сохранит ZIP в «Загрузки». Для установки откройте архив и перенесите Shifrus в «Программы».",
+      "cliknwin prüft die enthaltene Testversion und sichert sie als ZIP in Downloads. Zum Installieren das Archiv öffnen und Shifrus in Programme verschieben.",
+      "cliknwin vérifiera la version de test incluse et enregistrera le ZIP dans Téléchargements. Pour installer Shifrus, ouvrez le ZIP et déplacez l’app dans Applications.",
+      "cliknwin verificará la versión de prueba incluida y guardará el ZIP en Descargas. Para instalar Shifrus, abre el ZIP y mueve la app a Aplicaciones.",
+      "cliknwin 将验证内置的测试版并将 ZIP 保存到下载目录。如需安装，请打开 ZIP 并将 Shifrus 移入应用程序文件夹。"
+    ],
     downloaded: ["ZIP saved", "ZIP сохранён", "ZIP gespeichert", "ZIP enregistré", "ZIP guardado", "ZIP 已保存"],
     author: ["Author’s picks", "Программы автора", "Apps des Autors", "Apps de l’auteur", "Apps del autor", "作者推荐"],
     github: ["Requires GitHub CLI (gh)", "Нужен GitHub CLI (gh)", "GitHub CLI (gh) erforderlich", "GitHub CLI (gh) requis", "Requiere GitHub CLI (gh)", "需要 GitHub CLI (gh)"],
@@ -95,8 +106,8 @@
     empty: ["No matching apps", "Совпадений нет", "Keine passenden Apps", "Aucune app trouvée", "Sin resultados", "没有匹配项"],
     loading: ["Reading applications…", "Считываю список программ…", "Apps werden gelesen…", "Lecture des apps…", "Leyendo apps…", "正在读取应用…"],
     brew: [
-      "Homebrew manages packages. The author’s ZIP downloads use GitHub CLI independently.",
-      "Для пакетов нужен Homebrew. ZIP с программами автора загружаются отдельно через GitHub CLI.",
+      "Homebrew manages packages. ZIP archives can be saved separately.",
+      "Для пакетов нужен Homebrew. ZIP с программами автора можно сохранить отдельно.",
       "Homebrew wird für die Paketverwaltung benötigt. Katalog und Favoriten sind verfügbar.",
       "Installez Homebrew pour gérer les paquets. Le catalogue et les favoris restent disponibles.",
       "Necesitas Homebrew para gestionar paquetes. El catálogo y los favoritos siguen disponibles.",
@@ -160,6 +171,7 @@
   const isTool = x => x.kind === "formula" || toolCasks.has(x.id);
   // Local search metadata is deliberately independent of package resolution.
   const aliases = {
+    shifrus:"шифрус шифр защита конфиденциальность приватность безопасность файрфокс privacy firefox shield macos universal test zip",
     translate: "перевод переводчик переводить translate translator clickntranslate",
     beam: "софтбим передача файлов transfer share",
     "google-chrome":"гугл хром googlechrome chromium", firefox:"фаерфокс файрфокс мозилла",
@@ -179,17 +191,39 @@
     daisydisk:"размер папок занято место disk space", grandperspective:"размер папок занято место disk space"
   };
   const normalized = value => value.toLocaleLowerCase().normalize("NFKD").replace(/\p{M}/gu, "");
-  const indexed = x => normalized([x.name, x.id, x.group, x.kind, x.windows, x.bundle, x.repo, x.app, x.pkg_app,
-                                    t(x.group), aliases[x.id], isTool(x) ? "cli " + t("cli") : t("macApps")].join(" "));
+  const compact = s => normalized(s).replace(/[^\p{L}\p{N}]+/gu,"");
+  const indexed = x => normalized([x.name, x.id, x.group, x.kind, x.windows, x.bundle, x.repo, x.app, x.pkg_app, x.version,
+                                    compact(x.name),compact(x.id),x.kind==="bundled"?t("preview"):"",t(x.group), aliases[x.id],
+                                    isTool(x) ? "cli " + t("cli") : t("macApps")].join(" "));
   function searchTokens(value) {
     const ru = "йцукенгшщзхъфывапролджэячсмитьбю", en = "qwertyuiop[]asdfghjkl;'zxcvbnm,.";
-    return value.trim().toLocaleLowerCase().split(/\s+/).map(term => {
-      const corrected = term.replace(/[а-я]/g, c => en[ru.indexOf(c)] || c);
+    return value.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean).map(term => {
+      const corrected = term.replace(/[а-яё]/g, c => en[ru.indexOf(c)] || c);
+      const reverse = term.replace(/[a-z]/g, c => ru[en.indexOf(c)] || c);
       const mixed = /[a-z]/.test(term) ? term.replace(/[авекмнорстух]/g, c => "abekmhopctyx"["авекмнорстух".indexOf(c)]) : term;
-      return [...new Set([term, corrected, mixed].map(normalized))];
+      return [...new Set([term, corrected, mixed, term.length>=3 ? reverse : term].map(normalized))];
     });
   }
-  const search = () => `<input class="grow" type="search" maxlength="256" placeholder="${t('search')}" aria-label="${t('search')}">`;
+  function relevance(x, text, words) {
+    if(!words.length)return 0;
+    const names=[x.name,x.id,compact(x.name),compact(x.id)].map(normalized);
+    let score=0;
+    for (const variants of words) {
+      let best=Infinity;
+      for (const word of variants) {
+        if(!text.includes(word))continue;
+        const rank=names.includes(word)?0:names.some(n=>n.startsWith(word))?1:
+          names.some(n=>n.includes(word))?2:(aliases[x.id]||"").split(" ").includes(word)?3:4;
+        best=Math.min(best,rank+(word===variants[0]?0:0.25));
+      }
+      if(best===Infinity)return Infinity;
+      score+=best;
+    }
+    return score;
+  }
+  const search = () => `<label class="store-search grow">
+    <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10" cy="10" r="7"/><path d="M15 15L21 21"/></svg>
+    <input type="search" maxlength="256" placeholder="${t('search')}" aria-label="${t('search')}" autocomplete="off" spellcheck="false"></label>`;
   const options = keys => keys.map(k => `<option value="${esc(k)}">${esc(t(k))}</option>`).join("");
   const loading = root => root.innerHTML = `<div class="empty">${t("loading")}</div>`;
   const styles = document.createElement("style");
@@ -200,6 +234,19 @@
     .store-star {font-size:20px;line-height:1;padding:4px 6px;min-width:30px}
     .store-star[aria-pressed=true] {color:#dc9111}
     .store-item {padding-left:0;padding-right:0}
+    .store-search.grow {position:relative;display:flex;align-items:center;min-width:min(100%,225px);flex:1 1 255px}
+    .store-search svg {position:absolute;left:12px;color:var(--muted);pointer-events:none}
+    .store-search input[type=search] {width:100%;height:37px;padding-left:37px;font-size:15px}
+    .store-search:focus-within svg {color:var(--accent)}
+    .store-dock .toolbar:has(.store-search) {gap:8px;margin-bottom:10px}
+    @media(max-width:1120px){.store-dock .store-search.grow{flex-basis:100%}}
+    .store-preview {padding:15px;display:flex;align-items:center;gap:14px;flex-wrap:wrap;border-radius:12px;
+      border:1px solid var(--line);background:linear-gradient(120deg,var(--soft),var(--card));margin-bottom:16px}
+    .store-preview .grow {flex-basis:190px}
+    .store-preview img {width:48px;height:48px}
+    .store-preview .badge {color:var(--accent);background:var(--card)}
+    .store-preview .store-title {font-size:17px}
+    .store-preview p {margin:4px 0}
     .store-item label {cursor:pointer}
     .store-choice {align-self:center;cursor:pointer}
     .store-dock {position:sticky;top:0;z-index:2;background:var(--card);box-shadow:0 3px 12px #0000000a}
@@ -218,7 +265,8 @@
   document.head.append(styles);
   function glyph(item) {
     let asset;
-    if(item.id==="translate"||item.id==="beam")asset=item.id==="beam"?"softbeam.ico":"translate.ico";
+    if(item.id==="shifrus")asset="shifrus.ico";
+    else if(item.id==="translate"||item.id==="beam")asset=item.id==="beam"?"softbeam.ico":"translate.ico";
     else if(item.windows&&!["spotify","fnm","lazygit"].includes(item.id)){
       const source=({"chatgpt":"msstore:9NT1R1C2HH7J","opencode-desktop":"Anomaly.OpenCode"})[item.id]||item.windows;
       asset="catalog/"+source.toLowerCase().replace(":","_")+".png";
@@ -241,19 +289,22 @@
 
   async function queue(root, action, ids, data, refresh, expected) {
     if (!ids.length) return;
+    const local=action==="download"&&ids.length===1&&data.get(ids[0])?.kind==="bundled";
+    const actionLabel=t(local?"bundled":action);
     const names = ids.map(id => {
       const item = data.get(id);
+      if(local)return `${item.name} ${item.version} · ${fmt(item.size)} · Universal\nSHA-256 · ${item.sha256}`;
       if (expected) return `${item.name} · ${expected[id].current} → ${expected[id].latest}`;
       return item.kind === "github" ? item.name + " " + item.version + " · " + item.repo : item.name + " · " + id;
     }).join("\n");
-    const source = action === "download" ? "GitHub" : "Homebrew";
-    const prompt = action === "download" ? "archive" : action === "fetch" ? "cache" : action === "reinstall" ? "repair" : "caution";
-    if (!await ask(`${t(action)} · ${source} · ${ids.length}`, t(prompt) + "\n\n" + names, t(action))) return;
+    const source = local ? "cliknwin" : action === "download" ? "GitHub" : "Homebrew";
+    const prompt = local ? "localZip" : action === "download" ? "archive" : action === "fetch" ? "cache" : action === "reinstall" ? "repair" : "caution";
+    if (!await ask(`${actionLabel} · ${source}` + (local?"":" · "+ids.length), t(prompt) + "\n\n" + names, actionLabel)) return;
     if (!root.isConnected) return;
     const strip = root.querySelector(".store-strip");
     const controls = [...root.querySelectorAll("button:not(:disabled), select:not(:disabled), input:not(:disabled)")];
     controls.forEach(el => el.disabled = true);
-    strip.innerHTML = `<div class="row"><b class="grow">${t(action)}…</b><button>${t("stop")}</button></div><progress></progress>`;
+    strip.innerHTML = `<div class="row"><b class="grow">${actionLabel}…</b><button ${local?"hidden":""}>${t("stop")}</button></div><progress></progress>`;
     const stop = strip.querySelector("button");
     stop.onclick = async () => { stop.disabled = true; await call("stop"); };
     let waiting = false;
@@ -266,7 +317,7 @@
           const bar = strip.querySelector("progress");
           bar.max = p.total;
           bar.value = p.completed;
-          strip.querySelector("b").textContent = [t(p.action), p.completed + 1 + "/" + p.total, data.get(p.current)?.name].filter(Boolean).join(" · ");
+          strip.querySelector("b").textContent = [actionLabel, p.completed + 1 + "/" + p.total, data.get(p.current)?.name].filter(Boolean).join(" · ");
         }
       } finally { waiting = false; }
     }, 850);
@@ -307,8 +358,8 @@
       root.innerHTML = `
         <div class="card store-dock">
           <div class="toolbar">
-            <select class="store-kind" aria-label="${t('allTypes')}">${options(["macApps","cli","allTypes"])}</select>
             ${search()}
+            <select class="store-kind" aria-label="${t('allTypes')}">${options(["macApps","cli","allTypes"])}</select>
             <select class="store-groups" aria-label="${t('groups')}">${options(["groups", ...new Set(catalog.map(x => x.group))])}</select>
             <select class="store-filter" aria-label="${t('all')}">${options(["all","available","installed","stars","chosen"])}</select>
             <button class="store-sort"></button>
@@ -339,7 +390,7 @@
       const list = $(".store-list"), order = $(".store-sort"), install = $(".store-install"), cache = $(".store-cache");
       const bulk = $(".store-select"), clear = $(".store-clear");
       let visible = [];
-      const actionable = () => pending || issue || !brew ? [] : visible.filter(x => x.kind !== "github" && !own(installed, x.id) && !own(missing, x.id) && !blocked.has(x.id));
+      const actionable = () => pending || issue || !brew ? [] : visible.filter(x => ["formula","cask"].includes(x.kind) && !own(installed, x.id) && !own(missing, x.id) && !blocked.has(x.id));
       const allSelected = () => actionable().every(x => selected.has(x.id));
       function sync() {
         $(".store-selected").textContent = t("chosen") + " · " + selected.size;
@@ -351,20 +402,38 @@
       }
       function draw() {
         const words = searchTokens(query);
+        const scores = new Map();
+        const priority=x=>x.kind==="bundled"?2:x.kind==="github"?1:0;
         visible = catalog.filter(x => {
           if (mode === "cli" && !isTool(x) || mode === "macApps" && isTool(x)) return false;
           if (group !== "groups" && x.group !== group) return false;
           if (filter === "stars" && !stars.has(x.id) || filter === "chosen" && !selected.has(x.id) ||
               filter === "installed" && !own(installed, x.id) || filter === "available" && own(installed, x.id)) return false;
-          return words.every(variants => variants.some(w => index.get(x.id).includes(w)));
-        }).sort((a,b) => Number(b.kind === "github") - Number(a.kind === "github") || a.name.localeCompare(b.name) * (reverse ? -1 : 1));
+          const score=relevance(x,index.get(x.id),words);
+          scores.set(x.id,score);
+          return Number.isFinite(score);
+        }).sort((a,b) => scores.get(a.id)-scores.get(b.id)||priority(b)-priority(a)||a.name.localeCompare(b.name) * (reverse ? -1 : 1));
         order.textContent = reverse ? "Z ↓ A" : "A ↓ Z";
         $(".store-count").textContent = visible.length;
+        const firstGitHub=visible.findIndex(x=>x.kind==="github");
         list.innerHTML = visible.map((x, i) => {
           const present = own(installed, x.id), repair = own(missing, x.id), star = stars.has(x.id), checked = selected.has(x.id);
+          if (x.kind==="bundled") {
+            return `<article class="store-preview" data-id="${esc(x.id)}">
+              ${glyph(x)}
+              <div class="grow">
+                <div class="row wrap"><span class="store-title">${esc(x.name)} ${esc(x.version)}</span><span class="badge">${t("preview")}</span></div>
+                <p>${t("privacy")}</p>
+                <span class="muted small">cliknwin · Universal · macOS 13+ · ${fmt(x.size)}</span>
+                ${present?`<div class="muted small">${t("installed")} · ${esc(installed[x.id])}</div>`:""}
+              </div>
+              <div class="row"><button class="primary store-download" ${pending?"disabled":""}>${t("bundled")}</button>
+              <button class="link store-star" aria-label="${t("stars")} · ${esc(x.name)}" aria-pressed="${star}">${star?"★":"☆"}</button></div>
+            </article>`;
+          }
           if (x.kind === "github") {
             const platform = x.id === "beam" ? "Universal" : "macOS 13.4+ · Intel / Apple Silicon";
-            return `${i === 0 ? `<div class="row wrap"><b class="grow">${t("author")} · clickn.dev</b>
+            return `${i === firstGitHub ? `<div class="row wrap"><b class="grow">${t("author")} · clickn.dev</b>
                 ${github ? "" : `<button class="link store-gh">${t("github")}</button>`}</div>` : ""}
               <div class="item store-item" data-id="${esc(x.id)}">
                 ${glyph(x)}
