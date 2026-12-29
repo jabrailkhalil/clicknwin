@@ -1,4 +1,4 @@
-**macOS 13+ · Apple 芯片和 Intel** — [下载](https://github.com/jabrailkhalil/clicknwin/actions/runs/52630382794) · [英文使用指南](docs/macOS.md)
+**macOS 13+ · Apple 芯片和 Intel** — [下载](https://github.com/jabrailkhalil/clicknwin/actions/runs/52635496469) · [英文使用指南](docs/macOS.md)
 
 <div align="center">
   <img src="Source/Assets/brand.png" alt="" width="84">

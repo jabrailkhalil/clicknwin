@@ -1,4 +1,4 @@
-**macOS 13+ · Apple Silicon et Intel** — [Télécharger](https://github.com/jabrailkhalil/clicknwin/actions/runs/52630382794) · [Guide en anglais](docs/macOS.md)
+**macOS 13+ · Apple Silicon et Intel** — [Télécharger](https://github.com/jabrailkhalil/clicknwin/actions/runs/52635496469) · [Guide en anglais](docs/macOS.md)
 
 <div align="center">
   <img src="Source/Assets/brand.png" alt="" width="84">

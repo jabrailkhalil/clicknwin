@@ -2,7 +2,7 @@
   <h1>cliknwin for Mac</h1>
   <p>macOS 13+ · Apple Silicon and Intel · Mac Store · Shifrus · 6 languages</p>
 
-[**Mac builds**](https://github.com/jabrailkhalil/clicknwin/actions/runs/52630382794) · [Install and build](docs/macOS.md) · [Русский](docs/macOS.ru.md) · [Checksums and search previews](docs/macOS-build.md)
+[**Mac builds**](https://github.com/jabrailkhalil/clicknwin/actions/runs/52635496469) · [Install and build](docs/macOS.md) · [Русский](docs/macOS.ru.md) · [Checksums and search previews](docs/macOS-build.md)
 
   <img src="docs/mac-home.png" alt="cliknwin on Mac" width="100%">
 </div>

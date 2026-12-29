@@ -6,7 +6,7 @@ cliknwin runs on macOS 13 or later. The main window and Quick Search use AppKit 
 
 ## Get the app
 
-1. Sign in to GitHub and open [build 52630382794](https://github.com/jabrailkhalil/clicknwin/actions/runs/52630382794) or a newer **cliknwin macOS** run. Check the job for your Mac and scroll to **Artifacts**.
+1. Sign in to GitHub and open [build 52635496469](https://github.com/jabrailkhalil/clicknwin/actions/runs/52635496469) or a newer **cliknwin macOS** run. Check the job for your Mac and scroll to **Artifacts**.
 2. Choose **cliknwin-macOS-arm64** for Apple Silicon or **cliknwin-macOS-x86_64** for Intel. Check **Apple menu → About This Mac** if unsure.
 3. Extract the GitHub archive. You can compare the inner ZIP’s SHA-256 with the value printed by **Package native app** in the matching job. Extract that ZIP and move **cliknwin.app** to Applications.
 
@@ -101,4 +101,4 @@ To compare the catalog with local checkouts of the official Homebrew taps, run `
 
 The workflow targets GitHub-hosted macOS 15 machines on Apple Silicon and Intel. It extracts the packaged app into `/Applications`, verifies its signature and exercises WebKit views and search with sample files. A separate preferences test writes, reads and restores values in an isolated domain.
 
-The [live Store test](../Mac/tests/live_install.py) on the `macos` branch selects one unused formula and one unused cask. It checks installation, skipping an already installed package, profile export and import, reinstallation, removal and history. The ZIP check verifies all three archives without launching their apps. These checks cover a sample of the catalog. See the [run logs](https://github.com/jabrailkhalil/clicknwin/actions/runs/52630382794) for each job’s results.
+The [live Store test](../Mac/tests/live_install.py) on the `macos` branch selects one unused formula and one unused cask. It checks installation, skipping an already installed package, profile export and import, reinstallation, removal and history. The ZIP check verifies all three archives without launching their apps. These checks cover a sample of the catalog. See the [run logs](https://github.com/jabrailkhalil/clicknwin/actions/runs/52635496469) for each job’s results.
