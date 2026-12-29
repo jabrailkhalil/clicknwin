@@ -1,4 +1,17 @@
 <div align="center">
+  <h1>Click’n’Win для Mac</h1>
+  <p>macOS 13+ · Apple Silicon и Intel · 334 программы и утилиты · 6 языков</p>
+
+[**Сборки для Mac**](https://github.com/jabrailkhalil/clicknwin/actions/runs/52624172437) · [Установка и возможности](docs/macOS.ru.md) · [English](docs/macOS.md) · [Контрольные суммы и вид поиска](docs/macOS-build.md)
+
+  <img src="docs/mac-home.png" alt="Главная страница Click’n’Win для Mac" width="100%">
+</div>
+
+В ветке macos доступны настройки Finder и Dock, перенос профилей, магазин, FreeSpace, очистка и быстрый поиск. Нажмите **⌘2** для поиска файлов, папок и приложений. Чтобы вызывать поиск из других программ, включите **⌃⌥Пробел** в настройках. В этой ветке также обновлено окно поиска в основном и отдельном приложениях для Windows.
+
+---
+
+<div align="center">
   <img src="Source/Assets/brand.png" alt="" width="84">
   <h1>Click’n’Win</h1>
   <strong>Windows 10 и 11 в одном приложении</strong>

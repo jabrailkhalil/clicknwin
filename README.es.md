@@ -1,3 +1,5 @@
+**macOS 13+ · Apple Silicon e Intel** — [Descargar](https://github.com/jabrailkhalil/clicknwin/actions/runs/52624172437) · [Guía en inglés](docs/macOS.md)
+
 <div align="center">
   <img src="Source/Assets/brand.png" alt="" width="84">
   <h1>Click’n’Win</h1>

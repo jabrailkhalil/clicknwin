@@ -1,4 +1,17 @@
 <div align="center">
+  <h1>Click’n’Win for Mac</h1>
+  <p>macOS 13+ · Apple Silicon and Intel · 334 apps and tools · 6 languages</p>
+
+[**Mac builds**](https://github.com/jabrailkhalil/clicknwin/actions/runs/52624172437) · [Install and build](docs/macOS.md) · [Русский](docs/macOS.ru.md) · [Checksums and search previews](docs/macOS-build.md)
+
+  <img src="docs/mac-home.png" alt="Click’n’Win on Mac" width="100%">
+</div>
+
+The macOS branch includes Finder and Dock preferences, profiles, Store, FreeSpace, cleanup and Quick Search. Press **⌘2** to search files, folders and applications. Open Preferences to enable **⌃⌥Space** across apps. The Windows main app and standalone search also share a refreshed search window on this branch.
+
+---
+
+<div align="center">
   <img src="Source/Assets/brand.png" alt="" width="84">
   <h1>Click’n’Win</h1>
   <strong>One app for Windows 10 and 11</strong>
