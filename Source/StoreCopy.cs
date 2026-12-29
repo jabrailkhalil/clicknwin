@@ -42,7 +42,6 @@ namespace Clicknwin {
                 case "Proton.ProtonPass":
                     return L.S("Менеджер паролей","Password manager","密码管理器");
                 case "amir1376.ABDownloadManager":
-                case "Tonec.InternetDownloadManager":
                     return L.S("Управление загрузками","Download manager","下载管理器");
                 case "KDE.Okular":
                 case "Adobe.Acrobat.Reader.64-bit":
