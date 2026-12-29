@@ -66,6 +66,7 @@ jobs:
         run: |
           build/python/bin/python3 -B -m unittest discover -s tests -v
           for file in web/*.js; do node --check "$file"; done
+          node --test tests/profiles.test.js
       - uses: actions/download-artifact@v4
         with:
           name: Shifrus-companion

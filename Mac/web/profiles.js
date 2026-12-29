@@ -30,6 +30,7 @@
     root.innerHTML=`<div class="empty">${loadingText()}</div>`;
     const meta=await api("profile.options");
     const storeOnly=new Set(meta.storeOnly||[]);
+    const selectable=id=>Object.prototype.hasOwnProperty.call(meta.apps,id)&&!storeOnly.has(id);
     const keys=Object.keys(meta.values);
     const label=k=>settingTitle(k,meta.labels[k]);
     const showValue=(k,v)=>meta.codes[k]?settingChoice(v):w(v?"on":"off");
@@ -87,7 +88,13 @@
         enable.delete(key);data.skipped.push(label(key)+" · "+settingChoice(null));
       }
       if(!meta.manual && enable.delete("app-theme"))data.skipped.push("app-theme · Auto");
-      apps=new Set(data.ids);
+      // Local presets also have to follow the catalog for this OS and CPU.
+      // An unavailable, invisible app would invalidate the entire profile.
+      apps=new Set();
+      for(const id of data.ids){
+        if(selectable(id))apps.add(id);
+        else data.skipped.push(id);
+      }
       get("#filter").value="";
       get("#skips").hidden=!data.skipped.length;
       get("#skips").innerHTML=`<b>${w("skip")} · ${data.skipped.length}</b><pre>${esc(data.skipped.join("\n"))}</pre>`;
@@ -99,7 +106,7 @@
     get("#filter").oninput=drawApps;
     root.onchange=e=>{
       const el=e.target,{app,pref,value}=el.dataset;
-      if(app)el.checked?apps.add(app):apps.delete(app);
+      if(app&&selectable(app))el.checked?apps.add(app):apps.delete(app);
       if(pref)el.checked?enable.set(pref,readValue(pref,get(`[data-value="${pref}"]`).value)):enable.delete(pref);
       if(value){
         enable.set(value,readValue(value,el.value));
@@ -125,7 +132,7 @@
       if(mode==="github"){get("#github").hidden=false;get("#github input").focus();return}
       if(mode==="installed"){
         const inventory=await api("store.list");
-        for(const id of Object.keys(inventory.installed)) if(meta.apps[id]&&!storeOnly.has(id))apps.add(id);
+        for(const id of Object.keys(inventory.installed)) if(selectable(id))apps.add(id);
         appsBlock.open=true;drawApps();count();return;
       }
       if(mode==="save"||mode==="full"){
