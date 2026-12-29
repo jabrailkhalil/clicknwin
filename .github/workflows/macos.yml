@@ -38,7 +38,18 @@ jobs:
       - name: Package native app
         run: bash build.sh "$PWD/build/python"
       - name: Test the packaged WebKit view and backend
-        run: build/ClickNWin.app/Contents/MacOS/ClickNWin --smoke
+        run: |
+          mkdir -p build/Example/Design
+          for name in 'Design System.pdf' 'Design 2026.zip' 'Design overview.docx' 'Design palette.png'; do
+            printf 'ClickNWin' > "build/Example/$name"
+          done
+          build/ClickNWin.app/Contents/MacOS/ClickNWin --smoke
+      - uses: actions/upload-artifact@v4
+        if: always() && matrix.arch == 'arm64'
+        with:
+          name: macOS-previews
+          path: Mac/build/*.png
+          if-no-files-found: warn
       - uses: actions/upload-artifact@v4
         with:
           name: ClickNWin-macOS-${{ matrix.arch }}

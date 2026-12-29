@@ -24,6 +24,7 @@
     install: ["Install", "Установить", "Installieren", "Installer", "Instalar", "安装"],
     reinstall: ["Reinstall", "Переустановить", "Neu installieren", "Réinstaller", "Reinstalar", "重新安装"],
     receipt: ["Receipt only", "Только запись", "Nur Beleg", "Reçu seul", "Solo registro", "仅有安装记录"],
+    conflict: ["Ambiguous app", "Совпадение неоднозначно", "App nicht eindeutig", "App ambiguë", "Identidad ambigua", "应用标识不明确"],
     repair: [
       "Homebrew has a receipt, but the app was not found in either Applications folder. Reinstalling removes the previous version, including any copy installed by Homebrew elsewhere. Check its location first.",
       "В Homebrew есть запись, но в обеих папках Applications программа не найдена. При переустановке Homebrew удалит прежнюю версию, даже если она установлена в другой папке. Проверьте её расположение.",
@@ -86,12 +87,12 @@
     cancel: ["Cancel", "Отмена", "Abbrechen", "Annuler", "Cancelar", "取消"],
     extras: ["Optional app data", "Данные приложения на выбор", "Optionale App-Daten", "Données facultatives", "Datos opcionales", "可选的应用数据"],
     shared: [
-      "Another copy uses the same bundle ID. Its data will be kept.",
-      "Найдена другая копия с тем же идентификатором. Общие данные сохранятся.",
-      "Eine andere Kopie nutzt dieselbe ID. Gemeinsame Daten bleiben erhalten.",
-      "Une autre copie utilise cet identifiant. Ses données sont conservées.",
-      "Otra copia usa el mismo identificador. Se conservarán sus datos.",
-      "另一副本使用相同的标识符。其数据将保留。"
+      "Other apps may use this bundle ID. Shared data will be kept.",
+      "Этот идентификатор могут использовать другие приложения. Общие данные сохранятся.",
+      "Andere Apps können dieselbe ID nutzen. Gemeinsame Daten bleiben erhalten.",
+      "Cet identifiant peut être partagé. Les données communes sont conservées.",
+      "Otras apps pueden usar este identificador. Se conservarán los datos compartidos.",
+      "其他应用可能使用相同的标识符。共享数据将保留。"
     ],
     warning: [
       "Quit the app first. Only the bundle and data you choose will go to Trash. Homebrew receipts, system services and subscriptions stay in place.",
@@ -198,7 +199,8 @@
       const {catalog, favorites, installed, launchers, history, brew, issue, missing = {}} = inventory;
       const data = new Map(catalog.map(x => [x.id, x]));
       const stars = new Set(favorites);
-      for (const id of selected) if (own(installed, id) || own(missing, id)) selected.delete(id);
+      const blocked = new Set(inventory.conflicts);
+      for (const id of selected) if (own(installed, id) || own(missing, id) || blocked.has(id)) selected.delete(id);
       root.innerHTML = `
         <div class="card store-dock">
           <div class="toolbar">
@@ -230,7 +232,7 @@
       const list = $(".store-list"), order = $(".store-sort"), install = $(".store-install"), cache = $(".store-cache");
       const bulk = $(".store-select"), clear = $(".store-clear");
       let visible = [];
-      const actionable = () => visible.filter(x => !own(installed, x.id) && !own(missing, x.id));
+      const actionable = () => visible.filter(x => !own(installed, x.id) && !own(missing, x.id) && !blocked.has(x.id));
       const allSelected = () => actionable().every(x => selected.has(x.id));
       function sync() {
         $(".store-selected").textContent = t("chosen") + " · " + selected.size;
@@ -254,7 +256,7 @@
           const present = own(installed, x.id), repair = own(missing, x.id), star = stars.has(x.id), checked = selected.has(x.id);
           return `<div class="item store-item" data-id="${esc(x.id)}">
             <label class="row grow">
-              <input class="store-choice" type="checkbox" ${checked ? "checked" : ""} ${present || repair ? "disabled" : ""}>
+              <input class="store-choice" type="checkbox" ${checked ? "checked" : ""} ${present || repair || blocked.has(x.id) ? "disabled" : ""}>
               ${glyph(x)}
               <span class="grow">
                 <span class="store-title">${esc(x.name)}</span><br>
@@ -262,6 +264,7 @@
               </span>
             </label>
             ${present ? `<span class="small muted">${esc(installed[x.id] || t("installed"))}</span>` : ""}
+            ${blocked.has(x.id) ? `<span class="small muted">${t("conflict")}</span>` : ""}
             ${repair ? `<span class="small muted">${t("receipt")}</span><button class="link store-repair">${t("reinstall")}</button>` : ""}
             ${launchers[x.id] ? `<button class="link store-open">${t("open")}</button>` : ""}
             <button class="link store-star" aria-label="${t("stars")} · ${esc(x.name)}" aria-pressed="${star}">${star ? "★" : "☆"}</button>

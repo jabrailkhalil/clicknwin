@@ -70,11 +70,61 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRepl
             switch result {
             case .success(let text):
                 print("ClickNWin", text)
-                self.backend.stop()
-                exit(0)
+                guard ProcessInfo.processInfo.environment["GITHUB_ACTIONS"] == "true" else {
+                    self.backend.stop()
+                    exit(0)
+                }
+                self.checkScreens(["home", "appearance", "profiles", "store", "search", "quick"])
             case .failure(let error):
                 print(error as NSError)
                 exit(1)
+            }
+        }
+    }
+
+    // Screenshots are taken only on the hosted test machine, never at normal launch.
+    private func checkScreens(_ names: [String]) {
+        guard let name = names.first else {
+            backend.stop()
+            exit(0)
+        }
+        let isQuick = name == "quick"
+        let sample = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
+            .appendingPathComponent("build/Example").resolvingSymlinksInPath()
+        if isQuick && !panelReady {
+            if panel == nil { showQuick() }
+            DispatchQueue.main.asyncAfter(deadline: .now()+0.2) { self.checkScreens(names) }
+            return
+        }
+        let web: WKWebView = isQuick ? quick! : main
+        let script = """
+        localStorage.setItem("language", "ru");
+        if (!quickMode && name === "home") {
+          document.querySelector("#lang").value = "ru";
+          document.querySelector("#lang").dispatchEvent(new Event("change"));
+        }
+        if (quickMode) document.documentElement.classList.add("dark");
+        const search = name === "search" || quickMode;
+        await go(search ? "search" : name, search ? {path: sample, query: "Design", quick: quickMode} : {});
+        const selector = search ? ".cf-hit" : {home:".hero", appearance:".pref-switch", profiles:"#prefs .item", store:".store-list"}[name];
+        for(let i=0; i<60 && !document.querySelector(selector); i++) await new Promise(resolve=>setTimeout(resolve,100));
+        if(!document.querySelector(selector)) throw Error(name+" "+document.querySelector("#view").innerText.slice(0,200));
+        if (search) document.querySelector(".cf-ask input").dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowDown",bubbles:true}));
+        return document.querySelectorAll(selector).length;
+        """
+        web.callAsyncJavaScript(script, arguments: ["name": name, "sample": sample.path], in: nil, in: .page) { result in
+            do { print(name, try result.get()) }
+            catch { print(error as NSError, (error as NSError).userInfo); exit(1) }
+            DispatchQueue.main.asyncAfter(deadline: .now()+0.4) {
+                web.takeSnapshot(with: nil) { image, error in
+                    guard let data = image?.tiffRepresentation,
+                          let png = NSBitmapImageRep(data: data)?.representation(using: .png, properties: [:]) else {
+                        print("Cannot capture", name, String(describing: error)); exit(1)
+                    }
+                    do { try png.write(to: URL(fileURLWithPath: "build/" + name + ".png")) }
+                    catch { print(error); exit(1) }
+                    self.checkScreens(Array(names.dropFirst()))
+                }
             }
         }
     }
@@ -86,7 +136,7 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRepl
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         if CommandLine.arguments.contains("--smoke") {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 40) { print("WebKit timeout"); exit(2) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 100) { print("WebKit timeout"); exit(2) }
         }
         do { try backend.start(resources) } catch {
             NSAlert(error: error).runModal()

@@ -57,6 +57,9 @@ def main():
                 errors.append(f"{key} disabled upstream")
             if "pkg_app" in item and "/Applications/" + item["pkg_app"] not in source:
                 errors.append(f"{key} verify package installer path")
+            if "bundle" in item and (item["bundle"].casefold() not in source.casefold()
+                                     or item["bundle"].casefold().startswith("com.apple.")):
+                errors.append(f"{key} verify bundle ID")
             if "app" in item:
                 version = re.search(r'^\s*version "(\d+)', source, re.M)
                 if version:

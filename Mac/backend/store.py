@@ -37,8 +37,9 @@ CATALOG = _catalog()
 _WINDOWS = {i["windows"].casefold(): i["id"] for i in CATALOG.values() if "windows" in i}
 _ALIASES = {"chrome": "google-chrome", "edge": "microsoft-edge", "firefox": "firefox"}
 _BUNDLES = {i["bundle"].casefold(): i["id"] for i in CATALOG.values() if "bundle" in i}
-_APP_NAMES = {(i.get("app") or i.get("pkg_app") or i["name"] + ".app").casefold(): i["id"] for i in CATALOG.values()
-              if i["kind"] == "cask" and "bundle" not in i and i["id"] != "firefox@esr"}
+_APP_NAMES = {(i.get("app") or i.get("pkg_app") or i["name"] + ".app").casefold(): i["id"]
+              for i in CATALOG.values() if i["id"] != "firefox@esr"
+              and any(field in i for field in ("app", "pkg_app", "bundle"))}
 _ROOTS = (Path.home() / "Applications", Path("/Applications"))
 _LIBRARY = Path.home() / "Library"
 _FAVORITES = DATA / "store-favorites.json"
@@ -171,11 +172,18 @@ def _bundle(path):
     if stamp != _identity(path) or metadata != _identity(info):
         raise ValueError("App changed during inspection")
     token = hashlib.sha256(repr((path, stamp, metadata, bundle)).encode()).hexdigest()
-    key = _BUNDLES.get(bundle.casefold()) or _APP_NAMES.get(path.name.casefold())
     protected = (bundle.lower().startswith("com.apple.") or "clicknwin" in bundle.lower()
                  or re.sub(r"\W", "", path.stem.lower()) == "clicknwin")
+    # A quit target in a cask can be shared by multiple releases or apps.
+    # In particular, both Codex.app and ChatGPT.app use com.openai.codex.
+    by_id = _BUNDLES.get(bundle.casefold())
+    by_name = _APP_NAMES.get(path.name.casefold())
+    key = by_name
+    if protected or (by_id and by_id != by_name) or (by_name and "bundle" in CATALOG[by_name] and by_name != by_id):
+        key = None
+    conflicts = [] if key else [k for k in (by_id, by_name) if k]
     return {"id": token, "path": str(path), "name": path.stem, "bundle": bundle,
-            "version": str(version)[:96], "catalog": key, "protected": protected}
+            "version": str(version)[:96], "catalog": key, "protected": protected, "conflicts": conflicts}
 
 
 def _apps():
@@ -204,9 +212,13 @@ def _find(apps, token):
 
 def _inventory(brew, strict=False):
     installed, launchers, managed, issue = {}, {}, {}, ""
+    conflicts = set()
     for app in _apps():
+        conflicts.update(app["conflicts"])
         key = app["catalog"]
         if key:
+            if key in launchers:
+                conflicts.add(key)
             installed.setdefault(key, app["version"])
             launchers.setdefault(key, app["id"])
     if brew:
@@ -220,6 +232,11 @@ def _inventory(brew, strict=False):
     if "firefox@esr" in managed and "firefox" not in managed and "firefox" in installed:
         installed["firefox@esr"] = installed.pop("firefox")
         launchers["firefox@esr"] = launchers.pop("firefox")
+    if "firefox" in conflicts:
+        conflicts.add("firefox@esr")
+    for key in conflicts:
+        launchers.pop(key, None)
+        managed.pop(key, None)
     # Moving an app to Trash does not remove its Caskroom receipt. For an
     # explicit .app artifact, report the discrepancy rather than marking
     # it installed. Formulae, packages and CLI-only casks use receipts.
@@ -229,7 +246,7 @@ def _inventory(brew, strict=False):
         del managed[key]
     installed.update(managed)
     return {"installed": installed, "managed": managed, "launchers": launchers,
-            "brew": bool(brew), "issue": issue, "missing": missing}
+            "brew": bool(brew), "issue": issue, "missing": missing, "conflicts": sorted(conflicts)}
 
 
 def _record(action, key, status):
@@ -264,7 +281,9 @@ def _packages(action, ids):
                 _PROGRESS.update(current=key, completed=len(results))
             item = CATALOG[key]
             status, detail = "ok", ""
-            if action == "install" and key in inventory["missing"]:
+            if action != "fetch" and key in inventory["conflicts"]:
+                status, detail = "skipped", "Ambiguous application identity"
+            elif action == "install" and key in inventory["missing"]:
                 status, detail = "skipped", "Homebrew receipt without an app. Review in Store."
             elif action == "reinstall" and key not in inventory["missing"]:
                 status = "skipped"
@@ -317,7 +336,8 @@ def _leftovers(bundle):
 
 def _related(apps, app):
     bundle = app["bundle"].casefold()
-    return any(a["id"] != app["id"] and a["bundle"].casefold() == bundle for a in apps)
+    return (bundle == "com.openai.codex" or bool(app["conflicts"]) or
+            any(a["id"] != app["id"] and a["bundle"].casefold() == bundle for a in apps))
 
 
 def _inspect(token):

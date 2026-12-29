@@ -77,11 +77,12 @@ class StoreTests(unittest.TestCase):
 
     def test_no_brew_still_finds_bundles(self):
         self.brew.return_value = None
-        self.bundle("Renamed Browser", "org.mozilla.firefox")
+        self.bundle("Firefox", "org.mozilla.firefox")
         self.bundle("Google Chrome", "org.example.other")
         inventory = store.handle("list", {})
         self.assertFalse(inventory["brew"])
         self.assertEqual(inventory["installed"], {"firefox": "1.5"})
+        self.assertIn("google-chrome", inventory["conflicts"])
         with self.assertRaises(RuntimeError):
             store.handle("install", dict(ids=["gh"]))
         self.run.assert_not_called()
@@ -169,6 +170,30 @@ class StoreTests(unittest.TestCase):
         self.run.side_effect = lambda args, timeout: (
             "" if "--cask" in args else "git 11" if "--versions" in args else "other/tools/git")
         self.assertEqual(set(store.handle("list", {})["installed"]), {"ppsspp-emulator", "etcher"})
+
+    def test_chatgpt_and_retired_codex_share_id_but_never_leftovers(self):
+        self.bundle("Codex", "com.openai.codex")
+        (self.lib / "Caches/com.openai.codex").mkdir(parents=True)
+        self.run.side_effect = lambda args, timeout: (
+            json.dumps({"formulae": [], "casks": [{"name": "chatgpt", "current_version": "2"}]})
+            if args[1] == "outdated" else "chatgpt 1" if "--cask" in args else "")
+        self.assertEqual(store.handle("updates", {}), {})
+        self.assertEqual(self.inspect()["leftovers"], [])
+        state = store.handle("list", {})
+        self.assertNotIn("chatgpt", state["installed"])
+        self.assertNotIn("chatgpt", state["missing"])
+        self.assertIn("chatgpt", state["conflicts"])
+        self.bundle("ChatGPT", "com.openai.codex")
+        self.assertEqual(store.handle("updates", {}), {})
+        self.assertEqual(store.handle("list", {})["launchers"], {})
+        self.assertEqual(self.inspect()["leftovers"], [])
+
+    def test_confirmed_chatgpt_and_telegram_match_only_their_own_apps(self):
+        self.bundle("ChatGPT", "com.openai.codex")
+        self.bundle("Telegram Desktop", "com.tdesktop.Telegram")
+        self.bundle("Audio MIDI Setup", "com.apple.audio.AudioMIDISetup")
+        state = store.handle("list", {})
+        self.assertEqual(set(state["installed"]), {"chatgpt", "telegram-desktop"})
 
     def test_stars_are_local_and_filtered(self):
         store._FAVORITES.write_text('["ghost", "gh", "gh"]')

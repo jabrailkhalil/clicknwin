@@ -242,6 +242,8 @@ class FileTests(unittest.TestCase):
         self.create("Library/Caches/.hidden", age=40, root=self.home)
         self.create("Library/Logs/app.log", age=8, root=self.home)
         self.create("Library/Application Support/Example/GPUCache/old", age=40, root=self.home)
+        self.create("Library/Application Support/Browser/Profile 2/Cache/old", age=40, root=self.home)
+        self.create("Library/Application Support/Browser/Profile 2/History", age=40, root=self.home)
         self.create("Library/Application Support/Example/Preferences/config", age=40, root=self.home)
         self.create("Downloads/new.doc", root=self.home)
         self.start("clean")
@@ -257,7 +259,7 @@ class FileTests(unittest.TestCase):
         self.trash.assert_not_called()
         self.start("clean", days=30, downloads=True, extra=True)
         roots = self.call("roots")
-        self.assertCountEqual([Path(r["path"]).name for r in roots], ["GPUCache", "Downloads"])
+        self.assertCountEqual([Path(r["path"]).name for r in roots], ["GPUCache", "Cache", "Downloads"])
         self.assertEqual(self.call("exclusions", remove=excluded), [])
 
     def test_cache_running_apps_and_protected_packages(self):

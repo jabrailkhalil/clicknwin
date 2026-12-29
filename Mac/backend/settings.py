@@ -85,21 +85,38 @@ def labels():
     return {key: opt.title for key, opt in _options.items()}
 
 
-def _domains(ids):
-    values = {}
-    for domain in dict.fromkeys(_options[key].domain for key in ids):
-        # A plist export preserves both types and absent keys. Fail closed if a
-        # preference domain is unreadable rather than guessing its current state.
+def _domain(domain):
+    # A fresh account or a headless Mac may not have started Dock or Finder
+    # yet. An explicitly missing domain has no overrides. Never conflate an
+    # access error or a malformed plist with that initial state.
+    missing = re.compile(r"\bdomain\s+['\"]?\S+?['\"]?\s+does not exist\b", re.IGNORECASE)
+    aliases = (domain, "-g") if domain == _global else (domain,)
+    for alias in aliases:
         try:
-            data = run([_defaults, "export", domain, "-"])
-        except RuntimeError:
-            if domain != _global:
+            data = run([_defaults, "export", alias, "-"])
+        except RuntimeError as error:
+            if missing.search(str(error)):
+                continue
+            raise
+        if not data:
+            # Some versions of defaults give an empty export. Require the
+            # read command to confirm absence before using built-in values.
+            try:
+                run([_defaults, "read", alias])
+            except RuntimeError as error:
+                if missing.search(str(error)):
+                    continue
                 raise
-            data = run([_defaults, "export", "-g", "-"])
-        values[domain] = plistlib.loads(data.encode("utf-8"))
-        if not isinstance(values[domain], dict):
+            raise ValueError("Empty preferences export: " + domain)
+        values = plistlib.loads(data.encode("utf-8"))
+        if not isinstance(values, dict):
             raise ValueError("Invalid preferences domain: " + domain)
-    return values
+        return values
+    return {}
+
+
+def _domains(ids):
+    return {d: _domain(d) for d in dict.fromkeys(_options[key].domain for key in ids)}
 
 
 def _state(opt, raw):

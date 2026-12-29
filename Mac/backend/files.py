@@ -184,10 +184,18 @@ def _cache_roots(home, extra, downloads):
         for app in _plain_folder(parent).iterdir():
             if app.is_symlink() or not app.is_dir():
                 continue
-            for name in ("Cache", "Code Cache", "GPUCache", "DawnCache"):
-                folder = app / name
-                if folder.is_dir() and not folder.is_symlink():
-                    yield folder
+            profiles = [app]
+            try:
+                profiles.extend(child for child in app.iterdir()
+                                if re.fullmatch(r"Default|Profile \d+", child.name)
+                                and not child.is_symlink() and child.is_dir())
+            except OSError:
+                continue
+            for profile in profiles:
+                for name in ("Cache", "Code Cache", "GPUCache", "DawnCache"):
+                    folder = profile / name
+                    if folder.is_dir() and not folder.is_symlink():
+                        yield folder
 
 
 def _app_names():
@@ -420,7 +428,8 @@ class _Scan:
                     continue
                 try:
                     _plain_folder(folder)
-                    if folder.parent.parent.name == "Application Support" and _fold(folder.parent.name) in self.apps:
+                    support = self.root / "Library/Application Support"
+                    if support in folder.parents and _fold(folder.relative_to(support).parts[0]) in self.apps:
                         self.skip(folder, "running")
                         self.busy += 1
                         continue

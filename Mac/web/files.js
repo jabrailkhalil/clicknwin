@@ -120,7 +120,7 @@
     const quick = Boolean(params.quick);
     const origin = {mode:"search",quick};
     let path = params.path || "", kind = "all", selected = 0, items = [], offset = 0;
-    let token = "", revision = 0, indexing = false, hint = "", timer, lastScan = 0, epoch = 0;
+    let token = "", revision = 0, indexing = false, hint = "", timer, lastScan = 0, epoch = 0, omitted = 0;
     const $ = sel => root.querySelector(sel);
     const placeholder = tr("Find files, folders and apps","Файлы, папки и программы","Dateien, Ordner und Apps suchen","Fichiers, dossiers et apps","Archivos, carpetas y apps","搜索文件、文件夹和应用");
     const filters = [["all",all()],["app",apps()],["file",files()],["folder",folders()]];
@@ -203,6 +203,8 @@
       const active=items.findIndex(i=>i.path===previous);
       results.scrollTop = active<0?0:scroll;
       foot.textContent = hint || (examples ? tr("Quick access","Быстрый доступ","Schnellzugriff","Accès rapide","Acceso rápido","快速访问") : tr("Results","Результаты","Ergebnisse","Résultats","Resultados","结果") + " · " + number(total));
+      if (!hint && !examples && omitted && kind!=="app") foot.textContent+=" · "+skipped()+" "+number(omitted);
+      foot.title=foot.textContent;
       select(active,false);
       icons(version);
     }
@@ -214,7 +216,8 @@
         return;
       }
       if (!token && !indexing && kind!=="app") index(true);
-      const applications = kind==="app" || kind==="all" ? await call("search",{query}) : [];
+      const matches = kind==="app" || kind==="all" ? await call("search",{query}) : [];
+      const applications = kind==="all" ? matches.slice(0,5) : matches;
       if (version!==revision || !root.isConnected) return;
       const report = kind!=="app" && token ? await call("list",{...origin,token,view:"search",kind,query,sort:"rank",
           offset:Math.max(0,offset-applications.length)}) : null;
@@ -252,6 +255,8 @@
         if (status.phase==="ready") {
           token = status.token;
           lastScan = status.started * 1000;
+          omitted = status.skipped;
+          indexing = false;
           hint = "";
           await search();
         }

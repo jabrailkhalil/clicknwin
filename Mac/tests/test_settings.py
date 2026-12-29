@@ -1,11 +1,30 @@
 import json
+import os
 import plistlib
 from pathlib import Path
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
 
 from backend import settings as s
+
+
+@unittest.skipUnless(sys.platform == "darwin" and os.environ.get("GITHUB_ACTIONS") == "true",
+                     "Read-only integration check for GitHub's macOS runners")
+class MacSettingsIntegrationTest(unittest.TestCase):
+    def test_real_preferences(self):
+        state = s.handle("options", {})
+        self.assertEqual(set(state["values"]), set(s.labels()))
+        self.assertEqual(set(state["groups"]), set(s.labels()))
+        self.assertTrue(all(type(v) is bool for v in state["values"].values()))
+        self.assertIsInstance(state["manual"], bool)
+        self.assertEqual(s._domain("dev.clicknwin.tests.never-written"), {})
+
+    def test_real_memory_report(self):
+        report = s.handle("report", {"id": "memory"})
+        self.assertIn("Mach Virtual Memory Statistics", report)
+        self.assertRegex(report, r"Pages free:\s*\d+")
 
 
 class SettingsTest(unittest.TestCase):
@@ -77,6 +96,31 @@ class SettingsTest(unittest.TestCase):
         self.assertEqual(self.defaults[s._finder]["AppleShowAllFiles"], "NO")
         self.assertEqual(self.defaults[s._global], {})
         self.assertFalse(s.handle("options", {})["undo"])
+
+    def test_fresh_user_has_no_overrides(self):
+        def absent(argv):
+            self.assertEqual(argv[:2], [s._defaults, "export"])
+            raise RuntimeError(f"defaults[108:32]\nDomain {argv[2]} does not exist")
+        self.command.side_effect = absent
+        state = s.handle("options", {})
+        self.assertEqual(state["values"], {k: option.default for k, option in s._options.items()})
+        self.assertTrue(state["manual"])
+
+    def test_empty_export_requires_confirmation(self):
+        self.command.side_effect = ["", RuntimeError("Domain com.apple.finder does not exist")]
+        self.assertEqual(s._domain(s._finder), {})
+        self.command.side_effect = ["", RuntimeError("Permission denied")]
+        with self.assertRaisesRegex(RuntimeError, "Permission denied"):
+            s._domain(s._finder)
+        self.command.side_effect = [RuntimeError("Permission denied")]
+        with self.assertRaisesRegex(RuntimeError, "Permission denied"):
+            s._domain(s._global)
+
+    def test_global_domain_alias(self):
+        self.command.side_effect = [RuntimeError("Domain NSGlobalDomain does not exist"),
+                                    plistlib.dumps({"AppleShowAllExtensions": True}).decode()]
+        self.assertEqual(s._read(["extensions"]), {"extensions": True})
+        self.command.assert_called_with([s._defaults, "export", "-g", "-"])
 
     def test_external_change_blocks_restore(self):
         s.apply({"taskbar-small": True})
