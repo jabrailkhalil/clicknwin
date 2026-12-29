@@ -1,4 +1,5 @@
 import CoreServices
+import Darwin
 import Foundation
 
 // Each search window owns a bounded queue. Event delivery and WebKit messages
@@ -27,8 +28,12 @@ final class FileWatch {
         var isDirectory: ObjCBool = false
         guard path.hasPrefix("/"), !path.hasPrefix("//"),
               FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory),
-              isDirectory.boolValue, URL(fileURLWithPath: path).resolvingSymlinksInPath().path == path
+              isDirectory.boolValue, let resolved = realpath(path, nil)
         else { return false }
+        defer { free(resolved) }
+        // Foundation can shorten /private/var to /var. Match Python's
+        // Path.resolve and the path returned by FSEvents byte for byte.
+        guard String(cString: resolved) == path else { return false }
         var context = FSEventStreamContext(version: 0,
                                           info: Unmanaged.passUnretained(self).toOpaque(),
                                           retain: nil, release: nil, copyDescription: nil)
@@ -65,7 +70,7 @@ final class FileWatch {
                       kFSEventStreamEventFlagUserDropped | kFSEventStreamEventFlagKernelDropped |
                       kFSEventStreamEventFlagRootChanged | kFSEventStreamEventFlagEventIdsWrapped)
         if flags & dropped == 0 {
-            let path = URL(fileURLWithPath: event).standardizedFileURL.path
+            let path = event.count > 1 && event.hasSuffix("/") ? String(event.dropLast()) : event
             if path == root || path.hasPrefix(root == "/" ? "/" : root + "/") {
                 pending.insert(path)
                 if pending.count <= 500 { return }

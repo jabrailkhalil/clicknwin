@@ -29,6 +29,17 @@ def history():
         return []
 
 
+def succeeded(result):
+    if isinstance(result, list):
+        return all(succeeded(item) for item in result)
+    if not isinstance(result, dict):
+        return result is not False
+    if result.get("status") in {"failed", "error", "cancelled"}:
+        return False
+    return (not any(result.get(key) for key in ("errors", "error", "failed", "appError"))
+            and all(succeeded(result[key]) for key in ("results", "apps", "settings") if key in result))
+
+
 def dispatch(name, args):
     if not isinstance(args, dict) or not isinstance(name, str) or len(name) > 80:
         raise ValueError("Invalid request")
@@ -44,7 +55,7 @@ def dispatch(name, args):
     success = False
     try:
         result = MODULES[module].handle(action, args)
-        success = True
+        success = succeeded(result) if module in {"store", "profile", "settings"} else True
         return result
     finally:
         # Keep paths, imported data, clipboard contents and URLs out of the log.

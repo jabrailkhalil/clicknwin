@@ -36,7 +36,37 @@ def _catalog():
     return catalog
 
 
-CATALOG = _catalog()
+def _compatible(item, version, cpu, rosetta):
+    """Apply the restrictions of the *macOS* stanza, not the Linux sibling."""
+    if cpu not in ("arm64", "x86_64") or version < (13, 0):
+        return False
+    if "minMac" in item and version < tuple(map(int, item["minMac"].split("."))):
+        return False
+    major = version[0]
+    if "macVersions" in item and major not in item["macVersions"]:
+        return False
+    if cpu == "x86_64" and "armFrom" in item and major >= item["armFrom"]:
+        return False
+    if cpu == "arm64" and (item.get("rosetta") or major <= item.get("rosettaThrough", 0)):
+        return rosetta
+    return True
+
+
+def _catalog_for_mac(all_items):
+    # Portable unit tests only exercise catalog logic. common.run independently
+    # rejects platform commands outside macOS.
+    if sys.platform != "darwin":
+        return all_items
+    version = tuple(map(int, platform.mac_ver()[0].split(".")[:2]))
+    cpu = author.architecture()
+    rosetta = platform.machine() != cpu or Path("/Library/Apple/usr/libexec/oah/libRosettaRuntime").is_file()
+    return {key: item for key, item in all_items.items() if _compatible(item, version, cpu, rosetta)}
+
+
+# Read once at startup so search, profile validation, batch actions and updates
+# use exactly the same allowlist. Reopen after an OS or Rosetta installation.
+_ALL_ITEMS = _catalog()
+CATALOG = _catalog_for_mac(_ALL_ITEMS)
 _WINDOWS = {i["windows"].casefold(): i["id"] for i in CATALOG.values() if "windows" in i}
 _ALIASES = {"chrome": "google-chrome", "edge": "microsoft-edge", "firefox": "firefox"}
 _BUNDLES = {i["bundle"].casefold(): i["id"] for i in CATALOG.values() if "bundle" in i}
@@ -66,7 +96,7 @@ def resolve(token):
         return _WINDOWS.get(low.split(":", 1)[1])
     if low.startswith("app:"):
         name = low[4:]
-        return name if name in ("translate", "beam") else _ALIASES.get(name)
+        return name if name in ("translate", "beam") and name in CATALOG else _ALIASES.get(name)
     if low.startswith("wpfinstall"):
         return _ALIASES.get(low[len("wpfinstall"):])
     if low.startswith("brew:"):
@@ -115,10 +145,11 @@ def _ignore(key, enabled):
 
 
 def _brew():
-    choices = ("/opt/homebrew/bin/brew", "/usr/local/bin/brew")
-    if platform.machine() == "x86_64":
-        choices = choices[::-1]
-    return next((p for p in choices if Path(p).is_file() and os.access(p, os.X_OK)), None)
+    if sys.platform != "darwin":
+        return None
+    # Don't accidentally use a legacy Intel prefix on Apple Silicon.
+    path = "/opt/homebrew/bin/brew" if platform.machine() == "arm64" else "/usr/local/bin/brew"
+    return path if Path(path).is_file() and os.access(path, os.X_OK) else None
 
 
 def _short_id(value, kind):
@@ -570,6 +601,7 @@ def handle(action, args):
                                              "formula_remove", "formula_reinstall", "remove")
                    and isinstance(row.get("time"), str)]
         return dict(inventory, catalog=list(CATALOG.values()), github=bool(author.cli()), favorites=_favorites(),
+                    architecture=platform.machine(), macOS=platform.mac_ver()[0],
                     history=history[::-1], ignored=sorted(_ignored()))
     if action == "snapshot":
         return _inventory(_brew())

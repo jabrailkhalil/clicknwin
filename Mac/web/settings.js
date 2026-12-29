@@ -153,16 +153,39 @@
     index:'Spotlight', encryption:'FileVault', services:'User services|Службы пользователя|Benutzerdienste|Services utilisateur|Servicios de usuario|用户服务',
     hardware:'Mac & macOS|Mac и macOS|Mac & macOS|Mac et macOS|Mac y macOS|Mac 和 macOS',
     graphics:'Graphics & audio|Графика и звук|Grafik und Audio|Graphismes et audio|Gráficos y sonido|图形与音频',
-    usb:'USB · Thunderbolt', energy:'Power sources|Источники питания|Stromquellen|Sources d’alimentation|Fuentes de energía|电源信息'
+    usb:'USB · Thunderbolt', energy:'Power sources|Источники питания|Stromquellen|Sources d’alimentation|Fuentes de energía|电源信息',
+    'control-center':'Control Center|Пункт управления|Kontrollzentrum|Centre de contrôle|Centro de control|控制中心',
+    'startup-disk':'Startup disk settings|Выбор загрузочного диска|Startvolume ändern|Disque de démarrage|Elegir disco de arranque|启动磁盘设置',
+    'printers-report':'Installed printers|Установленные принтеры|Installierte Drucker|Imprimantes installées|Impresoras instaladas|已安装打印机',
+    'bluetooth-report':'Bluetooth devices|Устройства Bluetooth|Bluetooth-Geräte|Appareils Bluetooth|Dispositivos Bluetooth|蓝牙设备',
+    'network-report':'Network details|Сведения о сети|Netzwerkdetails|Détails du réseau|Detalles de red|网络详情',
+    receipts:'Installed packages|Установленные пакеты|Installierte Pakete|Paquets installés|Paquetes instalados|已安装软件包',
+    schedule:'Sleep & wake schedule|Расписание сна и пробуждения|Ruhezeitplan|Veille et réveil|Reposo y activación|睡眠与唤醒计划',
+    thermal:'Thermal status|Температурный режим|Thermischer Zustand|État thermique|Estado térmico|散热状态',
+    crashes:'Recent crash reports|Последние отчёты о сбоях|Absturzberichte|Rapports de plantage récents|Fallos recientes|最近的崩溃报告',
+    pkg:'Check installer (.pkg)…|Проверить установщик (.pkg)…|Installationspaket prüfen…|Vérifier le paquet (.pkg)…|Comprobar paquete (.pkg)…|验证安装包 (.pkg)…'
   };
   const groups = {
-    appearance: {finder:'folders', desktop:'image wallpaper display appearance lock', dock:'dock', pointer:'pointer mouse trackpad accessibility'},
-    system: {general:'update accounts privacy notifications region clock sound accessibility spotlight', network:'network wifi sharing :interfaces :dns :routes :hosts',
-             power:'power lock :sleep :battery :assertions', typing:'keyboard', documents:'storage'},
-    device: {hardware:':hardware :graphics :usb :energy :storage info', drivers:':drivers :kernel :history update bluetooth printers midi login',
-             diagnostics:'monitor console :services :memory :swap :index :encryption :volumes :root-disk',
-             recovery:'disk backup migration :backups :snapshots snapshot'}
+    appearance: {finder:'folders', desktop:'image wallpaper display appearance lock control-center', dock:'dock', pointer:'pointer mouse trackpad accessibility'},
+    system: {general:'update accounts privacy notifications region clock sound accessibility spotlight', network:'network wifi sharing :interfaces :dns :routes :hosts :network-report',
+             power:'power lock :sleep :battery :assertions :schedule :thermal', typing:'keyboard', documents:'storage'},
+    device: {hardware:':hardware :graphics :usb :energy :storage :bluetooth-report :printers-report info', drivers:':drivers :kernel :history :receipts pkg update bluetooth printers midi login',
+             diagnostics:'monitor console :crashes :services :memory :swap :index :encryption :volumes :root-disk',
+             recovery:'disk backup migration startup-disk :backups :snapshots snapshot'}
   };
+
+  function summary(data) {
+    if(!data)return '';
+    const time=data.uptime;
+    const uptime=time==null?'':Math.floor(time/3600)+' '+L('h|ч|Std.|h|h|小时')+' '+Math.floor(time%3600/60)+' '+L('min|мин|Min.|min|min|分钟');
+    const rows=[
+      ['Mac',data.model],['macOS',[data.version,data.build].filter(Boolean).join(' · ')],
+      ['CPU',data.cpu],[L('Logical cores|Логические ядра|Logische Kerne|Cœurs logiques|Núcleos lógicos|逻辑核心'),data.cores],
+      [L(act.memory),data.memory?fmt(data.memory):''],[L('Uptime|Время работы|Laufzeit|Durée de fonctionnement|Tiempo activo|运行时间'),uptime]
+    ];
+    return `<div class="grid" style="margin-bottom:16px">${rows.filter(([,v])=>v).map(([label,v])=>
+      `<div><div class="muted small">${label}</div><b>${esc(v)}</b></div>`).join('')}</div>`;
+  }
 
   async function dns(root) {
     const auto = L('Automatic|Автоматически|Automatisch|Automatique|Automático|自动');
@@ -224,6 +247,7 @@
       const pending = new Map(), tabs = Object.keys(items);
       let active = tabs.includes(params.tab) ? params.tab : tabs[0];
       let meta = {values:{},groups:{},labels:{},choices:{},undo:[]};
+      let overview;
       root.innerHTML = `<div class="toolbar"><input class="grow" type="search" placeholder="${search()}"><button>${refresh()}</button><button hidden>${undo()}</button></div>
         <div class="toolbar pref-tools"></div><div class="pref-content"></div>
         <div class="pref-changes" hidden><div class="row"><strong class="grow"></strong><button>${L('Reset|Сбросить|Zurücksetzen|Réinitialiser|Restablecer|重置')}</button><button class="primary">${apply()}</button></div></div>`;
@@ -251,6 +275,7 @@
           const card = document.createElement('div');
           card.className = 'card';
           card.innerHTML = `<h3>${L(names[group])}</h3>
+            ${group==='hardware'&&!q?summary(overview):''}
             <div class="pref-actions">${actions.map(([tool, label]) =>
               `<button data-tool="${tool}">${label}<span class="muted">${tool.startsWith(':')?'⌄':'↗'}</span></button>`).join('')}</div>
             <div class="pref-output"></div>
@@ -287,6 +312,9 @@
         if (section !== 'device') {
           try { meta = await call('options'); }
           catch (e) { toast(e.message); }
+        } else {
+          try { overview = await call('overview'); }
+          catch (e) { toast(e.message); }
         }
         revert.hidden = !meta.undo.length;
         redraw();
@@ -294,16 +322,29 @@
       const report = async (container, id) => {
         const el = document.createElement('div');
         container.replaceChildren(el);
-        el.innerHTML = `<div class="row" style="margin-top:12px"><strong class="grow">${L(act[id])}</strong>
+        el.innerHTML = `<div class="row wrap" style="margin-top:12px"><strong class="grow">${L(act[id])}</strong>
+          <input type="search" disabled placeholder="${search()}">
+          <button disabled>${L('Copy|Копировать|Kopieren|Copier|Copiar|复制')}</button>
           <button disabled>${save()}…</button><button>×</button></div><pre class="pref-report">${loading()}</pre>`;
-        const [exportBtn, close] = el.querySelectorAll('button'), pre = el.querySelector('pre');
+        const [copy, exportBtn, close] = el.querySelectorAll('button'), pre = el.querySelector('pre');
+        const filter = el.querySelector('input');
         close.onclick = () => el.remove();
-        try { pre.textContent = await call('report',{id}) || none(); }
+        let text;
+        try { text = await call('report',{id}); }
         catch (e) { pre.textContent = e.message; return; }
-        exportBtn.disabled = false;
+        filter.disabled = !text;
+        filter.oninput = () => {
+          const q=filter.value.trim().toLowerCase();
+          const result=q?text.split('\n').filter(row=>row.toLowerCase().includes(q)).join('\n'):text;
+          pre.textContent=result || none();
+          copy.disabled=exportBtn.disabled=!result;
+        };
+        filter.oninput();
+        copy.onclick = async () => { if(await api('native.copy',{text:pre.textContent}))toast(done()); };
         exportBtn.onclick = async () => {
+          const text=pre.textContent;
           const path = await pick('save', 'ClickNWin-' + id + '.txt');
-          if (path) { await call('report',{id,path}); toast(path); }
+          if (path) { await api('tools.saveText',{path,text}); toast(path); }
         };
       };
       body.onclick = async e => {
@@ -312,6 +353,21 @@
         const id = button.dataset.tool;
         if (id.startsWith(':')) return report(button.closest('.card').querySelector('.pref-output'), id.slice(1));
         if (id === 'folders') return go('folders');
+        if (id === 'pkg') {
+          const path=await pick('file');
+          if(!path)return;
+          button.disabled=true;
+          const label=button.innerHTML;
+          button.textContent=loading();
+          try {
+            const review=await call('pkg_review',{path});
+            const note=L('Check the publisher before continuing in Installer.|Проверьте издателя перед продолжением в «Установщике».|Prüfe den Herausgeber vor der Installation.|Vérifiez l’éditeur avant de continuer.|Comprueba el editor antes de continuar.|继续安装前请核实发布者。');
+            const next=L('Open Installer|Открыть Установщик|Installer öffnen|Ouvrir Programme d’installation|Abrir Instalador|打开安装器');
+            if(await ask(next,[note,review.path,fmt(review.size),review.signature].join('\n\n'),next))
+              await call('pkg_open',{token:review.token,confirmed:true});
+          } finally {button.disabled=false;button.innerHTML=label;}
+          return;
+        }
         if (id === 'snapshot') {
           const note = L('Time Machine will use available disk space. macOS can remove local snapshots when space runs low.|Time Machine займёт часть места на диске. При нехватке места macOS может удалить локальные снимки.|Time Machine benötigt freien Speicherplatz. macOS kann lokale Schnappschüsse bei Platzmangel löschen.|Time Machine utilise l’espace libre. macOS peut supprimer les instantanés locaux si cet espace manque.|Time Machine usará espacio del disco. macOS puede eliminar instantáneas locales cuando quede poco espacio.|时间机器会使用磁盘空间。空间不足时 macOS 可删除本地快照。');
           if (!await ask('Time Machine',note,L(act.snapshot))) return;
@@ -375,35 +431,72 @@
 
   page('startup', async root => {
     const add = L('Add app…|Добавить приложение…|App hinzufügen…|Ajouter une app…|Añadir app…|添加应用…');
+    const all=L('All|Все|Alle|Tous|Todos|全部');
+    const jobsTitle=L('Background services|Фоновые службы|Hintergrunddienste|Services d’arrière-plan|Servicios en segundo plano|后台服务');
+    const sources={user:'~/Library/LaunchAgents',agent:'/Library/LaunchAgents',daemon:'/Library/LaunchDaemons'};
     root.innerHTML = `<div class="toolbar"><button class="primary">${add}</button><button>${refresh()}</button><button>${L(act.login)} ↗</button>
        <button>${save()} XML</button><button>${L('Import|Импорт|Import|Importer|Importar|导入')} XML</button></div>
        <div class="card"><div class="row wrap"><strong class="grow">${L('Open at Login|Открывать при входе|Bei Anmeldung öffnen|Ouvrir à la connexion|Abrir al iniciar sesión|登录时打开')}</strong>
+       <select><option value="">${all}</option><option value="1">${yes(true)}</option><option value="0">${yes(false)}</option></select>
        <input type="search" placeholder="${search()}"></div>
        <p class="muted small">${L('System Events needs Automation permission. Manage background helpers in Login Items.|Для System Events нужен доступ к автоматизации. Фоновые службы доступны в «Объектах входа».|System Events benötigt die Freigabe für Automation. Hintergrunddienste unter Anmeldeobjekte verwalten.|Autorisez l’automatisation pour System Events. Gérez les services dans Ouverture.|Permite automatización a System Events. Gestiona servicios en Ítems de inicio.|请允许 System Events 自动化。在登录项中管理后台服务。')}</p>
-       <div class="pref-preview"></div><div class="pref-list"></div></div>`;
+       <div class="pref-preview"></div><div class="pref-list"></div></div>
+       <details class="card"><summary>${jobsTitle}</summary>
+       <div class="toolbar"><input type="search" class="grow" placeholder="${search()}">
+       <select><option value="">${all}</option>${Object.entries(sources).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select>
+       <button>${refresh()}</button></div><div class="pref-jobs"></div></details>`;
     const [plus, reload, settings, saveBtn, loadBtn] = root.querySelectorAll('button');
     const input = root.querySelector('input'), list = root.querySelector('.pref-list'), preview = root.querySelector('.pref-preview');
-    let items = [];
+    const status=root.querySelector('select'), jobs=root.querySelector('details');
+    const query=jobs.querySelector('input'), scope=jobs.querySelector('select'), output=jobs.querySelector('.pref-jobs');
+    let items = [], services=[];
+    const statusNames={
+      loaded:L('Loaded|Загружена|Geladen|Chargé|Cargado|已加载'),
+      running:L('Running|Запущена|Aktiv|En cours|En ejecución|运行中'),
+      scheduled:L('Scheduled|По расписанию|Geplant|Planifié|Programado|定时')
+    };
     const detail = row => `<div class="grow pref-path"><strong>${esc(row.name || row.id || '—')}</strong><div class="muted small">${esc(row.path)}</div></div>`;
     const render = () => {
       const q = input.value.toLowerCase();
-      list.innerHTML = items.map((row,i) => (row.name + ' ' + row.path).toLowerCase().includes(q) ?
-          `<div class="item">${detail(row)}<button data-row="${i}" ${!row.id?'disabled':''}>${yes(row.enabled)}</button></div>` : '').join('') || `<div class="empty">${none()}</div>`;
+      list.innerHTML = items.map((row,i) => (!status.value||Number(status.value)===Number(row.enabled)) &&
+          (row.name + ' ' + row.path+' '+(row.id||'')).toLowerCase().includes(q) ?
+          `<div class="item">${detail(row)}${row.path?`<button data-reveal="${i}">Finder ↗</button>`:''}<button data-row="${i}" ${!row.id?'disabled':''}>${yes(row.enabled)}</button></div>` : '').join('') || `<div class="empty">${none()}</div>`;
     };
+    const drawJobs=()=>{
+      const q=query.value.toLowerCase();
+      output.innerHTML=services.map((row,i)=>(!scope.value||row.source===scope.value)&&
+        (row.name+' '+row.path).toLowerCase().includes(q)?
+        `<div class="item">${detail(row)}<small>${[statusNames[row.state],row.scheduled&&statusNames.scheduled].filter(Boolean).join(' · ')}</small>
+        <button data-job="${i}">Finder ↗</button></div>`:'').join('')||`<div class="empty">${none()}</div>`;
+    };
+    const readJobs=async()=>{
+      const button=jobs.querySelector('button');
+      query.disabled=scope.disabled=button.disabled=true;
+      output.textContent=loading();
+      try { services=await call('jobs');drawJobs();query.disabled=scope.disabled=false; }
+      catch(e){output.textContent=e.message;}
+      finally{button.disabled=false;}
+    };
+    jobs.ontoggle=()=>{if(jobs.open&&!services.length)return readJobs();};
+    jobs.querySelector('button').onclick=readJobs;
+    output.onclick=e=>{
+      if(e.target.dataset.job!==undefined)return api('tools.reveal',{path:services[e.target.dataset.job].path});
+    };
+    query.oninput=scope.onchange=drawJobs;
     const load = async () => {
       preview.innerHTML = '';
       list.textContent = loading();
-      input.disabled = plus.disabled = saveBtn.disabled = loadBtn.disabled = reload.disabled = true;
+      status.disabled = input.disabled = plus.disabled = saveBtn.disabled = loadBtn.disabled = reload.disabled = true;
       try {
         items = await call('list');
-        input.disabled = plus.disabled = saveBtn.disabled = loadBtn.disabled = false;
+        status.disabled = input.disabled = plus.disabled = saveBtn.disabled = loadBtn.disabled = false;
         render();
       } catch (e) {
         list.innerHTML = `<p class="pref-path">${esc(e.message)}</p><button>${L('Automation|Автоматизация|Automation|Automatisation|Automatización|自动化')} ↗</button>`;
         list.querySelector('button').onclick = () => open('automation');
       } finally { reload.disabled = false; }
     };
-    input.oninput = render;
+    status.onchange = input.oninput = render;
     reload.onclick = load;
     settings.onclick = () => open('login');
     plus.onclick = async () => {
@@ -411,6 +504,7 @@
       if (path && await ask(add,path,apply())) { await call('startup_add',{path}); await load(); }
     };
     list.onclick = async e => {
+      if(e.target.dataset.reveal!==undefined)return api('tools.reveal',{path:items[e.target.dataset.reveal].path});
       if (e.target.dataset.row === undefined) return;
       const row = items[Number(e.target.dataset.row)];
       if (await ask(row.name + ' → ' + yes(!row.enabled), row.path,apply())) {

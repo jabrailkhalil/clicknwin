@@ -5,7 +5,6 @@ domain, AppleScript source, or launch path is taken from a profile.
 """
 import ipaddress
 import json
-import os
 import platform
 import plistlib
 import re
@@ -379,6 +378,8 @@ _panes = {
     "notifications": "com.apple.Notifications-Settings.extension",
     "spotlight": "com.apple.Siri-Settings.extension",
     "printers": "com.apple.Print-Scan-Settings.extension",
+    "control-center": "com.apple.ControlCenter-Settings.extension",
+    "startup-disk": "com.apple.Startup-Disk-Settings.extension",
 }
 _utilities = {
     "monitor": "Activity Monitor",
@@ -413,7 +414,96 @@ _reports = {
     "usb": ["/usr/sbin/system_profiler", "SPUSBDataType", "SPThunderboltDataType"],
     "energy": ["/usr/sbin/system_profiler", "SPPowerDataType"],
     "storage": ["/usr/sbin/system_profiler", "SPStorageDataType"],
+    "printers-report": ["/usr/sbin/system_profiler", "SPPrintersDataType"],
+    "bluetooth-report": ["/usr/sbin/system_profiler", "SPBluetoothDataType"],
+    "network-report": ["/usr/sbin/system_profiler", "SPNetworkDataType"],
+    "receipts": ["/usr/sbin/pkgutil", "--pkgs"],
+    "schedule": ["/usr/bin/pmset", "-g", "sched"],
+    "thermal": ["/usr/bin/pmset", "-g", "therm"],
 }
+
+
+def _overview():
+    def query(command, *args):
+        try:
+            return run([command, *args], timeout=3)
+        except (OSError, RuntimeError, subprocess.SubprocessError):
+            return ""
+
+    def sysctl(key):
+        return query("/usr/sbin/sysctl", "-n", key)
+
+    boot = re.search(r"\bsec\s*=\s*(\d+)", sysctl("kern.boottime"))
+    memory = sysctl("hw.memsize")
+    return {"model": sysctl("hw.model"), "cpu": sysctl("machdep.cpu.brand_string") or platform.machine(),
+            "cores": sysctl("hw.logicalcpu"), "memory": int(memory) if memory.isdecimal() else 0,
+            "version": platform.mac_ver()[0], "build": query("/usr/bin/sw_vers", "-buildVersion"),
+            "uptime": max(0, int(time.time()) - int(boot.group(1))) if boot else None}
+
+
+_log_dirs = (Path.home() / "Library/Logs/DiagnosticReports", Path("/Library/Logs/DiagnosticReports"))
+
+
+def _crashes():
+    # Keep diagnostic data private. Collect dates and filenames only.
+    logs = []
+    for folder in _log_dirs:
+        if folder.is_symlink() or not folder.is_dir():
+            continue
+        try:
+            for entry in folder.iterdir():
+                if entry.suffix.lower() not in (".ips", ".crash", ".hang", ".spin", ".panic"):
+                    continue
+                try:
+                    info = entry.lstat()
+                    if stat.S_ISREG(info.st_mode):
+                        logs.append((info.st_mtime, str(entry)))
+                except OSError:
+                    continue
+        except OSError:
+            continue
+    return "\n".join(f"{datetime.fromtimestamp(t):%Y-%m-%d %H:%M}  {path}"
+                     for t, path in sorted(logs, reverse=True)[:100])
+
+
+_pkg_tokens = {}
+
+
+def _pkg_identity(path):
+    if (not path.is_absolute() or path.suffix.lower() != ".pkg" or ".." in path.parts
+            or any(item.is_symlink() for item in path.parents)):
+        raise ValueError("Select a local .pkg file.")
+    info = path.lstat()
+    if not stat.S_ISREG(info.st_mode) or not info.st_size:
+        raise ValueError("Select a local .pkg file.")
+    return info.st_dev, info.st_ino, info.st_ctime_ns, info.st_mtime_ns, info.st_size
+
+
+def _review_pkg(path):
+    file = Path(path)
+    identity = _pkg_identity(file)
+    signature = run(["/usr/sbin/pkgutil", "--check-signature", str(file)], timeout=90)
+    if not signature:
+        raise ValueError("Could not verify the package signature.")
+    run(["/usr/sbin/spctl", "--assess", "--type", "install", str(file)], timeout=90)
+    if _pkg_identity(file) != identity:
+        raise ValueError("Package changed during verification.")
+    token = secrets.token_urlsafe(24)
+    with _lock:
+        while len(_pkg_tokens) >= 12:
+            _pkg_tokens.pop(next(iter(_pkg_tokens)))
+        _pkg_tokens[token] = (file, identity, time.monotonic() + 300)
+    return {"token": token, "path": str(file), "size": identity[-1], "signature": signature[:4000]}
+
+
+def _open_pkg(token, confirmed):
+    with _lock:
+        preview = _pkg_tokens.pop(token, None) if confirmed is True and isinstance(token, str) else None
+    if not preview or preview[2] <= time.monotonic() or _pkg_identity(preview[0]) != preview[1]:
+        raise ValueError("Check the package again before opening.")
+    # All installation, authorization and final confirmation stay in Apple's Installer.
+    run(["/usr/bin/open", "-a", "/System/Library/CoreServices/Installer.app", str(preview[0])])
+    return True
 
 
 def _open(item):
@@ -427,9 +517,12 @@ def _open(item):
 
 
 def _report(item, destination=None):
-    if item not in _reports:
+    if item == "crashes":
+        text = _crashes()
+    elif item in _reports:
+        text = run(_reports[item], timeout=90)
+    else:
         raise ValueError("Unknown report")
-    text = run(_reports[item], timeout=90)
     if destination:
         atomic_write(_output_path(destination, ".txt"), (text + "\n").encode("utf-8"))
     return text
@@ -535,6 +628,46 @@ end run
 """
 _bundle_pattern = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9.-]{0,253}")
 _app_folders = (Path("/Applications"), Path("/System/Applications"), Path.home() / "Applications")
+_windows_ids = {"beam": "dev.clickn.softbeam", "translate": "io.github.jabrailkhalil.clickntranslate"}
+_job_dirs = ((Path.home() / "Library/LaunchAgents", "user"), (Path("/Library/LaunchAgents"), "agent"),
+             (Path("/Library/LaunchDaemons"), "daemon"))
+_plist_errors = (OSError, ValueError, TypeError, AttributeError, plistlib.InvalidFileException,
+                 ExpatError, OverflowError, RecursionError)
+
+
+def _jobs():
+    # launchctl list covers our login session only. A plist is not evidence
+    # that a service is running. Never expose job arguments or environment.
+    loaded = {}
+    try:
+        for line in run(["/bin/launchctl", "list"]).splitlines():
+            row = line.split(None, 2)
+            if len(row) == 3 and (row[0].isdecimal() or row[0] == "-"):
+                loaded[row[2]] = "running" if row[0].isdecimal() else "loaded"
+    except (OSError, RuntimeError, subprocess.SubprocessError):
+        pass
+    jobs = []
+    for folder, source in _job_dirs:
+        if folder.is_symlink() or not folder.is_dir():
+            continue
+        try:
+            for path in folder.glob("*.plist"):
+                try:
+                    info = path.lstat()
+                    if not stat.S_ISREG(info.st_mode) or info.st_size > 1024 * 1024:
+                        continue
+                    job = plistlib.loads(path.read_bytes())
+                    name = job.get("Label")
+                    if not isinstance(name, str) or not 1 <= len(name) <= 512:
+                        continue
+                    jobs.append({"name": name, "source": source, "path": str(path),
+                                 "state": loaded.get(name) if source != "daemon" else None,
+                                 "scheduled": "StartInterval" in job or "StartCalendarInterval" in job})
+                except _plist_errors:
+                    continue
+        except OSError:
+            continue
+    return sorted(jobs, key=lambda row: row["name"].casefold())
 
 
 def _bundle(path):
@@ -551,7 +684,7 @@ def _bundle(path):
         if (data.get("CFBundlePackageType") == "APPL" and _bundle_pattern.fullmatch(key)
                 and exe and exe == Path(exe).name and (p / "Contents/MacOS" / exe).is_file()):
             return key
-    except (OSError, ValueError, TypeError, AttributeError, plistlib.InvalidFileException):
+    except _plist_errors:
         pass
     return None
 
@@ -596,6 +729,7 @@ def _read_login_profile(path):
     states = {}
     for item in doc:
         key = item.get("id", "")
+        key = _windows_ids.get(key, key)
         if (item.tag != "app" or len(item) or set(item.attrib) != {"id", "enabled"}
                 or not _bundle_pattern.fullmatch(key) or key in states or item.get("enabled") not in ("0", "1")):
             raise ValueError("Invalid or duplicate login item")
@@ -684,6 +818,14 @@ def handle(action, args):
         return _open(args["id"])
     if action == "report":
         return _report(args["id"], args.get("path"))
+    if action == "overview":
+        return _overview()
+    if action == "jobs":
+        return _jobs()
+    if action == "pkg_review":
+        return _review_pkg(args["path"])
+    if action == "pkg_open":
+        return _open_pkg(args["token"], args.get("confirmed"))
     if action == "time_machine_snapshot":
         return _time_machine_snapshot()
     if action == "services":
