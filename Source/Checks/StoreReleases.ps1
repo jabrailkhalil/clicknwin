@@ -8,6 +8,10 @@ $releaseType=$library.GetType('Clicknwin.StoreRelease')
 $reader=$releaseType.GetMethod('Select',$st)
 $approved=$library.GetType('Clicknwin.DirectInstall').GetMethod('ApprovedAsset',$st)
 $ct=[Threading.CancellationToken]::None
+$knownShifrus=$library.GetType('Clicknwin.PackageShelf').GetMethod('KnownShifrus',$st)
+foreach($invalidPath in 'Shifrus.exe','\\server\share\Shifrus.exe','C:\x\..\Shifrus.exe','C:\x\Shifrus.exe:other','C:\x\Shifrus.exe" --tray'){
+    if($knownShifrus.Invoke($null,@($invalidPath))){throw 'Untrusted standalone executable accepted'}
+}
 function New-StoreRelease([string]$Kind,[string]$Version){
     $repo='xynapse'
     $tag="v$Version"

@@ -76,7 +76,7 @@ namespace Clicknwin {
             return true;
         }
         static string ProductPath(PackageShelf item){
-            if(item.PortableOnly)return PortableRelease.Find(item.PortableKey);
+            if(item.PortableOnly)return PackageShelf.FindShifrus();
             return item.Id==PackageShelf.Light?PackageShelf.FindLight():PackageShelf.FindIde();
         }
         Button PortableButton(PackageShelf item){

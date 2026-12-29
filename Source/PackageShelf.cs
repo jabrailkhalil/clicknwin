@@ -245,7 +245,7 @@ namespace Clicknwin {
             var result=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
             if(FindIdeLocal(Ide)!=null)result[Ide]="";
             if(FindIdeLocal(Light)!=null)result[Light]="";
-            if(PortableRelease.Find(Shifrus)!=null)result[Shifrus]="";
+            if(FindShifrus()!=null)result[Shifrus]="";
             result[Host]=AppRelease.DisplayVersion;
             result[Finder]=AppRelease.DisplayVersion;
             foreach(var id in new[]{Translate,Beam}){
@@ -438,6 +438,49 @@ namespace Clicknwin {
                 }
             }
             return null;
+        }
+        // A standalone GitHub download can already be in the tray. A Run
+        // value is only a hint, never a command to execute or an update target.
+        // Validate the EXE against the release manifest independently of the
+        // version.txt in its folder. Store-managed ZIPs use the current feed.
+        internal static string KnownShifrus(string path){
+            try{
+                if(String.IsNullOrEmpty(path)||path.Length<4||!Char.IsLetter(path[0])||path[1]!=':'||
+                    path[2]!='\\'||path.IndexOf(':',2)>=0||Path.GetFullPath(path)!=path||
+                    !String.Equals(Path.GetFileName(path),"Shifrus.exe",StringComparison.OrdinalIgnoreCase))return null;
+                var drive=new DriveInfo(path.Substring(0,3)).DriveType;
+                if(drive!=DriveType.Fixed&&drive!=DriveType.Removable)return null;
+                Platform.EnsureNormal(path);
+                var exe=new FileInfo(path);
+                if(!exe.Exists||exe.Length!=12095488)return null;
+                using(var hash=SHA256.Create())using(var stream=File.OpenRead(path)){
+                    const string v146="AE3C71AEDFA4CBEFBE16F25EAC146FC6910FF9277494D34C17DEDAB1398333D3";
+                    return BitConverter.ToString(hash.ComputeHash(stream)).Replace("-","")==v146?path:null;
+                }
+            }catch(IOException){}catch(UnauthorizedAccessException){}catch(ArgumentException){}
+            catch(NotSupportedException){}catch(System.Security.SecurityException){}
+            return null;
+        }
+        internal static string FindShifrus(){
+            string managed=PortableRelease.Find(Shifrus);
+            if(managed!=null)return managed;
+            try{
+                const string end="\" --tray";
+                string cmd=Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run","Shifrus",null) as string;
+                if(cmd!=null&&cmd.Length>end.Length+1&&cmd[0]=='"'&&cmd.EndsWith(end,StringComparison.Ordinal)){
+                    string path=KnownShifrus(cmd.Substring(1,cmd.Length-end.Length-1));
+                    if(path!=null)return path;
+                }
+            }catch(UnauthorizedAccessException){}catch(IOException){}catch(System.Security.SecurityException){}
+            string match=null;
+            foreach(var process in Process.GetProcessesByName("Shifrus"))using(process){
+                if(match!=null)continue;
+                try{
+                    var module=process.MainModule;
+                    if(module!=null)match=KnownShifrus(module.FileName);
+                }catch(InvalidOperationException){}catch(System.ComponentModel.Win32Exception){}catch(NotSupportedException){}
+            }
+            return match;
         }
         internal static string FindIde(){return FindEdition(Ide);}
         internal static string FindLight(){return FindEdition(Light);}
