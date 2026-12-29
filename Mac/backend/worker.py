@@ -17,7 +17,7 @@ MODULES = {"files": files, "settings": settings, "store": store, "tools": tools,
 OUTPUT = Lock()
 HISTORY = DATA / "journal.json"
 JOURNAL = Lock()
-QUIET = {"list", "status", "snapshot", "query", "results", "info", "search", "progress",
+QUIET = {"list", "status", "ready", "prepared", "prepare", "snapshot", "query", "results", "info", "search", "progress",
          "state", "poll", "player", "index_status", "summary", "options", "catalog", "read"}
 
 

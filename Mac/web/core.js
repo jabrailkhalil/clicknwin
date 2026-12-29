@@ -89,8 +89,8 @@ async function go(id,params={}) {
   if (!pages.has(id)) throw new Error("Missing view "+id);
   current=id; lastParams=params;
   document.documentElement.lang=lang();
-  $("h1").textContent=sectionName(id);
-  const active = id==="folders"?"appearance":id;
+  $("h1").textContent=sectionName(id==="updates"?"store":id);
+  const active = id==="folders"?"appearance":id==="updates"?"store":id;
   for(const item of document.querySelectorAll("aside [data-id]")){
     item.setAttribute("aria-current",item.dataset.id===active?"page":"false");
     if(item.dataset.id===active)item.scrollIntoView({block:"nearest"});

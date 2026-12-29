@@ -37,6 +37,7 @@
   const copy=async text=>{if(await api("native.copy",{text}))toast(done())};
   const optionNames={
     index:"Index your home folder for Quick Search on launch|При запуске индексировать домашнюю папку для быстрого поиска|Benutzerordner beim Start indizieren|Indexer le dossier personnel au lancement|Indexar la carpeta personal al abrir|启动时为个人文件夹建立索引",
+    warmSpace:"Prepare FreeSpace at startup without scanning personal folders|Готовить FreeSpace при запуске без личных папок|FreeSpace beim Start ohne persönliche Ordner vorbereiten|Préparer FreeSpace au démarrage sans analyser les dossiers personnels|Preparar FreeSpace al iniciar sin analizar carpetas personales|启动时准备 FreeSpace，跳过个人文件夹",
     hotkey:"Global Quick Search shortcut · ⌃⌥Space|Быстрый поиск из любого приложения · ⌃⌥Пробел|Globale Suche · ⌃⌥Space|Recherche globale · ⌃⌥Espace|Búsqueda global · ⌃⌥Espacio|全局搜索 · ⌃⌥空格",
     keep:"Keep Quick Search open when switching apps|Оставлять поиск открытым при смене окна|Suche offen lassen|Garder la recherche ouverte|Mantener la búsqueda abierta|切换应用时保留搜索窗口",
     login:"Open cliknwin at login|Запускать cliknwin при входе|Beim Anmelden öffnen|Ouvrir à la connexion|Abrir al iniciar sesión|登录时打开",
@@ -205,41 +206,116 @@
     });
     show();tick();
   });
+  const players = ["Music","Spotify"];
+  const savedPlayer = localStorage.getItem("playbackApp");
+  let player = players.includes(savedPlayer) ? savedPlayer : "", busy = false, snapshot = null;
+  const header = document.querySelector("#player-controls");
+  const musicText = key => L({
+    choose:"Choose a player|Выбрать плеер|Player auswählen|Choisir un lecteur|Elegir reproductor|选择播放器",
+    play:"Play or pause|Воспроизвести или приостановить|Wiedergabe oder Pause|Lecture ou pause|Reproducir o pausar|播放或暂停",
+    previous:"Previous track|Предыдущий трек|Vorheriger Titel|Piste précédente|Pista anterior|上一首",
+    next:"Next track|Следующий трек|Nächster Titel|Piste suivante|Pista siguiente|下一首",
+    status:"Check current track|Проверить текущий трек|Aktuellen Titel abrufen|Afficher le titre actuel|Consultar pista actual|查看当前曲目",
+    idle:"No track playing|Нет воспроизведения|Keine Wiedergabe|Aucune lecture|Sin reproducción|未在播放",
+    hint:"Choose an app to use the controls at the top of the window.|Выберите приложение для кнопок вверху окна.|App für die Steuerung oben im Fenster auswählen.|Choisissez une app à contrôler en haut de la fenêtre.|Elige una app para los controles de la parte superior.|选择要用窗口顶部按钮控制的应用。",
+    permission:"macOS may request Automation access when you send a command.|При отправке команды macOS может запросить разрешение на автоматизацию.|Bei einem Befehl kann macOS eine Erlaubnis zur Automation anfordern.|macOS peut demander une autorisation d’automatisation lors d’une commande.|macOS puede solicitar permiso de automatización al enviar un comando.|发送命令时，macOS 可能会请求自动化权限。",
+    menu:"Player in the macOS menu bar|Плеер в строке меню macOS|Player in der macOS-Menüleiste|Lecteur dans la barre des menus de macOS|Reproductor en la barra de menús de macOS|macOS 菜单栏播放器"
+  }[key]);
+  const playbackIcon = (command,size) => {
+    const path = {
+      previous:"M3 5h3v14H3z M19 5 7 12l12 7z",
+      play:"M3 4v16l10-8z M15 5h2.5v14H15z M19.5 5H22v14h-2.5z",
+      next:"M18 5h3v14h-3z M5 5v14l12-7z",
+      choose:"M9 5v11.2A5 5 0 0 0 7.5 16C5 16 3 17.4 3 19s1.5 3 3.5 3S11 20.7 11 18V9l8-2v7.2a5 5 0 0 0-1.5-.2C15 14 13 15.4 13 17s1.5 3 3.5 3S21 18.7 21 16V2z",
+      status:"M19 11a7 7 0 1 0-1 5 M19 5v6h-6"
+    }[command];
+    return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" aria-hidden="true" ${command==="status"?'fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"':'fill="currentColor"'}><path d="${path}"/></svg>`;
+  };
+  const controls = compact => ["previous","play","next",compact?"choose":"status"].map(command =>
+    `<button data-player-command="${command}">${playbackIcon(command,compact?16:21)}${command==="choose"?"<span></span>":""}</button>`).join("");
+  function syncPlayer() {
+    if (quickModeOn) return;
+    header.setAttribute("aria-label",sectionName("music"));
+    header.querySelector("span").textContent=player;
+    for (const btn of document.querySelectorAll("[data-player-command]")) {
+      const command=btn.dataset.playerCommand, choose=command==="choose", top=header.contains(btn);
+      const label=musicText(command)+(player?" · "+player:choose?"":" · "+musicText("choose"));
+      btn.title=label;
+      btn.setAttribute("aria-label",label);
+      btn.disabled=!choose && (busy || (!player && !top));
+    }
+    const panel=document.querySelector(".player-panel");
+    if (!panel) return;
+    panel.querySelectorAll("[data-player]").forEach(btn=>{
+      btn.setAttribute("aria-pressed",String(btn.dataset.player===player));
+      btn.disabled=busy;
+    });
+    panel.querySelector("input").disabled=busy || !player;
+    const track=panel.querySelector("#track");
+    track.textContent=busy?loadingText():!player?musicText("hint"):snapshot===null?musicText("permission"):snapshot||musicText("idle");
+    track.classList.toggle("muted",!snapshot || busy);
+  }
+  async function send(command,volume) {
+    if (command==="choose" || !player) return go("music");
+    if (busy) return;
+    busy=true;
+    syncPlayer();
+    try {
+      snapshot=await call("player",command==="volume"?{player,command,volume}:{player,command});
+    } catch (error) {
+      snapshot=null;
+      toast(error);
+    } finally {busy=false;syncPlayer()}
+  }
+  function playbackClick(event) {
+    const btn=event.target.closest("[data-player-command]");
+    if (btn && !btn.disabled) return send(btn.dataset.playerCommand);
+  }
+  if (!quickModeOn) {
+    header.innerHTML=controls(true);
+    header.onclick=playbackClick;
+    header.hidden=false;
+    syncPlayer();
+    new MutationObserver(syncPlayer).observe(document.documentElement,{attributes:true,attributeFilter:["lang"]});
+  }
   page("music",async root=>{
-    root.innerHTML=`<div class="card hero">${asset("media",56)}<div class="grow"><h2>${sectionName("music")}</h2>
-      <p>${L("Choose a player to control playback.|Выберите плеер для управления воспроизведением.|Player auswählen.|Choisissez un lecteur.|Elige un reproductor.|选择播放器。")}</p></div>
-      <select><option>Music</option><option>Spotify</option></select></div>
-      <div class="card"><h2 id="track"></h2><div class="toolbar">
-      ${button("previous","⏮")}${button("play","▶ / Ⅱ","primary")}${button("next","⏭")}${button("status","↻")}
-      <span class="grow"></span><label class="row">${t("volume")}<input type="range" min="0" max="100" value="50"></label>
-      </div></div>`;
-    let active=false,reading=false;
-    const volume=root.querySelector("input"),select=root.querySelector("select"),track=root.querySelector("#track");
     const options=await api("native.options");
-    if(options.player)select.value=options.player;
-    root.insertAdjacentHTML("beforeend",`<label class="card row"><span class="grow">${L("Playback controls in the menu bar|Управление плеером в строке меню|Steuerung in der Menüleiste|Commandes dans la barre des menus|Controles en la barra de menús|在菜单栏中控制播放")}</span>
-      <select class="menu-player"><option value="">${L("Off|Выкл|Aus|Non|No|关")}</option><option>Music</option><option>Spotify</option></select></label>`);
+    if(!root.isConnected)return;
+    root.innerHTML=`<div class="card player-panel">
+      <div class="player-top"><h2>${musicText("choose")}</h2><div class="player-choices">
+      ${players.map(name=>`<button data-player="${name}">${name}</button>`).join("")}</div></div>
+      <div class="player-status"><span class="player-symbol">${playbackIcon("choose",26)}</span>
+        <div class="grow"><div id="track" role="status"></div></div></div>
+      <div class="player-footer">
+        <div class="player-transport">${controls(false)}</div>
+        <label class="player-volume">${t("volume")}<input type="range" min="0" max="100" value="50"></label>
+      </div></div>
+      <label class="card row player-settings"><span>${musicText("menu")}</span>
+        <select class="menu-player"><option value="">${L("Off|Выкл|Aus|Désactivé|Desactivado|关闭")}</option><option>Music</option><option>Spotify</option></select>
+      </label>`;
     const menuPlayer=root.querySelector(".menu-player");
-    menuPlayer.value=options.player;
+    let previous=options.player||"";
+    menuPlayer.value=previous;
     menuPlayer.onchange=async()=>{
-      await api("native.option",{key:"player",value:menuPlayer.value});
-      if(menuPlayer.value){select.value=menuPlayer.value;await play("status")}
-    };
-    const play=async command=>{
-      if(reading)return;
-      reading=true;
+      menuPlayer.disabled=true;
       try {
-        track.textContent=await call("player",{player:select.value,command,volume:+volume.value})||
-          L("No track playing|Нет воспроизведения|Keine Wiedergabe|En pause|Sin reproducción|未在播放");
-        active=true;
-      } catch(e){active=false;throw e} finally {reading=false}
+        await api("native.option",{key:"player",value:menuPlayer.value});
+        previous=menuPlayer.value;
+      } catch(error) {
+        menuPlayer.value=previous;
+        toast(error);
+      } finally {menuPlayer.disabled=false}
     };
-    root.onclick=e=>{if(e.target.dataset.action)play(e.target.dataset.action)};
-    select.onchange=()=>play("status");volume.onchange=()=>play("volume");
-    const poll=async()=>{
-      if(!root.isConnected)return;
-      try{if(active&&!document.hidden)await play("status")}finally{setTimeout(poll,5000)}
-    };
-    poll();
+    root.querySelector(".player-transport").onclick=playbackClick;
+    const volume=root.querySelector("input");
+    volume.onchange=()=>send("volume",Number(volume.value));
+    root.querySelectorAll("[data-player]").forEach(btn=>btn.onclick=()=>{
+      if (busy || player===btn.dataset.player) return;
+      player=btn.dataset.player;
+      localStorage.setItem("playbackApp",player);
+      snapshot=null;
+      syncPlayer();
+    });
+    syncPlayer();
   });
 })();

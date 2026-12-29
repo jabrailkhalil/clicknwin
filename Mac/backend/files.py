@@ -149,6 +149,8 @@ def _digest(path, stamp, check):
 _DAY = 86400
 _BUNDLES = common.BUNDLES
 _TRASH = {".trash", ".trashes", ".spotlight-v100", ".fseventsd"}
+_PRIVATE = {"library", "desktop", "documents", "downloads", "pictures", "music", "movies"}
+_USERS = Path("/Users")
 _PAGE = 100
 _lock = threading.RLock()
 _mutations = threading.Lock()
@@ -227,6 +229,11 @@ class _Scan:
         self.mode = mode
         self.channel = "quick" if mode == "search" and args.get("quick") else mode
         self.root = root
+        self.background = args.get("background") is True and mode == "space"
+        self.include_private = args.get("includePrivate") is True and not self.background
+        self.home = Path.home()
+        self.protect = (mode != "clean" and not self.include_private
+                        and root in (self.home, Path("/"), _USERS))
         self.token = uuid.uuid4().hex
         self.cancel = threading.Event()
         self.phase = "scan"
@@ -264,6 +271,25 @@ class _Scan:
         self.skipped += 1
         if len(self.samples) < 40:
             self.samples.append([str(path), why])
+
+    def private_entry(self, parent, folded):
+        # Check names before stat or opening a directory. A specific folder
+        # selected by the user is still accessible without a broad opt-in.
+        if not self.protect:
+            return False
+        if parent == self.home:
+            return folded in _PRIVATE or (self.mode == "space" and folded.startswith("."))
+        if parent == _USERS:
+            return self.home.parent != _USERS or folded != _fold(self.home.name)
+        return False
+
+    def private_path(self, path):
+        # FSEvents may report paths deep inside an excluded subtree.
+        while self.protect and path != self.root and path.parent != path:
+            if self.private_entry(path.parent, _fold(path.name)):
+                return True
+            path = path.parent
+        return False
 
     @contextlib.contextmanager
     def _entries(self, path, parent, info):
@@ -309,6 +335,9 @@ class _Scan:
                     self.checked += 1
                     name = entry.name
                     fold = _fold(name)
+                    if self.private_entry(path, fold):
+                        self.skip(path / name, "private")
+                        continue
                     try:
                         name.encode("utf-8")
                         # Windows DirEntry.stat reports zeroes for nlink and ino.
@@ -523,6 +552,8 @@ def _drop_subtree(scan, item):
 
 def _sync_directory(scan, path):
     """Apply one FSEvents directory notification to a completed search index."""
+    if scan.private_path(path):
+        return False
     db = scan.db
     directory = db.execute("""
         SELECT e.* FROM entries e JOIN dirs ON e.id=dir_id WHERE parent=?
@@ -544,6 +575,8 @@ def _sync_directory(scan, path):
         for entry in entries:
             scan.check()
             name, folded = entry.name, _fold(entry.name)
+            if scan.private_entry(path, folded):
+                continue
             name.encode("utf-8")
             item = os.lstat(entry.path) if os.name == "nt" else entry.stat(follow_symlinks=False)
             if (_linked(item) or folded in _TRASH or getattr(item, "st_flags", 0) & 0x40000000
@@ -602,6 +635,8 @@ def _poll(scan, paths):
         path = Path(raw)
         if ".." in path.parts or path != scan.root and scan.root not in path.parents:
             raise ValueError("The notification is outside this search root")
+        if scan.private_path(path):
+            continue
         # A rename may notify us about a vanished or not-yet-indexed child.
         # Start from its nearest known, still accessible parent in that case.
         while path != scan.root:
@@ -794,6 +829,53 @@ def _identity(row):
     return path, (info.st_dev, info.st_ino)
 
 
+def _clean_preview(scan):
+    """Freeze a reviewable selection across every page of eligible caches."""
+    scan.clean_selection = None
+    excluded = {_fold(p) for p in _excluded()}
+    apps = _app_names()
+    ids, groups = [], {}
+    size = 0
+    for row in scan.db.execute("SELECT e.*,parent" + _FROM + "WHERE folder=0 AND stamp!=''"):
+        path = _path(row)
+        parts = path.relative_to(scan.root).parts
+        if parts[:2] == ("Library", "Caches"):
+            group = "Library/Caches"
+        elif scan.extra and parts[:2] == ("Library", "Application Support") and any(
+                name in ("Cache", "Code Cache", "GPUCache", "DawnCache") for name in parts[3:-1]):
+            group = "Library/Application Support"
+        else:
+            continue  # Logs and Downloads always require a separate selection.
+        try:
+            _candidate(scan, row, excluded, apps)
+            _identity(row)
+        except (ValueError, OSError):
+            continue
+        ids.append(row["id"])
+        size += row["size"]
+        groups[group] = groups.get(group, 0) + row["size"]
+    ticket = uuid.uuid4().hex
+    scan.clean_selection = (ticket, ids)
+    return dict(ticket=ticket, count=len(ids), size=size, groups=groups)
+
+
+def _clean_trash(scan, args):
+    selection = getattr(scan, "clean_selection", None)
+    if not selection or args.get("ticket") != selection[0] or args.get("confirmed") is not True:
+        raise ValueError("Review and confirm cache selection first")
+    scan.clean_selection = None
+    ids = selection[1]
+    moved = failed = 0
+    errors = []
+    for start in range(0, len(ids), _PAGE):
+        # Keep all per-file identity, exclusion and running-app checks.
+        result = _trash(scan, dict(ids=ids[start:start + _PAGE], confirmed=True))
+        moved += len(result["moved"])
+        failed += len(result["errors"])
+        errors.extend(result["errors"][:20-len(errors)])
+    return dict(moved=moved, failed=failed, errors=errors)
+
+
 def _trash(scan, args):
     ids = args.get("ids")
     if (args.get("confirmed") is not True or not isinstance(ids, list)
@@ -901,6 +983,9 @@ def _locations():
         pass
     locations = []
     for folder in dict.fromkeys(roots):
+        if folder.parent == home and _fold(folder.name) in _PRIVATE:
+            locations.append(dict(path=str(folder)))
+            continue
         try:
             usage = shutil.disk_usage(folder)
             locations.append(dict(path=str(folder), total=usage.total, free=usage.free))
@@ -959,6 +1044,24 @@ def _search_apps(query):
 
 
 def handle(action, args):
+    if action == "prepare":
+        # Only the unprotected portion of the current home directory. No
+        # path, external volume or opt-in flag is accepted from a launch call.
+        if args.get("enabled") is True:
+            return handle("start", {"mode": "space", "background": True, "reuse": True})
+        with _lock:
+            scan = _active.get("space")
+            if scan and scan.background and scan.phase == "scan":
+                scan.cancel.set()
+        return True
+    if action == "prepared":
+        with _lock:
+            scan = _active.get("space")
+            if (scan and scan.background and scan.root == Path.home() and not scan.cancel.is_set()
+                    and (scan.phase == "scan" or
+                         (scan.phase == "ready" and time.time() - scan.finished < 300))):
+                return scan.status()
+        return None
     if action == "locations":
         return _locations()
     if action == "search":
@@ -999,13 +1102,19 @@ def handle(action, args):
         root = Path.home() if mode == "clean" else _plain_folder(args.get("path") or Path.home())
         if mode == "duplicates" and any(_fold(p).endswith(_BUNDLES) for p in root.parts):
             raise ValueError("Choose a folder outside a Finder package")
+        def reusable(scan):
+            return (args.get("reuse") and scan.root == root
+                    and scan.include_private == (args.get("includePrivate") is True))
+
         with _lock:
             current = _active.get(channel)
             if current and current.phase in ("scan", "hash"):
-                if args.get("reuse") and current.root == root:
+                if args.get("background") and not current.background:
+                    return current.status()
+                if reusable(current):
                     return current.status()
                 current.cancel.set()
-            if args.get("reuse") and channel in _ready and _ready[channel].root == root:
+            if channel in _ready and reusable(_ready[channel]):
                 return _ready[channel].status()
             scan = _Scan(mode, root, args)
             _active[channel] = scan
@@ -1035,6 +1144,10 @@ def handle(action, args):
             return _poll(scan, args.get("paths"))
         if action == "roots":
             return _roots(scan)
+        if action == "cleanPreview" and scan.mode == "clean":
+            return _clean_preview(scan)
+        if action == "cleanTrash" and scan.mode == "clean":
+            return _clean_trash(scan, args)
         if action in ("reveal", "open", "copy"):
             path = _check_path(scan, _row(scan, args["id"]))
             return _perform(action, path)

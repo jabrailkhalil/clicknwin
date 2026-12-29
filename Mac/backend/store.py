@@ -19,7 +19,7 @@ from threading import Lock
 from time import monotonic
 from xml.parsers.expat import ExpatError
 
-from backend import author
+from backend import author, brew_setup
 from backend.common import DATA, atomic_json, open_path, reveal, run, trash
 
 
@@ -606,6 +606,10 @@ def _remove(review, selected, confirmed):
 
 
 def handle(action, args):
+    if action == "ready":
+        return bool(_brew())
+    if action in ("setup", "tools"):
+        return brew_setup.start(action, args, _CPU, _brew)
     if action in ("list", "catalog"):
         brew = _brew()
         inventory = _inventory(brew) if action == "list" else {"brew": bool(brew)}
@@ -616,7 +620,7 @@ def handle(action, args):
                                              "formula_remove", "formula_reinstall", "remove")
                    and isinstance(row.get("time"), str)]
         return dict(inventory, catalog=list(CATALOG.values()), github=bool(author.cli()), favorites=_favorites(),
-                    architecture=_CPU, macOS=platform.mac_ver()[0],
+                    architecture=_CPU, macOS=platform.mac_ver()[0], setup=brew_setup.step(_CPU) if not brew else "ready",
                     history=history[::-1], ignored=sorted(_ignored()))
     if action == "snapshot":
         return _inventory(_brew())

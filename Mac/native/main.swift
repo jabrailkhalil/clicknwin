@@ -78,7 +78,7 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRepl
                     self.backend.stop()
                     exit(0)
                 }
-                self.checkScreens(["home", "appearance", "profiles", "store", "storage", "space",
+                self.checkScreens(["home", "appearance", "profiles", "store", "updates", "uninstall", "clean", "storage", "space",
                                    "options", "tools", "menu", "music", "search", "quick"])
             case .failure(let error):
                 print(error as NSError)
@@ -113,10 +113,18 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRepl
         const params = name === "space" ? {path:sample} : name === "profiles" ? {mode:"basic"} : {};
         await go(search ? "search" : name, search ? {path: sample, query: "Design", quick: quickMode} : params);
         const selector = search ? ".cf-hit" : {home:".hero", appearance:".pref-switch", profiles:"#prefs .item",
-          store:".store-list", storage:"[data-volume]", space:".cf-chart", options:"[data-option]",
+          store:".store-list", updates:".store-tabs [data-store-page=updates][aria-current=page]",
+          uninstall:".uninstall-list[data-ready=true]", clean:"#cf-clean-all", storage:"[data-volume]", space:".cf-chart", options:"[data-option]",
           tools:".timer-status", menu:".selected", music:".menu-player"}[name];
         for(let i=0; i<60 && !document.querySelector(selector); i++) await new Promise(resolve=>setTimeout(resolve,100));
         if(!document.querySelector(selector)) throw Error(name+" "+document.querySelector("#view").innerText.slice(0,200));
+        if (name === "home" && !document.querySelector("#player-controls [data-player-command=play]")) throw Error("missing player");
+        if (name === "clean" && !document.querySelector("#cf-clean-all").disabled) throw Error("unexpected cleanup scan");
+        if (name === "uninstall") {
+            const icons = document.querySelectorAll(".uninstall-row img.uninstall-icon");
+            await Promise.all([...icons].map(i=>i.decode().catch(()=>{})));
+            if (document.querySelector(".uninstall-row") && ![...icons].some(i=>i.naturalWidth>0)) throw Error("missing app icons");
+        }
         if (search) {
             const field = document.querySelector(".cf-ask input");
             field.dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowDown",bubbles:true}));
@@ -210,9 +218,20 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRepl
         installKeyHandler()
         if UserDefaults.standard.bool(forKey: "quickKey") { _ = setHotKey(true) }
         warmSearch()
+        if !CommandLine.arguments.contains("--smoke") && !CommandLine.arguments.contains("--background") {
+            if prepareSpace { warmSpace() }
+        }
         launchQuick = launchQuick || CommandLine.arguments.contains("--search")
         if launchQuick { showQuick() }
         else if !CommandLine.arguments.contains("--background") { showMain() }
+    }
+
+    private var prepareSpace: Bool {
+        UserDefaults.standard.object(forKey: "prepareSpace") as? Bool ?? true
+    }
+
+    private func warmSpace() {
+        backend.send("files.prepare", ["enabled":prepareSpace]) { _, _ in }
     }
 
     private func warmSearch() {
@@ -461,7 +480,7 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRepl
         case "native.paste": reply(NSPasteboard.general.string(forType: .string) ?? "", nil)
         case "native.options":
             reply(["hotkey": hotKey != nil, "login": SMAppService.mainApp.status == .enabled,
-                   "index": UserDefaults.standard.bool(forKey: "indexAtLaunch"),
+                   "index": UserDefaults.standard.bool(forKey: "indexAtLaunch"), "warmSpace": prepareSpace,
                    "player": UserDefaults.standard.string(forKey: "menuPlayer") ?? "",
                    "keep": UserDefaults.standard.bool(forKey: "keepQuick"), "pinned": window.level == .floating] as [String:Any], nil)
         case "native.option":
@@ -476,6 +495,9 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRepl
                     if SMAppService.mainApp.status == .requiresApproval { SMAppService.openSystemSettingsLoginItems() }
                 } catch { reply(nil, error.localizedDescription); return }
             case "keep": UserDefaults.standard.set(on, forKey: "keepQuick")
+            case "warmSpace":
+                UserDefaults.standard.set(on, forKey: "prepareSpace")
+                warmSpace()
             case "index":
                 UserDefaults.standard.set(on, forKey: "indexAtLaunch")
                 warmSearch()

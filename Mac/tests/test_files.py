@@ -1,5 +1,6 @@
 """Exercise the actual index with temporary files. Never invoke Finder or Trash."""
 
+import contextlib
 import csv
 import json
 import os
@@ -70,6 +71,72 @@ class FileTests(unittest.TestCase):
 
     def items(self, view="tree", **args):
         return self.call("list", view=view, **args)["items"]
+
+    def test_wide_scans_skip_private_names_before_stat_even_on_refresh(self):
+        names = {"Library", "Desktop", "DOCUMENTS", "Downloads", "Pictures", "Music", "Movies"}
+        for name in names:
+            self.create(name + "/nested/private.txt", root=self.home)
+        self.create("Documents/public.txt")
+        original = files._Scan._entries
+
+        class NoMetadata:
+            def __init__(self, name):
+                self.name = name
+
+            def __getattr__(self, key):
+                raise AssertionError(f"Accessed {self.name}.{key}")
+
+        @contextlib.contextmanager
+        def guarded(scan, path, *args):
+            with original(scan, path, *args) as (entries, fd):
+                yield (NoMetadata(e.name) if path == self.home and e.name in names else e
+                       for e in entries), fd
+
+        self.patch(files._Scan, "_entries", guarded)
+        for mode in ("space", "duplicates", "search"):
+            self.start(mode, path=str(self.home))
+            self.assertEqual({i["name"] for i in self.items("files")}, {"public.txt"})
+            skipped = {Path(p).name for p, why in self.status["samples"] if why == "private"}
+            self.assertEqual(skipped, names)
+        private = self.home / "Library/nested"
+        with mock.patch.object(files, "_sync_directory", side_effect=AssertionError("private event")):
+            self.assertEqual(self.call("poll", paths=[str(private)]), {"changed":False,"rescan":False})
+        self.create("new.txt", root=self.home)
+        self.assertTrue(self.call("poll", paths=[str(self.home)])["changed"])
+        self.assertEqual({i["name"] for i in self.items("files")}, {"public.txt", "new.txt"})
+
+    def test_user_homes_and_explicit_private_scope(self):
+        users = self.home / "Users"
+        own = users / "me"
+        self.patch(files, "_USERS", users)
+        self.patch(Path, "home", return_value=own)
+        self.create("me/Documents/private.txt", root=users)
+        self.create("me/ordinary.txt", root=users)
+        self.create("other/other.txt", root=users)
+        self.start("search", path=str(users))
+        self.assertEqual([i["name"] for i in self.items("files")], ["ordinary.txt"])
+        scope = files._Scan("space", Path("/"), {})
+        self.assertTrue(scope.private_path(users / "other/deep"))
+        self.assertTrue(scope.private_path(own / "Documents/nested"))
+        self.assertFalse(scope.private_path(own / "ordinary.txt"))
+        for mode in ("space", "duplicates", "search"):
+            self.start(mode, path=str(own / "Documents"))
+            self.assertEqual([i["name"] for i in self.items("files")], ["private.txt"])
+        self.start("space", path=str(users), includePrivate=True)
+        self.assertEqual(len(self.items("files")), 3)
+
+    def test_quick_reuse_requires_the_same_scope_and_strict_opt_in(self):
+        self.create("Downloads/private.txt", root=self.home)
+        opts = dict(path=str(self.home), quick=True, reuse=True)
+        wide = self.start("search", **opts, includePrivate=True)
+        self.assertEqual(len(self.items("files")), 1)
+        narrow = self.start("search", **opts, includePrivate=1)
+        self.assertNotEqual(wide["token"], narrow["token"])
+        self.assertEqual(self.items("files"), [])
+        self.assertEqual(self.start("search", **opts)["token"], narrow["token"])
+        self.assertEqual(self.start("search", **opts, includePrivate="true")["token"], narrow["token"])
+        self.start("search", **opts, includePrivate=True)
+        self.assertEqual(len(self.items("files")), 1)
 
     def test_finder_document_packages_remain_intact(self):
         for ext in (".pages", ".numbers", ".key", ".rtfd", ".band", ".fcpbundle", ".xcodeproj", ".xcworkspace"):
@@ -271,6 +338,50 @@ class FileTests(unittest.TestCase):
         roots = self.call("roots")
         self.assertCountEqual([Path(r["path"]).name for r in roots], ["GPUCache", "Cache", "Downloads"])
         self.assertEqual(self.call("exclusions", remove=excluded), [])
+
+    def test_bulk_cleanup_across_pages_uses_only_reviewed_cache_ids(self):
+        for i in range(207):
+            self.create(f"Library/Caches/Example/{i}", age=40, root=self.home)
+        self.create("Library/Caches/Example/recent", root=self.home)
+        self.create("Library/Caches/Example/.hidden", age=40, root=self.home)
+        self.create("Library/Caches/Busy/old", age=40, root=self.home)
+        self.create("Library/Logs/message.log", age=40, root=self.home)
+        self.create("Downloads/Cache/old", age=40, root=self.home)
+        self.create("Library/Application Support/Browser/Profile 2/Cache/other", age=40, root=self.home)
+        self.start("clean", extra=True, downloads=True)
+        files._app_names.return_value = {"busy"}
+        preview = self.call("cleanPreview")
+        self.assertEqual(preview["count"], 208)
+        self.assertEqual(preview["size"], 208 * 3)
+        self.assertEqual(preview["groups"], {"Library/Caches": 207 * 3, "Library/Application Support": 3})
+        with self.assertRaises(ValueError):
+            self.call("cleanTrash", ticket=preview["ticket"])
+        with self.assertRaises(ValueError):
+            self.call("cleanTrash", confirmed=True, ticket="invented")
+        self.trash.assert_not_called()
+        self.create("Library/Caches/Example/4", data=b"changed", root=self.home)
+        self.create("Library/Caches/Example/new", age=40, root=self.home)
+        files._app_names.return_value = {"browser"}
+        result = self.call("cleanTrash", confirmed=True, ticket=preview["ticket"])
+        self.assertEqual((result["moved"],result["failed"]), (206, 2))
+        paths = {path for call in self.trash.call_args_list for path, _ in call.args[0]}
+        self.assertEqual(paths, {self.home / "Library/Caches/Example" / str(i) for i in range(207) if i != 4})
+        with self.assertRaises(ValueError):
+            self.call("cleanTrash", confirmed=True, ticket=preview["ticket"])
+
+    def test_bulk_preview_replaced_and_exclusions_checked_again(self):
+        path = self.create("Library/Caches/Test/old", age=20, root=self.home)
+        self.start("clean")
+        old = self.call("cleanPreview")
+        new = self.call("cleanPreview")
+        with self.assertRaises(ValueError):
+            self.call("cleanTrash", confirmed=True, ticket=old["ticket"])
+        self.call("exclusions", add=str(path.parent))
+        self.assertEqual(self.call("cleanTrash", confirmed=True, ticket=new["ticket"])["failed"], 1)
+        self.trash.assert_not_called()
+        self.start("space")
+        with self.assertRaises(ValueError):
+            self.call("cleanPreview")
 
     def test_cache_running_apps_and_protected_packages(self):
         for file in ("Library/Caches/Busy/part", "Library/Caches/com.example.Test/old",

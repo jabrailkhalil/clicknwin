@@ -32,7 +32,7 @@
     const nav=$("nav"),footer=$("footer");
     nav.replaceChildren();footer.replaceChildren();
     for(const [id,[image]] of Object.entries(sections)){
-      if(id==="folders")continue;
+      if(id==="folders" || id==="updates")continue;
       if(id==="appearance") nav.append(document.createElement("hr"));
       const button=document.createElement("button");
       button.title=sectionName(id);
@@ -137,7 +137,7 @@
       const id=e.target.closest("[data-nav]")?.dataset.nav;
       if(!id)return;
       if(id==="search")api("native.quick");
-      else if(id==="space")go("space",{path:"/"});
+      else if(id==="space")go("space");
       else go("profiles",{mode:id});
     };
     const info=await api("tools.summary");

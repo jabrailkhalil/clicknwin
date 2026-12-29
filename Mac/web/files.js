@@ -9,6 +9,18 @@
   const cancel = () => tr("Cancel","Отмена","Abbrechen","Annuler","Cancelar","取消");
   const refresh = () => tr("Refresh","Обновить","Aktualisieren","Actualiser","Actualizar","刷新");
   const choose = () => tr("Choose folder","Выбрать папку","Ordner wählen","Choisir un dossier","Elegir carpeta","选择文件夹");
+  const broadScope = (path,home) => !path || path===home || path==="/Users" || path==="/";
+  const privateScope = () => `<div class="cf-private">
+    <label><input id="cf-private" type="checkbox" aria-describedby="cf-private-tip">${tr(
+      "Include private folders","Включить личные папки","Private Ordner einbeziehen",
+      "Inclure les dossiers privés","Incluir carpetas privadas","包含个人文件夹")}</label>
+    <small id="cf-private-tip">${tr(
+      "Choose one folder to limit access. A full scan of Home or the disk may prompt for each folder.",
+      "Для точного доступа выберите одну папку. При полном обходе домашней папки или диска macOS может запрашивать разрешения по отдельности.",
+      "Ein Ordner begrenzt den Zugriff. Bei einem vollständigen Scan von Benutzerordner oder Laufwerk kann macOS einzeln nachfragen.",
+      "Choisissez un seul dossier pour limiter l’accès. Une analyse complète du dossier de départ ou du disque peut demander plusieurs autorisations.",
+      "Elige una sola carpeta para limitar el acceso. Al analizar toda la carpeta personal o el disco, macOS puede pedir varios permisos.",
+      "选择一个文件夹可限制访问范围。完整扫描个人目录或磁盘时，macOS 可能会分别请求授权。")}</small></div>`;
   const all = () => tr("All","Всё","Alle","Tout","Todo","全部");
   const files = () => tr("Files","Файлы","Dateien","Fichiers","Archivos","文件");
   const folders = () => tr("Folders","Папки","Ordner","Dossiers","Carpetas","文件夹");
@@ -54,6 +66,11 @@
     .cf-cut {overflow:hidden;white-space:nowrap;text-overflow:ellipsis;min-width:0}
     .cf-results {padding:6px 8px;min-height:0;max-height:58vh;overflow-y:auto;overscroll-behavior:contain}
     .cf-quick .cf-results {max-height:343px}
+    .cf-private {display:flex;align-items:center;gap:6px 14px;flex-wrap:wrap;margin-bottom:12px}
+    .cf-search .cf-private {padding:8px 16px;margin:0;border-bottom:1px solid var(--line);flex:none}
+    .cf-private label {display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-size:12px;font-weight:500;color:var(--ink)}
+    .cf-private small {flex:1 1 270px;line-height:1.35;font-size:11.5px}
+    .cf-private input {flex:none}
     .cf-hit {position:relative;display:flex;align-items:center;padding:9px 10px 9px 14px;gap:12px;border-radius:9px;min-height:57px;cursor:pointer}
     .cf-hit:hover {background:var(--soft)}
     .cf-hit[aria-selected=true] {background:var(--soft);background:color-mix(in srgb,var(--accent) 10%,var(--card))}
@@ -123,6 +140,8 @@
   page("search", async (root, params={}) => {
     const quick = Boolean(params.quick);
     const origin = {mode:"search",quick};
+    const closed = () => !root.isConnected || (quick && document.hidden);
+    let homePath = "";
     let path = params.path || "", kind = "all", selected = 0, items = [], offset = 0;
     let token = "", revision = 0, indexing = false, hint = "", timer, lastScan = 0, epoch = 0, omitted = 0;
     let watching = "", polling = false;
@@ -139,6 +158,7 @@
       </div>
       <div class="cf-chips">${filters.map(([id,text])=>`<button data-kind="${id}" aria-pressed="${kind===id}">${id==="all"?"":icon(id,14)}${text}</button>`).join("")}
         <button class="cf-location" data-action="choose" title="${choose()}">${icon("folder",15)}<span class="cf-cut"></span>⌄</button></div>
+      ${privateScope()}
       <div class="cf-advanced" hidden>
         <select data-criterion="minimum" aria-label="${sizeLabel()}">${opts([[0,tr("Any size","Любой размер","Alle Größen","Toute taille","Cualquier tamaño","任意大小")],...[1048576,104857600,1073741824].map(n=>[n,"≥ "+fmt(n)])])}</select>
         <select data-criterion="older" aria-label="${ageLabel()}">${pickAge([0,7,30,180,365])}</select>
@@ -149,6 +169,7 @@
       <div class="cf-foot"><span class="grow cf-cut"></span><span><kbd>↑↓</kbd></span><span><kbd>↩</kbd>${openLabel()}</span><span><kbd>⌘↩</kbd>Finder</span><span class="cf-help"><kbd>⌘C</kbd>${copyLabel()}</span></div>
     </div>`;
     const input = $(".cf-ask input"), results = $(".cf-results"), foot = $(".cf-foot .grow");
+    const includePrivate = $("#cf-private");
     const home = tr("Home","Домашняя папка","Benutzerordner","Dossier de départ","Inicio","个人目录");
     const advanced=$(".cf-advanced"), toggle=$("[data-action=filters]");
     const criteria=()=>Object.fromEntries([...advanced.querySelectorAll("select")].map(s=>[s.dataset.criterion,s.dataset.criterion==="sort"?s.value:Number(s.value)]));
@@ -230,10 +251,12 @@
       icons(version);
     }
     async function search() {
+      if (closed()) return;
       const version = ++revision, query = input.value.trim();
       const filtersActive=filtered() && kind!=="app";
       toggle.setAttribute("aria-pressed",String(filtersActive));
       toggle.disabled=kind==="app";
+      $(".cf-private").hidden=kind==="app" || !broadScope(path,homePath);
       if (kind==="app") advanced.hidden=true;
       $(".cf-ask [data-action=clear]").style.display = query ? "" : "none";
       if (!query && kind !== "app" && !filtersActive) {
@@ -255,22 +278,23 @@
       draw(visible, (report?.total || 0) + applications.length, version);
     }
     async function index(reuse) {
-      if (indexing && reuse) return;
+      if (closed() || (indexing && reuse) || kind==="app") return;
       const task=++epoch;
       indexing = true;
       hint = scanLabel()+"…";
       foot.textContent = hint;
+      let status;
       try {
-        let status = await call("start",{...origin,path,reuse});
-        if (task!==epoch || !root.isConnected) return;
+        status = await call("start",{...origin,path,reuse,includePrivate:includePrivate.checked});
+        if (task!==epoch || closed()) return;
         if (status.root && watching!==status.root) {
           const enabled=await api("native.watchFiles",{path:status.root}).catch(()=>false);
-          if (task!==epoch || !root.isConnected) return;
+          if (task!==epoch || closed()) return;
           watching=enabled?status.root:"";
         }
         let lastPartial=0;
         while (status.phase==="scan") {
-          if (!root.isConnected || task!==epoch) return;
+          if (closed() || task!==epoch) return;
           hint = scanLabel()+" · "+number(status.checked);
           foot.textContent = hint;
           if (status.available && (!token || token===status.token) && Date.now()-lastPartial>1500) {
@@ -279,10 +303,10 @@
             if ((input.value.trim() || filtered()) && kind!=="app") await search();
           }
           await sleep(350);
-          if (task!==epoch || !root.isConnected) return;
+          if (task!==epoch || closed()) return;
           status = await call("status",{...origin,token:status.token});
         }
-        if (task!==epoch || !root.isConnected) return;
+        if (task!==epoch || closed()) return;
         if (status.phase==="error") throw Error(status.error);
         if (status.phase==="ready") {
           token = status.token;
@@ -294,8 +318,18 @@
         }
       } catch (error) {
         if (task===epoch) {hint=error.message;foot.textContent=hint;token="";}
-      } finally { if (task===epoch) indexing=false; }
+      } finally {
+        if (task===epoch) indexing=false;
+        if (status?.phase==="scan" && (closed() || task!==epoch))
+          await call("cancel",{...origin,token:status.token}).catch(()=>{});
+      }
     }
+    includePrivate.onchange=async()=>{
+      ++epoch; ++revision; clearTimeout(timer);
+      indexing=false; token=""; items=[]; offset=0; hint=""; omitted=0;
+      results.replaceChildren();
+      await search();
+    };
     async function activate(action="open") {
       const item = items[selected];
       if (!item) return;
@@ -334,6 +368,7 @@
       }
     };
     root.onclick = async event => {
+      if (event.target.closest(".cf-private")) return;
       const target = event.target.closest("button"), hit = event.target.closest(".cf-hit");
       if (hit) {
         select(Number(hit.dataset.hit),false);
@@ -343,6 +378,7 @@
         if ("offset" in data) { offset=Number(data.offset);await search(); }
         else if (data.kind) {
           kind = data.kind; offset=0;
+          if (kind==="app" && indexing) {++epoch;indexing=false;token="";hint=""}
           root.querySelectorAll("[data-kind]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.kind===kind)));
           await search();
         } else if (data.mask || data.action==="clear") {
@@ -354,15 +390,19 @@
         } else if (data.action==="refresh") await index(false);
         else if (data.action==="choose") {
           const picked = await pick("folder");
-          if (picked) {
+          if (picked && !closed()) {
             revision++;items=[];results.replaceChildren();clearTimeout(timer);
+            includePrivate.checked=false;
+            homePath=(await api("tools.summary")).home;
             path=picked;token="";offset=0;scope();
+            $(".cf-private").hidden=kind==="app" || !broadScope(path,homePath);
             await index(false);
           }
         }
       }
       input.focus();
     };
+    if (path) homePath=(await api("tools.summary")).home;
     scope();
     await search();
     // Refresh only an index being actively used. The previous snapshot remains
@@ -454,8 +494,22 @@
     const clean = mode==="clean", dup = mode==="duplicates", space = mode==="space";
     const $ = sel=>root.querySelector(sel);
     let path = params.path || "", token = "", folder = 1, revision = 0, offset = 0;
+    let homePath = "";
+    const setScope = () => {
+      const wide = broadScope(path,homePath);
+      $(".cf-private").hidden = !wide;
+      if (!wide) $("#cf-private").checked=false;
+    };
     let view = space?"tree":dup?"duplicates":"files", extension = null, report, delay;
     let cacheRoots = [], busy = false, excluded = [];
+    let cachePick = null, cacheReady = false;
+    const allCaches = tr("Select all caches","Выбрать все кэши","Alle Caches auswählen","Sélectionner tous les caches","Seleccionar todas las cachés","选择全部缓存");
+    const cacheHint = tr("All pages and categories, regardless of filters. Downloads and logs are excluded.",
+      "Все страницы и категории, независимо от фильтров. Загрузки и журналы не входят в выбор.",
+      "Alle Seiten und Kategorien, unabhängig von Filtern. Ohne Downloads und Protokolle.",
+      "Toutes les pages et catégories, quels que soient les filtres. Téléchargements et journaux exclus.",
+      "Todas las páginas y categorías, sin filtros. Se excluyen descargas y registros.",
+      "包含所有页面和类别，不受筛选条件限制。下载和日志除外。");
     const scope = () => ({mode,token});
     const empty = tr("Empty folders","Пустые папки","Leere Ordner","Dossiers vides","Carpetas vacías","空文件夹");
     const views = [["tree",folders()],["map",tr("Map","Карта","Karte","Carte","Mapa","地图")],["files",files()],["types",tr("Types","Типы","Typen","Types","Tipos","类型")],["empty",empty]];
@@ -482,14 +536,27 @@
       <div class="card">
         <p class="muted small">${subtitle}</p>
         <div class="toolbar">
-          ${clean?`<select id="cf-days">${pickAge([7,14,30,90,180])}</select>
-              <label><input id="cf-extra" type="checkbox">${tr("Extra caches","Дополнительные кэши","Weitere Caches","Caches supplémentaires","Cachés adicionales","更多缓存")}</label>
-              <label><input id="cf-downloads" type="checkbox">${tr("Downloads","Загрузки","Downloads","Téléchargements","Descargas","下载")}</label>` :
-            `<select id="cf-roots" class="grow" aria-label="${choose()}"></select>${btn("browse",choose())}`}
+          ${clean?"":`<select id="cf-roots" class="grow" aria-label="${choose()}"></select>${btn("browse",choose())}`}
           ${btn("scan",scanNow(),"primary")}${btn("cancel",cancel())}
+          ${clean?`<button id="cf-clean-all" data-action="clean-all" disabled title="${cacheHint}">${allCaches}</button>`:""}
         </div>
+        ${clean?`<details id="cf-clean-more"><summary>${tr("Advanced","Дополнительно","Erweitert","Options avancées","Opciones avanzadas","高级选项")}</summary>
+          <div class="toolbar">
+            <label>${tr("Caches and logs","Кэши и журналы","Caches und Protokolle","Caches et journaux","Cachés y registros","缓存和日志")}
+              <select id="cf-days">${pickAge([7,14,30,90,180])}</select></label>
+            <label><input id="cf-extra" type="checkbox">${tr("Extra caches","Дополнительные кэши","Weitere Caches","Caches supplémentaires","Cachés adicionales","更多缓存")}</label>
+            <label><input id="cf-downloads" type="checkbox">${tr("Downloads","Загрузки","Downloads","Téléchargements","Descargas","下载")}</label>
+          </div>
+          <p class="small">${tr("Keep recent files to avoid disrupting apps. Downloads are selected individually.",
+            "Свежие файлы могут понадобиться программам. В «Загрузках» файлы выбираются по одному.",
+            "Aktuelle Dateien werden von Apps benötigt. Downloads einzeln auswählen.",
+            "Les apps peuvent avoir besoin des fichiers récents. Sélectionnez les téléchargements un à un.",
+            "Las apps pueden necesitar archivos recientes. Selecciona las descargas individualmente.",
+            "应用可能仍需最近使用的文件。下载文件需逐个选择。")}</p></details>`:""}
         ${clean?`<details><summary>${tr("Exclusions","Исключения","Ausnahmen","Exclusions","Exclusiones","排除项")}</summary><div id="cf-exclusions"></div>${btn("exclude",exclude())}</details>`:""}
+        ${clean?"":privateScope()}
         <div id="cf-progress" aria-live="polite"></div>
+        ${clean?'<div id="cf-clean-selection" aria-live="polite" hidden></div>':""}
       </div>
       <div id="cf-notice"></div>
       <div id="cf-body" hidden>
@@ -504,7 +571,7 @@
         <div class="toolbar" id="cf-filters">
           <input type="search" class="grow" maxlength="256" placeholder="${filterHint()}" id="cf-filter">
           <select id="cf-min">${opts([[0,tr("Any size","Любой размер","Alle Größen","Toute taille","Cualquier tamaño","任意大小")],...[1048576,104857600,1073741824].map(n=>[n,"≥ "+fmt(n)])])}</select>
-          <select id="cf-older">${pickAge([0,30,180,365])}</select>
+          ${clean?'<input id="cf-older" type="hidden" value="0">':`<select id="cf-older">${pickAge([0,30,180,365])}</select>`}
           <select id="cf-sort">${opts([["size","↓ "+sizeLabel()],["name","A–Z"],["date",tr("Newest","Новые","Neueste","Récents","Recientes","最新")],["count",files()]])}</select>
           <span id="cf-ext"></span>
         </div>
@@ -519,8 +586,53 @@
       busy=yes;
       visible($('[data-action="cancel"]'),yes);
       root.querySelectorAll('.card:first-child input,.card:first-child select,[data-action=scan],[data-action=browse]').forEach(el=>el.disabled=yes);
+      if(clean) $("#cf-clean-all").disabled=yes || !cacheReady || !!cachePick;
     };
     setBusy(false);
+    function clearCaches(resetScan=false) {
+      if (!clean) return;
+      cachePick=null;
+      if(resetScan) cacheReady=false;
+      $("#cf-clean-selection").hidden=true;
+      $("#cf-clean-all").disabled=busy || !cacheReady;
+      visible(body,!resetScan);
+    }
+    async function selectCaches() {
+      if(!cacheReady || busy || cachePick) return;
+      setBusy(true);visible($('[data-action="cancel"]'),false);
+      try {
+        const preview=await call("cleanPreview",scope());
+        if(!root.isConnected) return;
+        if(!preview.count){showMessage(noHits());return}
+        cachePick=preview;
+        list.querySelectorAll("input[type=checkbox]").forEach(el=>{el.checked=false;el.indeterminate=false});
+        actions.innerHTML="";
+        visible(body,false);
+        const box=$("#cf-clean-selection");
+        box.innerHTML=`<p><b>${selectedLabel()} · ${number(preview.count)} · ${fmt(preview.size)}</b></p>
+          <p class="small">${cacheHint}</p>
+          ${Object.entries(preview.groups).map(([name,size])=>`<p class="cf-path">~/${esc(name)} · ${fmt(size)}</p>`).join("")}
+          <div class="row wrap"><button id="cf-clean-clear" data-action="clean-clear">${tr("Clear selection","Снять выбор","Auswahl aufheben","Désélectionner","Quitar selección","取消选择")}</button>
+          ${btn("clean-trash",binLabel(),"danger")}</div>`;
+        box.hidden=false;
+        $("#cf-clean-clear").focus();
+      } finally {setBusy(false)}
+    }
+    async function trashCaches() {
+      const pick=cachePick;
+      if (!pick || busy) return;
+      const title=binLabel()+" · "+number(pick.count)+" · "+fmt(pick.size);
+      const text=cacheHint+"\n\n"+Object.entries(pick.groups).map(([name,size])=>"~/"+name+" · "+fmt(size)).join("\n");
+      if(!await ask(title,text,binLabel()) || !root.isConnected || pick!==cachePick) return;
+      const request={...scope(),ticket:pick.ticket,confirmed:true};
+      clearCaches(true);setBusy(true);visible($('[data-action="cancel"]'),false);
+      progress.textContent=binLabel()+"…";
+      try {
+        const result=await call("cleanTrash",request);
+        showMessage([binLabel()+" · "+number(result.moved),skipped()+" · "+number(result.failed),...result.errors].join("\n"));
+      } finally {setBusy(false);progress.textContent=""}
+      await start();
+    }
     function exclusions() {
       $("#cf-exclusions").innerHTML=excluded.map((p,i)=>`<div class="item"><span class="grow cf-path">${esc(p)}</span><button data-unexclude="${i}">×</button></div>`).join("");
     }
@@ -581,15 +693,17 @@
       list.innerHTML=stats+graphic+(rows||`<div class="empty">${noHits()}</div>`)+paging(offset,report.page,report.total);
       list.style.opacity="";list.style.pointerEvents="";
     }
-    async function start() {
-      if (busy) return;
+    async function start(prepared=null) {
+      if (busy || !root.isConnected) return;
+      clearCaches(true);
       setBusy(true);token="";visible(body,false);actions.innerHTML="";revision++;reset();
       progress.textContent=scanLabel()+"…";
       try {
-        let status=await call("start",{mode,path,days:+($("#cf-days")?.value||7),extra:$("#cf-extra")?.checked,downloads:$("#cf-downloads")?.checked});
+        let status=prepared || await call("start",{mode,path,includePrivate:$("#cf-private")?.checked===true,
+          days:+($("#cf-days")?.value||7),extra:$("#cf-extra")?.checked,downloads:$("#cf-downloads")?.checked});
         token=status.token;
         while (["scan","hash"].includes(status.phase)) {
-          if (!root.isConnected) {await call("cancel",scope());return}
+          if (!root.isConnected) {if(!prepared) await call("cancel",scope());return}
           progress.innerHTML=`<progress></progress> ${scanLabel()} · ${number(status.checked)} ${status.phase==="hash"?" · SHA-256 · "+number(status.hashed):""}`;
           await sleep(350);
           status=await call("status",scope());
@@ -602,6 +716,7 @@
         folder=1;
         if (clean) {
           cacheRoots=await call("roots",scope());
+          cacheReady=cacheRoots.some(r=>!r.personal && !r.child && !r.path.endsWith("/Library/Logs"));
           if (!cacheRoots.length) {progress.insertAdjacentHTML("beforeend",`<div class="empty">${noHits()}</div>`);return}
           $("#cf-category").innerHTML=opts(cacheRoots.map(r=>[r.id,(r.child?"↳ "+r.path.split("/").pop():r.path)+" · "+fmt(r.size)]));
           folder=cacheRoots[0].id;
@@ -624,8 +739,9 @@
     };
     root.onchange=async event=>{
       const el=event.target;
-      if (el.id==="cf-roots") {path=el.value;visible(body,false);return}
-      if (["cf-days","cf-extra","cf-downloads"].includes(el.id)) {visible(body,false);return}
+      if (el.id==="cf-roots") {path=el.value;$("#cf-private").checked=false;setScope();visible(body,false);return}
+      if (el.id==="cf-private") {visible(body,false);return}
+      if (["cf-days","cf-extra","cf-downloads"].includes(el.id)) {clearCaches(true);return}
       if (el.id==="cf-all") list.querySelectorAll("[data-check]").forEach(x=>x.checked=el.checked);
       if (el.id==="cf-all" || el.hasAttribute("data-check")) {
         const toggle=$("#cf-all");
@@ -644,20 +760,25 @@
       if (!target || target.disabled) return;
       const data=target.dataset, action=data.action;
       if ("volume" in data) {
-        path=data.volume;$("#cf-roots").value=path;await start();
+        path=data.volume;$("#cf-roots").value=path;setScope();await start();
       } else if (action==="browse") {
         const picked=await pick("folder");
-        if (!picked) return;
+        if (!picked || !root.isConnected) return;
+        $("#cf-private").checked=false;
         path=picked;
+        setScope();
         if (![...$("#cf-roots").options].some(o=>o.value===path)) $("#cf-roots").add(new Option(path,path));
         $("#cf-roots").value=path;
         await start();
       } else if (action==="scan") {showMessage("");await start()}
+      else if (clean && action==="clean-all") await selectCaches();
+      else if (clean && action==="clean-clear") {clearCaches();$("#cf-clean-all").focus()}
+      else if (clean && action==="clean-trash") await trashCaches();
       else if (action==="cancel" && token) await call("cancel",scope());
       else if (action==="exclude" || "unexclude" in data) {
         const opts=action==="exclude"?{add:await pick("folder")}:{remove:excluded[+data.unexclude]};
         if (!opts.add && !opts.remove) return;
-        excluded=await call("exclusions",opts);exclusions();visible(body,false);
+        excluded=await call("exclusions",opts);exclusions();clearCaches(true);
       } else if ("view" in data) {view=data.view;reset();await render()}
       else if ("offset" in data) {offset=+data.offset;await render();list.scrollIntoView({block:"start"})}
       else if (action==="up") {folder=report.parent;view="tree";reset();await render()}
@@ -693,15 +814,22 @@
     };
     if (clean) {
       excluded=await call("exclusions",{});exclusions();
-      await start();
     } else {
       const places=await call("locations",{});
+      homePath=places[0]?.path;
       if (path && !places.some(p=>p.path===path)) places.unshift({path});
       $("#cf-roots").innerHTML=opts(places.map(p=>[p.path,p.path+(p.total?"  ·  "+fmt(p.free)+" / "+fmt(p.total):"")]));
       $("#cf-roots").value=path || places[0]?.path || "/";
       path=$("#cf-roots").value;
+      setScope();
       if (params.path) await start();
       else if (space) {
+        const warm = await call("prepared",{});
+        if (!root.isConnected) return;
+        if (warm && warm.root === path) {
+          await start(warm);
+          return;
+        }
         const free=tr("free","свободно","frei","libres","libres","可用");
         progress.innerHTML=places.filter(p=>p.path==="/" || p.path.startsWith("/Volumes/")).map(p=>`<button class="cf-volume" data-volume="${esc(p.path)}">
           <span class="cf-badge">${icon("desktop",24)}</span><div class="grow">

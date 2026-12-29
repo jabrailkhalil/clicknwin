@@ -92,6 +92,70 @@
     fetch: ["Cache downloads", "Скачать в кэш", "Downloads speichern", "Mettre en cache", "Descargar a caché", "下载到缓存"],
     upgrade: ["Update", "Обновить", "Aktualisieren", "Mettre à jour", "Actualizar", "更新"],
     check: ["Check for updates", "Проверить обновления", "Updates suchen", "Vérifier les mises à jour", "Buscar actualizaciones", "检查更新"],
+    catalogTab: ["Catalog", "Каталог", "Katalog", "Catalogue", "Catálogo", "目录"],
+    updatesTab: ["Updates", "Обновления", "Updates", "Mises à jour", "Actualizaciones", "更新"],
+    appUpdates: ["cliknwin updates", "Обновления cliknwin", "cliknwin-Updates", "Mises à jour de cliknwin", "Actualizaciones de cliknwin", "cliknwin 更新"],
+    setupBrew: ["Install Homebrew", "Установить Homebrew", "Homebrew installieren", "Installer Homebrew", "Instalar Homebrew", "安装 Homebrew"],
+    setupTools: ["Install Command Line Tools", "Установить Command Line Tools", "Command Line Tools installieren", "Installer les Command Line Tools", "Instalar Command Line Tools", "安装命令行工具"],
+    toolsIntro: [
+      "Homebrew needs Apple’s Command Line Tools first. You can already browse the catalog and save ZIP files.",
+      "Сначала для Homebrew нужны инструменты Apple Command Line Tools. Каталог и сохранение ZIP уже доступны.",
+      "Homebrew benötigt zuerst die Command Line Tools von Apple. Katalog und ZIP-Downloads sind bereits verfügbar.",
+      "Homebrew nécessite les Command Line Tools d’Apple. Le catalogue et les archives ZIP sont déjà accessibles.",
+      "Homebrew requiere las Command Line Tools de Apple. El catálogo y las descargas ZIP ya están disponibles.",
+      "Homebrew 需要先安装 Apple 命令行工具。你现在就可以浏览目录和保存 ZIP 文件。"
+    ],
+    toolsConfirm: [
+      "macOS will ask to download and install Apple’s Command Line Tools. You can cancel in the system dialog. Homebrew requires a separate confirmation.",
+      "macOS предложит скачать и установить Apple Command Line Tools. В системном окне можно отказаться. Установку Homebrew нужно подтвердить отдельно.",
+      "macOS bietet an, die Command Line Tools von Apple zu laden und zu installieren. Du kannst im Systemdialog abbrechen. Homebrew erfordert eine separate Bestätigung.",
+      "macOS proposera de télécharger et d’installer les Command Line Tools d’Apple. Vous pourrez annuler dans la fenêtre système. Homebrew nécessite une confirmation distincte.",
+      "macOS te pedirá descargar e instalar las Command Line Tools de Apple. Puedes cancelar en el diálogo del sistema. Homebrew requiere una confirmación aparte.",
+      "macOS 将提示你下载并安装 Apple 命令行工具。你可以在系统对话框中取消。安装 Homebrew 需要另行确认。"
+    ],
+    toolsWait: [
+      "Finish installing Apple’s Command Line Tools, then check again.",
+      "Завершите установку Apple Command Line Tools и проверьте ещё раз.",
+      "Schließe die Installation der Command Line Tools von Apple ab und prüfe erneut.",
+      "Terminez l’installation des Command Line Tools d’Apple, puis vérifiez à nouveau.",
+      "Termina de instalar las Command Line Tools de Apple y vuelve a comprobarlo.",
+      "完成 Apple 命令行工具安装后，请再次检查。"
+    ],
+    setupUnsupported: [
+      "Installing Homebrew here requires macOS 14 or later. You can still browse the catalog and save ZIP files.",
+      "Для установки Homebrew из cliknwin нужна macOS 14 или новее. Каталог и сохранение ZIP доступны.",
+      "Die Homebrew-Installation über cliknwin erfordert macOS 14 oder neuer. Katalog und ZIP-Downloads bleiben verfügbar.",
+      "L’installation de Homebrew via cliknwin nécessite macOS 14 ou ultérieur. Le catalogue et les archives ZIP restent accessibles.",
+      "Para instalar Homebrew desde cliknwin se necesita macOS 14 o posterior. El catálogo y las descargas ZIP siguen disponibles.",
+      "通过 cliknwin 安装 Homebrew 需要 macOS 14 或更高版本。你仍可浏览目录和保存 ZIP 文件。"
+    ],
+    setupIntro: [
+      "Use Homebrew to install and update packages. You can browse the catalog and save ZIP files without it.",
+      "Homebrew нужен для установки и обновления пакетов. Каталог и сохранение ZIP доступны без него.",
+      "Homebrew installiert und aktualisiert Pakete. Katalog und ZIP-Downloads sind auch ohne Homebrew verfügbar.",
+      "Homebrew permet d’installer et de mettre à jour les paquets. Le catalogue et les archives ZIP restent accessibles sans lui.",
+      "Homebrew permite instalar y actualizar paquetes. El catálogo y las descargas ZIP están disponibles sin él.",
+      "安装和更新软件包需要 Homebrew。无需安装即可浏览目录和保存 ZIP 文件。"
+    ],
+    setupConfirm: [
+      "cliknwin will download the official signed package from Homebrew/brew on GitHub and open macOS Installer. You decide whether to continue there. macOS may ask for administrator approval.",
+      "cliknwin скачает официальный подписанный пакет из Homebrew/brew на GitHub. Откроется установщик macOS, где вы сможете продолжить или отменить установку. Могут потребоваться права администратора.",
+      "cliknwin lädt das offiziell signierte Paket von Homebrew/brew auf GitHub und öffnet das macOS-Installationsprogramm. Dort kannst du fortfahren oder abbrechen. Eventuell sind Administratorrechte erforderlich.",
+      "cliknwin téléchargera le paquet officiel signé depuis Homebrew/brew sur GitHub et ouvrira le programme d’installation de macOS. Vous pourrez continuer ou annuler. Une autorisation administrateur peut être demandée.",
+      "cliknwin descargará el paquete oficial firmado de Homebrew/brew en GitHub y abrirá el instalador de macOS. Allí podrás continuar o cancelar. Puede requerir autorización de administrador.",
+      "cliknwin 将从 GitHub 上的 Homebrew/brew 下载官方签名软件包并打开 macOS 安装器。你可以在那里继续或取消安装。系统可能会要求管理员授权。"
+    ],
+    setupOpen: ["Open Installer", "Открыть установщик", "Installer öffnen", "Ouvrir le programme d’installation", "Abrir el instalador", "打开安装器"],
+    setupWait: [
+      "Finish installing Homebrew in macOS Installer, then check again.",
+      "Завершите установку Homebrew в установщике macOS и проверьте ещё раз.",
+      "Schließe die Installation von Homebrew in macOS ab und prüfe erneut.",
+      "Terminez l’installation de Homebrew dans macOS, puis vérifiez à nouveau.",
+      "Termina de instalar Homebrew en macOS y vuelve a comprobarlo.",
+      "请在 macOS 安装器中完成 Homebrew 安装，然后再次检查。"
+    ],
+    setupRetry: ["Check again", "Проверить ещё раз", "Erneut prüfen", "Vérifier à nouveau", "Volver a comprobar", "重新检查"],
+    setupMissing: ["Homebrew not detected yet", "Homebrew пока не найден", "Homebrew noch nicht erkannt", "Homebrew pas encore détecté", "Homebrew aún no se ha detectado", "暂未检测到 Homebrew"],
     refresh: ["Refresh", "Обновить список", "Neu laden", "Actualiser", "Recargar", "刷新"],
     clear: ["Clear selection", "Снять выбор", "Auswahl aufheben", "Désélectionner", "Desmarcar", "清空选择"],
     deselect: ["Deselect visible", "Снять с видимых", "Sichtbare abwählen", "Désélectionner la liste", "Desmarcar visibles", "取消可见项"],
@@ -228,6 +292,17 @@
   const loading = root => root.innerHTML = `<div class="empty">${t("loading")}</div>`;
   const styles = document.createElement("style");
   styles.textContent = `
+    .store-nav {display:flex;align-items:center;justify-content:space-between;gap:6px 12px;flex-wrap:wrap;margin:0 0 14px}
+    .store-tabs {display:flex;gap:3px;padding:3px;background:var(--side);border:1px solid var(--line);border-radius:11px;max-width:100%}
+    .store-tabs button {display:flex;gap:7px;align-items:center;justify-content:center;flex:1 0 auto;padding:6px 13px;border:0;background:transparent;box-shadow:none;color:var(--muted);font-size:13px;font-weight:600}
+    .store-tabs button[aria-current=page] {background:var(--card);color:var(--accent);box-shadow:0 1px 5px #0001}
+    .store-nav .link {display:flex;align-items:center;gap:5px;font-size:13px;padding:6px}
+    .store-nav svg,.store-setup svg {width:17px;height:17px;flex:none;stroke:currentColor;fill:none;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+    .store-setup {display:flex;align-items:center;flex-wrap:wrap;gap:10px 13px;background:linear-gradient(115deg,var(--card),var(--soft));padding:13px 15px}
+    .store-setup .grow {flex-basis:230px}
+    .store-setup .small {display:block;margin-top:3px}
+    .store-setup .store-icon {background:var(--soft);color:var(--accent)}
+    .store-setup button {margin-left:auto;font-size:13px}
     .store-title {font-weight:600; overflow-wrap:anywhere}
     .store-path {overflow-wrap:anywhere; unicode-bidi:plaintext}
     .store-icon {display:grid;place-items:center;min-width:34px;height:34px;border-radius:10px;font-size:13px;font-weight:650}
@@ -337,13 +412,101 @@
     if (root.isConnected) await refresh(response.results);
   }
 
+  const storeIcon = path => `<svg aria-hidden="true" viewBox="0 0 24 24"><path d="${path}"/></svg>`;
+  const tabIcons = {
+    store: "M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z",
+    updates: "M20 10a8 8 0 0 0-14-4L3 9m0-5v5h5 M4 14a8 8 0 0 0 14 4l3-3m0 5v-5h-5"
+  };
+  const storeHeader = (active, brew) => `<div class="store-nav" role="navigation" aria-label="${esc(sectionName("store"))}">
+    <div class="store-tabs">${["store","updates"].map(id =>
+      `<button data-store-page="${id}" ${active===id?'aria-current="page"':""}>
+        ${storeIcon(tabIcons[id])}${t(id==="store"?"catalogTab":"updatesTab")}
+      </button>`).join("")}</div>
+    <button class="link" data-store-page="options">${t("appUpdates")}${storeIcon("M9 5l7 7-7 7")}</button>
+  </div>${brew ? "" : `<section class="card store-setup">
+    <span class="store-icon">${storeIcon("M3 7l9-4 9 4v10l-9 4-9-4z M3 7l9 4 9-4 M12 11v10 M7.5 5l9 4")}</span>
+    <div class="grow"><b>Homebrew</b><span role="status" class="small"></span></div>
+    <button class="primary"></button>
+  </section>`}`;
+  // Installer runs outside this app. A successful handoff does not mean brew
+  // is ready, and switching pages or regaining focus must never launch it again.
+  let openedSetup = "", setupBusy = false;
+  const notifySetup = name => document.querySelector(".store-setup")?.dispatchEvent(new Event(name));
+  window.addEventListener("focus", () => {
+    if (openedSetup && !setupBusy) notifySetup("checkbrew");
+  });
+  function bindStoreHeader(root, brew, setup = "installer", refresh) {
+    root.querySelector(".store-nav").onclick = event => {
+      const tab = event.target.closest("[data-store-page]");
+      if (tab && !tab.disabled && !tab.hasAttribute("aria-current")) go(tab.dataset.storePage);
+    };
+    if (brew || openedSetup !== setup) openedSetup = "";
+    if (brew) return;
+    const panel = root.querySelector(".store-setup"), button = panel.querySelector("button");
+    const message = panel.querySelector("[role=status]");
+    if (setup === "unsupported") {
+      button.remove();
+      message.textContent = t("setupUnsupported");
+      return;
+    }
+    const tools = setup === "tools", title = t(tools ? "setupTools" : "setupBrew");
+    let checking = false;
+    function render() {
+      const waiting = openedSetup === setup;
+      message.textContent = t(tools ? (waiting ? "toolsWait" : "toolsIntro") : (waiting ? "setupWait" : "setupIntro"));
+      button.textContent = checking || setupBusy ? loadingText() : waiting ? t("setupRetry") : title;
+      button.disabled = checking || setupBusy;
+    }
+    async function checkReady(manual) {
+      if (checking || setupBusy || !panel.isConnected || root.querySelector(".store-strip progress")) return;
+      checking = true;
+      render();
+      try {
+        if (tools) {
+          await refresh();
+          return;
+        }
+        const ready = await api("store.ready");
+        if (!panel.isConnected) return;
+        if (ready === true) await refresh();
+        else if (manual) toast(t("setupMissing"));
+      } catch (error) {
+        if (panel.isConnected) toast(error);
+      } finally {
+        checking = false;
+        if (panel.isConnected) render();
+      }
+    }
+    panel.addEventListener("setupstate", render);
+    panel.addEventListener("checkbrew", () => checkReady(false));
+    button.onclick = async () => {
+      if (checking || setupBusy) return;
+      if (openedSetup === setup) return checkReady(true);
+      const prompt = tools ? t("toolsConfirm") : t("setupConfirm")+"\n\n"+t("setupIntro");
+      if (!await ask(title, prompt, t("setupOpen"))) return;
+      if (!panel.isConnected || setupBusy || openedSetup === setup) return;
+      setupBusy = true;
+      render();
+      try {
+        if (await api(tools ? "store.tools" : "store.setup", {confirmed:true}) !== true) throw new Error(t("failed"));
+        openedSetup = setup;
+      } catch (error) {
+        toast(error);
+      } finally {
+        setupBusy = false;
+        notifySetup("setupstate");
+      }
+    };
+    render();
+  }
+
   page("store", async (root, params = {}) => {
     loading(root);
     let query = params.query || "", group = "groups", filter = "all", reverse = false;
     let mode = query ? "allTypes" : "macApps", explicitMode = false, generation = 0;
     async function refresh(results = []) {
       const version = ++generation;
-      const {catalog, favorites, history, github, brew, macOS, architecture} = await call("catalog");
+      const {catalog, favorites, history, github, brew, setup, macOS, architecture} = await call("catalog");
       if (!root.isConnected || version !== generation) return;
       const data = new Map(catalog.map(x => [x.id, x]));
       const index = new Map(catalog.map(x => [x.id, indexed(x)]));
@@ -356,6 +519,7 @@
         architecture === "arm64" && (x.rosetta || Number.parseInt(macOS) <= x.rosettaThrough) ? "Rosetta 2" : ""
       ].filter(Boolean).map(s => " · " + esc(s)).join("");
       root.innerHTML = `
+        ${storeHeader("store", brew)}
         <div class="card store-dock">
           <div class="toolbar">
             ${search()}
@@ -368,12 +532,11 @@
             <span class="badge store-count"></span><button class="link store-select"></button>
             <span class="grow small store-selected"></span>
             <button class="store-clear">${t("clear")}</button>
-            <button class="store-cache">${t("fetch")}</button>
-            <button class="primary store-install">${t("install")}</button>
+            <button class="store-cache" ${brew ? "" : "hidden"}>${t("fetch")}</button>
+            <button class="primary store-install" ${brew ? "" : "hidden"}>${t("install")}</button>
           </div>
           <div class="store-strip"></div>
         </div>
-        ${brew ? "" : `<p class="muted small">${t("brew")}</p>`}
         <div class="store-note store-issue"></div>
         <div class="store-log">${report(results, data)}</div>
         <div class="toolbar">
@@ -384,6 +547,7 @@
         ${history.length ? `<details class="store-log card"><summary>${t("log")} · ${history.length}</summary>
           <button class="link store-erase">${t("clearLog")}</button>${report(history, data)}</details>` : ""}
         <div class="card store-list"></div>`;
+      bindStoreHeader(root, brew, setup, refresh);
       const $ = sel => root.querySelector(sel);
       const input = $("input[type=search]"), cat = $(".store-groups"), scope = $(".store-filter");
       const kind = $(".store-kind");
@@ -550,16 +714,18 @@
 
   page("updates", async root => {
     loading(root);
-    const {catalog, brew, ignored} = await call("catalog");
+    const {catalog, brew, setup, ignored} = await call("catalog");
+    if (!root.isConnected) return;
     const data = new Map(catalog.map(x => [x.id,x]));
-    root.innerHTML = `<div class="card store-dock">
+    root.innerHTML = `${storeHeader("updates", brew)}<div class="card store-dock" ${brew ? "" : "hidden"}>
       <div class="toolbar"><b class="grow">Homebrew</b>
       <button class="store-check">${t("check")}</button>
       <button class="primary store-upgrade" disabled>${t("upgrade")}</button></div>
-      <div class="small muted">${t(brew ? "source" : "brew")}</div>
+      <div class="small muted">${t("source")}</div>
       <div class="store-strip"></div>
       </div>
       <div class="store-log"></div><div class="store-ignored"></div><div class="store-updates"></div>`;
+    bindStoreHeader(root, brew, setup, () => go("updates"));
     const check = root.querySelector(".store-check"), upgrade = root.querySelector(".store-upgrade");
     const box = root.querySelector(".store-updates");
     const excluded = root.querySelector(".store-ignored");
@@ -732,53 +898,164 @@
   page("uninstall", async (root, params = {}) => {
     loading(root);
     if (params.tab === "formula") return formulaManager(root, params);
-    let query = params.query || "";
+    const $ = selector => root.querySelector(selector);
+    const folder = L("Show in Finder|Показать в Finder|Im Finder anzeigen|Afficher dans le Finder|Mostrar en Finder|在访达中显示");
+    const locations = L("Both folders|Обе папки|Beide Ordner|Les deux dossiers|Ambas carpetas|两个文件夹");
+    const filters = {
+      all:t("all"),
+      removable:L("Removable|Можно удалить|Entfernbar|Désinstallables|Desinstalables|可卸载"),
+      protected:t("safe")
+    };
+    const icon = d => `<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg>`;
+    const finder = icon("M3 19V5a1 1 0 0 1 1-1h5l3 3h8a1 1 0 0 1 1 1v11H3Z M3 10h18");
+    const lock = icon("M5 10h14v11H5z M8 10V7a4 4 0 0 1 8 0v3 M12 14v3");
+    const chevron = icon("m10 6 6 6-6 6");
+    const glyph = app => `<span class="uninstall-glyph" aria-hidden="true"><span class="uninstall-letter">${esc(Array.from(app.name.trim())[0] || "·")}</span></span>`;
+    const cache = new Map();
+    const view = root.closest("#view");
+    let query = params.query || "", filter = "all", location = "both", scroll = 0;
+    let observer, revision = 0, pending = Promise.resolve();
+    root.classList.add("uninstall-pane");
+
+    // NSWorkspace returns PNGs for up to 12 local bundles. Serialize bridge
+    // calls and discard stale work when the user types or opens a review.
+    function icons(rows, list) {
+      observer?.disconnect();
+      const current = ++revision;
+      const active = () => current === revision && root.isConnected;
+      const queue = rows.slice(0, 12);
+      let busy = false;
+      async function fill() {
+        if (busy) return;
+        busy = true;
+        do {
+          const batch = queue.splice(0, 12);
+          const missing = batch.filter(({app}) => !cache.has(app.id));
+          if (missing.length) {
+            pending = pending.then(async () => {
+              if (!active()) return;
+              try {
+                const urls = await api("native.icons", {paths:missing.map(({app}) => app.path)});
+                missing.forEach(({app}, i) => {
+                  const png = urls?.[i];
+                  cache.set(app.id, typeof png === "string" && png.startsWith("data:image/png;base64,") ? png : "");
+                });
+              } catch { /* Keep initials if Launch Services is unavailable. */ }
+            });
+            await pending;
+          }
+          if (!active()) return;
+          await Promise.all(batch.map(async ({app, node}) => {
+            const src = cache.get(app.id);
+            if (!src) return;
+            const img = new Image();
+            img.alt = "";
+            img.className = "uninstall-icon";
+            img.src = src;
+            try { await img.decode(); } catch { return; }
+            if (active() && node.isConnected) node.replaceChildren(img);
+          }));
+          if (list && active()) list.dataset.ready = "true";
+        } while (active() && queue.length);
+        busy = false;
+      }
+      fill();
+      if (rows.length <= 12) return;
+      const targets = new Map(rows.slice(12).map(row => [row.node,row]));
+      observer = new IntersectionObserver((entries, io) => {
+        if (!active()) return io.disconnect();
+        for (const entry of entries) if (entry.isIntersecting && targets.has(entry.target)) {
+          io.unobserve(entry.target);
+          queue.push(targets.get(entry.target));
+          targets.delete(entry.target);
+        }
+        if (queue.length) fill();
+      }, {root:view, rootMargin:"200px"});
+      targets.forEach((row,node) => observer.observe(node));
+    }
     async function refresh(result) {
+      const current = ++revision;
+      observer?.disconnect();
       const apps = await call("apps");
-      root.innerHTML = `<div class="toolbar">
-        <button class="store-formulas">Homebrew CLI</button>
-        ${search()}<span class="badge"></span><button class="store-refresh">${t("refresh")}</button>
-        </div><p class="small muted">/Applications · ~/Applications</p>
-        <div class="store-note"></div><div class="card store-list"></div>`;
+      if (current !== revision || !root.isConnected) return;
+      const terms = new Map(apps.map(x => [x.id,normalized([x.name, compact(x.name), x.path, x.bundle, x.version].join(" "))]));
+      root.innerHTML = `<div class="uninstall-controls">
+        <div class="uninstall-line">${search()}
+          <button class="store-formulas">${icon("M2 4h20v16H2Z M6 9l3 3-3 3 M12 15h5")}Homebrew CLI</button>
+          <button class="store-refresh" title="${t("refresh")}" aria-label="${t("refresh")}">${icon("M20 10a8 8 0 1 0 0 5 M20 4v6h-6")}</button>
+        </div>
+        <div class="uninstall-line">
+          <div class="uninstall-tabs">${Object.entries(filters).map(([id,text]) =>
+            `<button data-filter="${id}">${text}<span></span></button>`).join("")}</div>
+          <select aria-label="${locations}"><option value="both">${locations}</option>
+            <option value="global">/Applications</option><option value="user">~/Applications</option></select>
+        </div>
+        </div><div class="store-note" role="status"></div><div class="store-list uninstall-list" role="list"></div>`;
       if (result) {
         toast(t("moved") + " · " + result.moved);
-        root.querySelector(".store-note").textContent = result.errors.join("\n");
+        $(".store-note").textContent = result.errors.join("\n");
       }
-      const input = root.querySelector("input"), list = root.querySelector(".store-list");
-      root.querySelector(".store-formulas").onclick = () => go("uninstall", {tab:"formula"});
-      root.querySelector(".store-refresh").onclick = () => refresh();
+      const input = $("input"), list = $(".store-list"), select = $("select");
+      const tabs = root.querySelectorAll("[data-filter]");
+      $(".store-formulas").onclick = () => go("uninstall", {tab:"formula"});
+      $(".store-refresh").onclick = async event => {
+        const button = event.currentTarget;
+        button.disabled = true;
+        try { await refresh(); } finally { button.disabled = false; }
+      };
       input.value = query;
+      select.value = location;
       function draw() {
-        const show = apps.filter(x => (x.path + " " + x.bundle).toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
-        root.querySelector(".badge").textContent = show.length;
-        list.innerHTML = show.map(x => `<div class="item store-item" data-id="${esc(x.id)}">
-          <div class="grow">
-            <div class="store-title">${esc(x.name)} <span class="small muted">${esc(x.version)}</span></div>
-            <div class="small muted store-path">${esc(x.path)}</div>
+        const words = searchTokens(query);
+        const matches = apps.filter(x => (location === "both" || x.path.startsWith("/Applications/") === (location === "global"))
+          && words.every(variants => variants.some(word => terms.get(x.id).includes(word))));
+        const groups = {all:matches, removable:matches.filter(x => !x.protected), protected:matches.filter(x => x.protected)};
+        tabs.forEach(tab => {
+          tab.setAttribute("aria-pressed", String(filter === tab.dataset.filter));
+          tab.querySelector("span").textContent = groups[tab.dataset.filter].length;
+        });
+        const show = groups[filter];
+        list.dataset.ready = "false";
+        list.innerHTML = show.map(x => `<div class="uninstall-row" role="listitem" data-id="${esc(x.id)}">
+          ${glyph(x)}<div class="uninstall-meta" title="${esc([x.name,x.bundle,x.path,x.version].filter(Boolean).join("\n"))}">
+            <bdi class="uninstall-name">${esc(x.name)}</bdi>
+            <span class="uninstall-location">${esc(x.path.replace(/^\/Users\/[^/]+\//, "~/"))}</span>
           </div>
-          <button class="link">Finder</button>
-          ${x.protected ? `<span class="small muted">${t("safe")}</span>` : `<button>${t("review")}</button>`}
+          <span class="uninstall-version" title="${esc(x.version)}">${esc(x.version)}</span>
+          <button class="uninstall-finder" title="${folder}" aria-label="${folder} · ${esc(x.name)}">${finder}</button>
+          ${x.protected ? `<span class="uninstall-safe">${lock}${t("safe")}</span>`
+            : `<button class="uninstall-action" aria-label="${t("review")} · ${esc(x.name)}">${t("review")}${chevron}</button>`}
         </div>`).join("") || `<div class="empty">${t("empty")}</div>`;
+        view.scrollTop = 0;
+        icons(Array.from(list.querySelectorAll(".uninstall-glyph"), (node,i) => ({app:show[i], node})), list);
       }
       input.oninput = () => { query = input.value; draw(); };
+      select.onchange = () => { location = select.value; draw(); };
+      tabs.forEach(tab => tab.onclick = () => { filter = tab.dataset.filter; draw(); });
       list.onclick = async event => {
         const button = event.target.closest("button");
-        if (!button) return;
+        if (!button || button.disabled) return;
         const id = button.closest("[data-id]").dataset.id;
-        if (button.matches(".link")) return call("reveal", {id});
+        if (button.matches(".uninstall-finder")) return call("reveal", {id});
         button.disabled = true;
         try {
           const preview = await call("inspect", {id});
-          if (button.isConnected) showReview(preview);
+          if (button.isConnected) {
+            scroll = view.scrollTop;
+            showReview(preview);
+          }
         } finally { button.disabled = false; }
       };
       draw();
+      view.scrollTop = scroll;
     }
     function showReview({app, review, shared, leftovers}) {
-      root.innerHTML = `<div class="card">
-        <h3 class="store-path">${esc(app.name)} · ${esc(app.version)}</h3>
-        <p class="small muted store-path">${esc(app.bundle)}</p>
-        <p class="store-path"><b>${esc(app.path)}</b></p>
+      root.innerHTML = `<div class="card uninstall-review">
+        <div class="uninstall-heading">${glyph(app)}<div class="uninstall-meta">
+          <h2>${esc(app.name)}</h2><div class="store-path">${esc([app.bundle,app.version].filter(Boolean).join(" · "))}</div>
+          <div class="store-path">${esc(app.path)}</div>
+        </div></div>
         <p>${t("warning")}</p>
         ${shared ? `<p>${t("shared")}</p>` : ""}
         ${leftovers.length ? `<h3>${t("extras")}</h3>` : ""}
@@ -792,9 +1069,11 @@
           <span class="grow"></span>
           <button class="danger">${t("remove")}</button>
         </div>`;
-      root.querySelector(".store-back").onclick = () => refresh();
-      root.querySelector(".link").onclick = () => call("reveal", {id:app.id});
-      root.querySelector(".danger").onclick = async () => {
+      view.scrollTop = 0;
+      icons([{app,node:$(".uninstall-glyph")}]);
+      $(".store-back").onclick = () => refresh();
+      $(".link").onclick = () => call("reveal", {id:app.id});
+      $(".danger").onclick = async () => {
         const selected = [...root.querySelectorAll("input:checked")].map(x => Number(x.value));
         const paths = [app.path, ...selected.map(i => leftovers[i])];
         if (!await ask(t("remove") + " · " + paths.length, paths.join("\n\n"), t("remove"))) return;
