@@ -57,6 +57,7 @@
     }
     $("#quick").innerHTML=icon("search")+"<kbd>⌘2</kbd>";
     updateTheme();
+    releaseUpdates.render();
   }
   $("#quick").onclick=()=>api("native.quick");
   $("#refresh").onclick=()=>go(current,lastParams);
@@ -159,4 +160,5 @@
     };
   });
   build();go("home");
+  if(!window.smokeMode) releaseUpdates.start();
 })();

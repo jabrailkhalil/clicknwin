@@ -48,22 +48,18 @@
       <input type="checkbox" class="pref-switch" data-option="${key}" ${data[key]?"checked":""}></label>`).join("")}</div>
       <div class="card row wrap"><b class="grow">${sectionName("search")}</b>
         ${button("shortcut",L("Save search shortcut…|Создать ярлык поиска…|Suchverknüpfung sichern…|Créer un raccourci de recherche…|Crear acceso a la búsqueda…|创建搜索快捷方式…"))}</div>
-      <div class="card"><h2>cliknwin · macOS 0.1.0</h2>
-      <p class="muted">${L("Check for Mac releases with GitHub CLI.|Проверка релизов для Mac через GitHub CLI.|Mit GitHub CLI nach Updates suchen.|Rechercher les versions Mac via GitHub CLI.|Buscar versiones de Mac con GitHub CLI.|通过 GitHub CLI 检查 Mac 版本。")}</p>
-      <div class="row">${button("check",L("Check for updates|Проверить обновления|Updates suchen|Vérifier|Buscar actualizaciones|检查更新"))}
-      ${button("releases","GitHub ↗","link")}</div><p id="version"></p></div>`;
+      <div class="card" id="releaseCard">${loadingText()}</div>`;
     root.onchange=async e=>{
       const el=e.target;
+      if (!el.dataset.option) return;
       el.disabled=true;
       try{await api("native.option",{key:el.dataset.option,on:el.checked})}
       catch(err){el.checked=!el.checked;throw err}finally{el.disabled=false}
     };
     eventActions(root,{
-      shortcut:async()=>{const file=await api("native.shortcut");if(file)toast(file)},
-      check:async()=>root.querySelector("#version").textContent=await call("checkUpdate")||
-        L("No published Mac release.|Опубликованных версий для Mac пока нет.|Noch keine Mac-Version.|Pas encore de version Mac.|Aún no hay versión Mac.|尚无 Mac 版本。"),
-      releases:()=>api("native.releases")
+      shortcut:async()=>{const file=await api("native.shortcut");if(file)toast(file)}
     });
+    await releaseUpdates.mount();
   });
   page("folders",async(root,params)=>{
     let paths=params.paths||[];

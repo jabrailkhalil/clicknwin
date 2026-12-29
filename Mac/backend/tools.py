@@ -14,7 +14,6 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from backend.common import BUNDLES, atomic_write, existing, reveal, run
-from backend.profiles import gh_api
 
 _lock = threading.RLock()
 _pending = {}
@@ -260,14 +259,6 @@ def music(args):
         end tell'''], timeout=12)
 
 
-def check_update():
-    import json
-    releases = json.loads(gh_api("repos/jabrailkhalil/clicknwin/releases?per_page=50"))
-    tags = [r["tag_name"] for r in releases if not r.get("draft") and not r.get("prerelease")
-            and re.fullmatch(r"macos-v\d+\.\d+\.\d+", r.get("tag_name", ""))]
-    return max(tags, key=lambda x: tuple(map(int, x[7:].split("."))), default="")
-
-
 def handle(action, args):
     if action == "summary":
         disk = shutil.disk_usage(Path.home())
@@ -293,8 +284,6 @@ def handle(action, args):
         return video(args)
     if action == "player":
         return music(args)
-    if action == "checkUpdate":
-        return check_update()
     if action == "reveal":
         reveal(args["path"])
         return True

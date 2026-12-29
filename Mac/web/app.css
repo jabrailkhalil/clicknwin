@@ -68,6 +68,12 @@ summary {font-weight:600;cursor:pointer}
 details[open] > summary {margin-bottom:10px}
 #view {min-height:0;overflow:auto;flex:1;padding:2px 24px 24px;scroll-padding:8px}
 #view > div {max-width:1150px;margin:auto}
+#releaseNotice {margin:0 24px 12px;padding:10px 14px;flex:none;border-color:var(--accent);font-size:13px}
+#releaseNotice .grow {flex-basis:155px}
+main:has(#releaseCard) #releaseNotice {display:none}
+#releaseCard .pref-switch {margin-left:auto}
+#releaseCard small {display:block;margin-top:3px}
+#releaseCard .row {margin-top:10px}
 .quick aside,.quick header {display:none}
 .quick main,.quick #view {display:block;padding:0;overflow:hidden}
 .row,.item,.toolbar {display:flex;align-items:center;gap:10px;min-width:0}

@@ -9,11 +9,11 @@ import json
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from threading import Lock
-from backend import files, profiles, settings, storage, store, tools
+from backend import files, profiles, settings, storage, store, tools, updates
 from backend.common import DATA, atomic_json
 
 MODULES = {"files": files, "settings": settings, "store": store, "tools": tools,
-           "storage": storage, "profile": profiles}
+           "storage": storage, "profile": profiles, "release": updates}
 OUTPUT = Lock()
 HISTORY = DATA / "journal.json"
 JOURNAL = Lock()
@@ -55,11 +55,11 @@ def dispatch(name, args):
     success = False
     try:
         result = MODULES[module].handle(action, args)
-        success = succeeded(result) if module in {"store", "profile", "settings"} else True
+        success = succeeded(result) if module in {"store", "profile", "settings", "release"} else True
         return result
     finally:
         # Keep paths, imported data, clipboard contents and URLs out of the log.
-        if action not in QUIET:
+        if action not in QUIET and name != "release.startup":
             with JOURNAL:
                 entries = history()
                 entries.append({"time": datetime.now().astimezone().isoformat(timespec="seconds"),

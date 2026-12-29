@@ -19,7 +19,7 @@ jobs:
           cache: false
       - name: Build the universal Mac companion from a fixed revision
         env:
-          SHIFRUS_REF: 7e814540de17f12e02058814cf00f2da20495076
+          SHIFRUS_REF: a3e3153158f087ad17f36f62b35d4825e1ac112e
           GOTOOLCHAIN: local
           GOPROXY: 'off'
         run: |
@@ -66,7 +66,7 @@ jobs:
         run: |
           build/python/bin/python3 -B -m unittest discover -s tests -v
           for file in web/*.js; do node --check "$file"; done
-          node --test tests/profiles.test.js
+          node --test tests/*.test.js
       - uses: actions/download-artifact@v4
         with:
           name: Shifrus-companion

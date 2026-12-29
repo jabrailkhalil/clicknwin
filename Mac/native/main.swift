@@ -30,7 +30,8 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRepl
     private func view(_ isQuick: Bool) -> WKWebView {
         let config = WKWebViewConfiguration()
         config.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "bridge")
-        let script = "window.quickMode = \(isQuick);"
+        let smoke = CommandLine.arguments.contains("--smoke")
+        let script = "window.quickMode = \(isQuick); window.smokeMode = \(smoke);"
         config.userContentController.addUserScript(WKUserScript(source: script, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         let web = WKWebView(frame: .zero, configuration: config)
         web.navigationDelegate = self
@@ -488,9 +489,8 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRepl
             default: reply(nil, "Unknown option"); return
             }
             reply(true, nil)
-        case "native.lens", "native.releases":
-            let url = name == "native.lens" ? "https://images.google.com/" : "https://github.com/jabrailkhalil/clicknwin/releases"
-            reply(NSWorkspace.shared.open(URL(string: url)!), nil)
+        case "native.lens":
+            reply(NSWorkspace.shared.open(URL(string: "https://images.google.com/")!), nil)
         default: backend.send(name, args, reply)
         }
     }
