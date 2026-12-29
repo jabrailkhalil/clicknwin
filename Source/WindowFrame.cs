@@ -19,17 +19,20 @@ namespace Clicknwin {
         readonly Path maxGlyph;
         readonly Button minimize,close,logo;
         readonly Grid bar;
+        readonly StackPanel buttons;
         UIElement currentBody,currentSearch;
 
         internal WindowFrame(Window window){
             owner=window;
-            if(Platform.Windows.IsWindows11)
-                owner.SourceInitialized+=(s,e)=>HwndSource.FromHwnd(new WindowInteropHelper(owner).Handle).AddHook(Snap);
             WindowChrome.SetWindowChrome(owner,new WindowChrome{
                 ResizeBorderThickness=new Thickness(Grip),CaptionHeight=Height-Grip,
                 CornerRadius=new CornerRadius(10),GlassFrameThickness=new Thickness(0),
                 UseAeroCaptionButtons=false
             });
+            // HwndSource checks the most recent hook first. Register after
+            // WindowChrome so it cannot consume a Snap hit as HTCLIENT.
+            if(Platform.Windows.IsWindows11)
+                owner.SourceInitialized+=(s,e)=>HwndSource.FromHwnd(new WindowInteropHelper(owner).Handle).AddHook(Snap);
             rows=new Grid();V.Rows(rows,Height,-1);
             frame=V.Box(rows,"Side",0);
             frame.SetResourceReference(Border.BorderBrushProperty,"FrameLine");
@@ -41,14 +44,14 @@ namespace Clicknwin {
 
             var mark=new Image{Source=owner.Icon,Width=23,Height=23};
             RenderOptions.SetBitmapScalingMode(mark,BitmapScalingMode.HighQuality);
-            logo=V.Flat(mark,()=>SystemCommands.ShowSystemMenu(owner,logo.PointToScreen(new Point(0,logo.ActualHeight))),Brand.DisplayName);
+            logo=V.Flat(mark,ShowMenu,Brand.DisplayName);
             logo.Margin=new Thickness(10,0,0,0);logo.Width=34;logo.Height=34;
             WindowChrome.SetIsHitTestVisibleInChrome(logo,true);
             var name=V.Text(Brand.DisplayName,16,"Ink",true);
             name.Margin=new Thickness(5,0,0,1);
             var brand=V.Grid(0,0);brand.HorizontalAlignment=HorizontalAlignment.Left;
             V.At(brand,logo);V.At(brand,name,1);V.At(bar,brand);
-            var buttons=new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Right,
+            buttons=new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Right,
                 VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(0,0,7,0)};
             minimize=Control("minimize","M1 6.5 H11",()=>SystemCommands.MinimizeWindow(owner));
             maximize=Control("maximize","M0 0",ToggleSize);
@@ -88,6 +91,12 @@ namespace Clicknwin {
             }
             Sync();
         }
+        void ShowMenu(){
+            var source=PresentationSource.FromVisual(owner);
+            if(source==null)return;
+            var px=logo.PointToScreen(new Point(0,logo.ActualHeight));
+            SystemCommands.ShowSystemMenu(owner,source.CompositionTarget.TransformFromDevice.Transform(px));
+        }
         void ToggleSize(){
             if(owner.WindowState==WindowState.Maximized)SystemCommands.RestoreWindow(owner);
             else SystemCommands.MaximizeWindow(owner);
@@ -109,6 +118,10 @@ namespace Clicknwin {
             bool full=owner.WindowState==WindowState.Maximized;
             maxGlyph.Data=Geometry.Parse(full?"M1 3.5 H8.5 V11 H1 Z M3.5 3.5 V1 H11 V8.5 H8.5":"M1.25 1.25 H10.75 V10.75 H1.25 Z");
             Label(logo,labels[4]);Label(minimize,labels[0]);Label(maximize,labels[full?2:1]);Label(close,labels[3]);
+            // The very top-right pixel should still close a maximized window.
+            buttons.Margin=new Thickness(0,0,full?0:7,0);
+            close.Width=full?49:42;close.Height=full?Height-1:32;
+            close.Padding=new Thickness(0,0,full?7:0,0);
             frame.BorderThickness=new Thickness(full?0:1);
             Fit();
         }

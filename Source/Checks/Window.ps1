@@ -22,17 +22,32 @@ if ($TestWindowState) {
     Add-Type -AssemblyName UIAutomationProvider
 }
 if ($RequireChrome) {
-    $allowSnap=[Environment]::OSVersion.Version.Build -ge 22000
     Add-Type -TypeDefinition @'
 using System;
 using System.Runtime.InteropServices;
 public static class WindowProbe {
+    [StructLayout(LayoutKind.Sequential)] struct PointPx { public int X, Y; }
+    [DllImport("user32.dll")] static extern bool ScreenToClient(IntPtr hwnd, ref PointPx point);
     [DllImport("user32.dll")] public static extern bool IsWindow(IntPtr hwnd);
     [DllImport("user32.dll")] public static extern bool IsZoomed(IntPtr hwnd);
     [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr hwnd);
     [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr hwnd, int msg, IntPtr wp, IntPtr lp);
+    static IntPtr Pack(int x, int y) {
+        if (x != (short)x || y != (short)y) throw new ArgumentOutOfRangeException("coordinates");
+        return new IntPtr((x & 65535) | (y << 16));
+    }
     public static int Hit(IntPtr hwnd, int x, int y) {
-        return SendMessage(hwnd, 0x84, IntPtr.Zero, new IntPtr((x & 65535) | (y << 16))).ToInt32();
+        return SendMessage(hwnd, 0x84, IntPtr.Zero, Pack(x, y)).ToInt32();
+    }
+    public static void PressMaximize(IntPtr hwnd, int x, int y, int releaseX, int releaseY) {
+        if (Hit(hwnd, x, y) != 9) throw new InvalidOperationException("Expected HTMAXBUTTON");
+        var up = new PointPx { X = releaseX, Y = releaseY };
+        if (!ScreenToClient(hwnd, ref up)) throw new InvalidOperationException("ScreenToClient failed");
+        // Pack both points before the press. The captured mouse-up uses the
+        // client origin, whereas the non-client mouse-down uses screen pixels.
+        IntPtr release = Pack(up.X, up.Y);
+        SendMessage(hwnd, 0xA1, new IntPtr(9), Pack(x, y)); // WM_NCLBUTTONDOWN
+        SendMessage(hwnd, 0x202, IntPtr.Zero, release);     // WM_LBUTTONUP
     }
 }
 '@
@@ -52,6 +67,10 @@ $static=[Reflection.BindingFlags]'Static,NonPublic'
 $instance=[Reflection.BindingFlags]'Instance,NonPublic,DeclaredOnly'
 $platform=$assembly.GetType('Clicknwin.Platform',$true)
 $profileField=$platform.GetField('UserStore',$static)
+$windowsField=$platform.GetField('Windows',$static)
+$originalWindows=$windowsField.GetValue($null)
+$allowSnap=$originalWindows.GetType().GetProperty('IsWindows11',$instance).GetValue($originalWindows)
+Write-Output "Native Windows profile uses Snap = $allowSnap"
 $oldProfile=$profileField.GetValue($null)
 $language=$assembly.GetType('Clicknwin.L',$true)
 $skin=$assembly.GetType('Clicknwin.Skin',$true)
@@ -177,7 +196,7 @@ function Test-WindowControls([hashtable]$Controls,[string]$Query) {
         $center=Get-ControlCenter $control $id
         # Windows 11 can return HTMAXBUTTON for the native Snap flyout.
         if ($id -eq 'title-maximize' -and $allowSnap) {
-            Test-NativeHit $center @(1,9) $id
+            Test-NativeHit $center 9 $id
         } else {
             Test-NativeHit $center 1 $id
         }
@@ -241,10 +260,26 @@ function Test-MaximizedBounds([hashtable]$Controls) {
     Write-Output "PASS maximized content and caption buttons on $work, scale $scale"
 }
 
+function Test-SnapPress {
+    if (!$TestWindowState -or !$allowSnap) { return }
+    # Target this test HWND directly. No global input or cursor movement.
+    $controls=Get-WindowControls
+    $down=$window.PointToScreen((Get-ControlCenter $controls['title-maximize'] 'title-maximize'))
+    $away=$window.PointToScreen((Get-ControlCenter $controls.Search 'Search'))
+    [WindowProbe]::PressMaximize($hwnd,[int]$down.X,[int]$down.Y,[int]$away.X,[int]$away.Y)
+    Wait-NativeState 'Normal'
+    Write-Output 'PASS HTMAXBUTTON release outside the button cancels the press'
+    [WindowProbe]::PressMaximize($hwnd,[int]$down.X,[int]$down.Y,[int]$down.X,[int]$down.Y)
+    Wait-NativeState 'Maximized'
+    Invoke-CaptionButton 'title-maximize'
+    Wait-NativeState 'Normal'
+    Write-Output 'PASS HTMAXBUTTON release on the button maximizes and UI Automation restores'
+}
+
 function Test-CaptionActions {
     if (!$TestWindowState) { throw 'Window state changes are disabled' }
     # This portion may activate the HWND. Only run on disposable CI desktops,
-    # after the six offscreen previews have already been saved.
+    # after all the offscreen previews have already been saved.
     (Get-WindowField 'search').Clear()
     $work=[Windows.SystemParameters]::WorkArea
     $window.Width=[Math]::Max($window.MinWidth,[Math]::Min(860.0,$work.Width-32))
@@ -256,6 +291,7 @@ function Test-CaptionActions {
     $controls=Get-WindowControls
     Test-WindowControls $controls ''
     $label=[Windows.Automation.AutomationProperties]::GetName($controls['title-maximize'])
+    Test-SnapPress
     Invoke-CaptionButton 'title-maximize'
     Wait-NativeState 'Maximized'
     $controls=Get-WindowControls
@@ -360,10 +396,23 @@ try {
     try { $app.Resources.MergedDictionaries.Add([Windows.Markup.XamlReader]::Load($theme)) }
     finally { $theme.Dispose() }
     $assembly.GetType('Clicknwin.Catalog',$true).GetMethod('Init',$static).Invoke($null,$null)
+    # Probe the opposite Windows branch in this isolated process. Only the app's
+    # compatibility object changes. Captures below use the original OS profile.
+    if ($RequireChrome) {
+        $otherBuild=if ($allowSnap) { 19045 } else { 26100 }
+        $other=$originalWindows.GetType().GetConstructors($instance)[0].Invoke([object[]]@($otherBuild,0))
+        $windowsField.SetValue($null,$other)
+        $allowSnap=!$allowSnap
+        try { Invoke-WindowCase "compat-$otherBuild" 'ru' 'dark' 980 690 }
+        finally { $windowsField.SetValue($null,$originalWindows); $allowSnap=!$allowSnap }
+    }
     Invoke-WindowCase 'home-ru-dark' 'ru' 'dark' 980 690
     Invoke-WindowCase 'home-ru-dark-compact' 'ru' 'dark' 735 480
     Invoke-WindowCase 'home-ru-light' 'ru' 'light' 980 690
-    Invoke-WindowCase 'home-en-dark' 'en' 'dark' 980 690
+    foreach ($lang in 'en','de','es','fr','zh') {
+        Invoke-WindowCase "home-$lang-dark" $lang 'dark' 980 690
+        Invoke-WindowCase "home-$lang-light" $lang 'light' 980 690
+    }
     Invoke-WindowCase 'home-de-dark-compact' 'de' 'dark' 735 480
     Invoke-WindowCase 'search-ru-dark' 'ru' 'dark' 980 690 'FreeSpace'
 } finally {

@@ -307,8 +307,8 @@ namespace Clicknwin {
             HorizontalContentAlignment=HorizontalAlignment.Stretch;VerticalContentAlignment=VerticalAlignment.Stretch;
             compact=ReadCompact();
             var card=V.Grid(-1);card.Margin=new Thickness(13);
-            var shadow=new Border{Background=Skin.Brush("#071325"),Margin=new Thickness(1),CornerRadius=new CornerRadius(13),IsHitTestVisible=false};
-            if(!SystemParameters.HighContrast)shadow.Effect=new System.Windows.Media.Effects.DropShadowEffect{BlurRadius=12,ShadowDepth=2,Opacity=.32,Color=Tone("#071325")};
+            var shadow=new Border{Background=Skin.Brush("#090A0C"),Margin=new Thickness(1),CornerRadius=new CornerRadius(13),IsHitTestVisible=false};
+            if(!SystemParameters.HighContrast)shadow.Effect=new System.Windows.Media.Effects.DropShadowEffect{BlurRadius=12,ShadowDepth=2,Opacity=.32,Color=Tone("#090A0C")};
             V.At(card,shadow);
             var layout=V.Grid(-1);V.Rows(layout,62,0,0,-1);layout.ClipToBounds=true;
             glass=new Border{CornerRadius=new CornerRadius(14),BorderThickness=new Thickness(1),Child=layout};
@@ -502,7 +502,7 @@ namespace Clicknwin {
                     tabsWidth+=Math.Ceiling(kindNames[i].DesiredSize.Width)+2*x+4+(narrow?0:21);
                 }
                 line.ColumnDefinitions[0].Width=new GridLength(available<390?33:52);
-                query.FontSize=available<450?18:23;
+                query.FontSize=available<315?14:available<450?18:23;
                 intro.FontSize=available<450?15:available<600?18:21;
                 modeText.Visibility=available<535?Visibility.Collapsed:Visibility.Visible;
                 ShowFilterGlyph();
