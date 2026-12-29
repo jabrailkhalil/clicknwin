@@ -1,13 +1,13 @@
 <div align="center">
   <h1>cliknwin для Mac</h1>
-  <p>macOS 13+ · Apple Silicon и Intel · 334 программы и утилиты · 6 языков</p>
+  <p>macOS 13+ · Apple Silicon и Intel · Магазин для Mac · Shifrus · 6 языков</p>
 
-[**Сборки для Mac**](https://github.com/jabrailkhalil/clicknwin/actions/runs/52624172437) · [Установка и возможности](docs/macOS.ru.md) · [English](docs/macOS.md) · [Контрольные суммы и вид поиска](docs/macOS-build.md)
+[**Сборки для Mac**](https://github.com/jabrailkhalil/clicknwin/actions/runs/52630382794) · [Установка и возможности](docs/macOS.ru.md) · [Сравнение с Windows](docs/platforms.ru.md) · [English](docs/macOS.md) · [Контрольные суммы и вид поиска](docs/macOS-build.md)
 
   <img src="docs/mac-home.png" alt="Главная страница cliknwin для Mac" width="100%">
 </div>
 
-В ветке macos доступны настройки Finder и Dock, перенос профилей, магазин, FreeSpace, очистка и быстрый поиск. Нажмите **⌘2** для поиска файлов, папок и приложений. Чтобы вызывать поиск из других программ, включите **⌃⌥Пробел** в настройках. В этой ветке также обновлено окно поиска в основном и отдельном приложениях для Windows.
+В ветке macos доступны настройки Finder и Dock, перенос профилей, магазин, FreeSpace, очистка и быстрый поиск. Нажмите **⌘2** для поиска файлов, папок и приложений. Чтобы вызывать поиск из других программ, включите **⌃⌥Пробел** в настройках. В магазине для Mac есть встроенный ZIP с Shifrus 1.4.8, который можно сохранить без сети.
 
 ---
 
@@ -19,6 +19,12 @@
   <p>Windows 11 x64 · Windows 10 x64 · .NET Framework 4.8 · Бесплатно · 6 языков</p>
 
 [English](README.md) &nbsp; · &nbsp; **Русский** &nbsp; · &nbsp; [Deutsch](README.de.md) &nbsp; · &nbsp; [Français](README.fr.md) &nbsp; · &nbsp; [Español](README.es.md) &nbsp; · &nbsp; [简体中文](README.zh-CN.md)
+
+[**Windows с новым интерфейсом · 0.22.3 preview 1**](https://github.com/jabrailkhalil/clicknwin/actions/runs/52631762732) · [SHA-256](docs/desktop-builds.md)
+
+В разделе Artifacts скачайте **cliknwin-Windows-x64**. Распакуйте загрузку GitHub, затем выберите MSI или разверните portable-архив и откройте `cliknwin.exe`. Для поиска настроек в заголовке окна нажмите **Ctrl+K**.
+
+**Стабильный выпуск**
 
 [**Установить MSI ↓**](https://github.com/jabrailkhalil/clicknwin/releases/latest/download/clicknwin-setup.msi) &nbsp; · &nbsp; [**Portable ZIP ↓**](https://github.com/jabrailkhalil/clicknwin/releases/latest/download/clicknwin-portable.zip) &nbsp; · &nbsp; [Описание релиза](https://github.com/jabrailkhalil/clicknwin/releases/latest) &nbsp; · &nbsp; [clickn.dev](https://clickn.dev/ru/clicknwin/)
 
@@ -48,7 +54,7 @@
 | [**MSI**](https://github.com/jabrailkhalil/clicknwin/releases/latest/download/clicknwin-setup.msi) | Добавляет cliknwin и поиск в «Пуск», а удаление в список приложений Windows. Запускай с обычными правами. |
 | [**Portable ZIP**](https://github.com/jabrailkhalil/clicknwin/releases/latest/download/clicknwin-portable.zip) | Распакуй весь ZIP в папку с правом записи и запусти clicknwin.exe. Настройки останутся в Data. Нет регистрации установщика и автоматического запуска при входе. Оставь portable.txt рядом с программой. |
 | [**Offline ZIP**](https://github.com/jabrailkhalil/clicknwin/releases/latest/download/clicknwin-offline.zip) | В расширенном архиве есть установщики Click’n’Translate, Visual C++ и DirectX, а также инструменты для .NET Framework. Для части операций всё равно нужен интернет. |
-| [**Search EXE**](https://github.com/jabrailkhalil/clicknwin/releases/latest/download/cliknwin.Search.exe) | cliknwin Search · *.pdf · *.png · *.docx |
+| [**Search EXE**](https://github.com/jabrailkhalil/clicknwin/releases/latest/download/ClickNWin.Search.exe) | cliknwin Search · *.pdf · *.png · *.docx |
 
 🌐 В меню с глобусом выбери язык Windows или нужный язык вручную. Новые переводы пока в бета-тестировании.
 
@@ -126,7 +132,7 @@ C# · WPF · .NET Framework 4.8 · Windows PowerShell 5.1 · [WiX 5](Source/Pack
 ```powershell
 .\Source\build.ps1 -Destination .\bin
 .\Source\Standalone\BuildSearch.ps1 -Destination .\bin
-powershell.exe -STA -NoProfile -File .\Source\Checks\Verify.ps1 -Exe .\bin\clicknwin.exe
+powershell.exe -STA -NoProfile -File .\Source\Checks\Verify.ps1 -Exe .\bin\cliknwin.exe
 ```
 
 [Checks](Source/Checks) · [Libraries & licenses](Source/Libraries) · [W11 Cursors © Jepri Creations](https://www.deviantart.com/jepricreations) · [Softbeam](Source/Softbeam/README.md) · [GitHub Issues](https://github.com/jabrailkhalil/clicknwin/issues)
