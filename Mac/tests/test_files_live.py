@@ -131,7 +131,7 @@ monitor.stop()
             if Path.home() not in folder.parents:
                 self.skipTest("Runner temp folder is outside user data")
             original = folder / "first.txt"
-            original.write_bytes(b"ClickNWin test")
+            original.write_bytes(b"cliknwin test")
             os.utime(original, (time.time()-30, time.time()-30))
             copy = folder / "second.txt"
             shutil.copyfile(original, copy)

@@ -16,6 +16,39 @@
     Diagnostics: ["Diagnostics", "Диагностика", "Diagnose", "Diagnostic", "Diagnóstico", "诊断"],
     search: ["Find an app", "Найти приложение", "App suchen", "Rechercher une app", "Buscar una app", "搜索应用"],
     all: ["All apps", "Все", "Alle Apps", "Toutes", "Todas", "全部应用"],
+    macApps: ["Apps for Mac", "Приложения для Mac", "Apps für Mac", "Apps pour Mac", "Apps para Mac", "Mac 应用"],
+    cli: ["Command-line tools", "Инструменты CLI", "Terminalwerkzeuge", "Outils en ligne de commande", "Herramientas CLI", "命令行工具"],
+    allTypes: ["Entire catalog", "Весь каталог", "Gesamter Katalog", "Tout le catalogue", "Todo el catálogo", "完整目录"],
+    manage: ["Manage", "Управление", "Verwalten", "Gérer", "Gestionar", "管理"],
+    formula_remove: ["Uninstall", "Удалить", "Deinstallieren", "Désinstaller", "Desinstalar", "卸载"],
+    formula_reinstall: ["Reinstall", "Переустановить", "Neu installieren", "Réinstaller", "Reinstalar", "重新安装"],
+    dependency: ["Installed as a dependency", "Установлено как зависимость", "Als Abhängigkeit installiert", "Installé comme dépendance", "Instalado como dependencia", "作为依赖项安装"],
+    dependents: ["Required by", "Требуется для", "Benötigt von", "Requis par", "Necesario para", "依赖此软件包"],
+    pinned: ["Pinned version", "Версия закреплена", "Version fixiert", "Version épinglée", "Versión fijada", "版本已固定"],
+    active: ["Currently running", "Сейчас запущено", "In Verwendung", "En cours d’utilisation", "En uso", "使用中"],
+    multiple: ["Multiple versions installed", "Установлено несколько версий", "Mehrere Versionen installiert", "Plusieurs versions installées", "Varias versiones instaladas", "已安装多个版本"],
+    permanent: [
+      "Homebrew permanently removes this formula. It cannot be restored from Trash. Automatic removal of dependencies is disabled.",
+      "Homebrew удалит пакет без возможности восстановления из корзины. Автоудаление зависимостей отключено.",
+      "Homebrew entfernt das Paket endgültig. Es gelangt nicht in den Papierkorb. Abhängigkeiten bleiben erhalten.",
+      "Homebrew supprime définitivement le paquet sans passer par la corbeille. Les dépendances sont conservées.",
+      "Homebrew elimina el paquete de forma permanente, sin pasar por la papelera. Las dependencias se conservan.",
+      "Homebrew 将永久删除此软件包，无法从废纸篓恢复。已禁用自动移除依赖项。"
+    ],
+    replace: [
+      "Homebrew will replace this formula with its current release. If installation fails, the old version may be unavailable.",
+      "Homebrew заменит пакет актуальной версией. Если установка не завершится, прежняя версия может стать недоступна.",
+      "Homebrew ersetzt das Paket durch die aktuelle Version. Bei einem Fehler kann die alte Version verloren gehen.",
+      "Homebrew réinstallera la version actuelle. En cas d’échec, l’ancienne version peut ne plus être disponible.",
+      "Homebrew reinstalará la versión actual. Si falla, es posible que la anterior no esté disponible.",
+      "Homebrew 将使用当前版本重新安装。如果安装失败，旧版本可能无法使用。"
+    ],
+    ignore: ["Ignore updates", "Игнорировать обновления", "Updates ignorieren", "Ignorer les mises à jour", "Ignorar actualizaciones", "忽略更新"],
+    ignored: ["Ignored", "Исключения", "Ignoriert", "Exclusions", "Excluidos", "已忽略"],
+    restore: ["Restore", "Вернуть", "Wieder aufnehmen", "Rétablir", "Restaurar", "恢复"],
+    clearLog: ["Clear package history", "Очистить историю пакетов", "Paketverlauf leeren", "Effacer l’historique des paquets", "Borrar historial de paquetes", "清空软件包历史"],
+    partial: ["Partially completed", "Выполнено частично", "Teilweise erledigt", "En partie terminé", "Parcialmente completado", "部分完成"],
+    "local-app": ["Local app", "Локальное приложение", "Lokale App", "App locale", "App local", "本地应用"],
     groups: ["All categories", "Все категории", "Alle Kategorien", "Toutes les catégories", "Todas las categorías", "全部类别"],
     available: ["Available", "Доступные", "Verfügbar", "Disponibles", "Disponibles", "可用"],
     installed: ["Installed", "Установлены", "Installiert", "Installées", "Instaladas", "已安装"],
@@ -121,6 +154,41 @@
   const call = (action, data = {}) => api("store." + action, data);
   const own = (map, key) => Object.prototype.hasOwnProperty.call(map, key);
   const selected = new Set();
+  // Some Homebrew casks contain a command, SDK or runtime instead of a GUI app.
+  const toolCasks = new Set(["codex","claude-code","android-platform-tools","dotnet-sdk","mactex-no-gui",
+                             "vagrant","powershell","corretto@8","corretto@21","corretto@25","temurin"]);
+  const isTool = x => x.kind === "formula" || toolCasks.has(x.id);
+  // Local search metadata is deliberately independent of package resolution.
+  const aliases = {
+    translate: "перевод переводчик переводить translate translator clickntranslate",
+    beam: "софтбим передача файлов transfer share",
+    "google-chrome":"гугл хром googlechrome chromium", firefox:"фаерфокс файрфокс мозилла",
+    "firefox@esr":"фаерфокс файрфокс мозилла", "microsoft-edge":"эдж майкрософт",
+    "brave-browser":"брейв браве", "visual-studio-code":"vs code vscode редактор",
+    "telegram-desktop":"телеграм телега tg", discord:"дискорд", whatsapp:"вотсап ватсап вацап",
+    vlc:"видео плеер проигрыватель аудио mp3 mp4 player", iina:"видео плеер проигрыватель player",
+    foobar2000:"mp3 музыка плеер аудиоплеер проигрыватель", spotify:"музыка спотифай спотик",
+    obs:"обс стрим стриминг screencast", steam:"стим", "epic-games":"эпик геймс epicgames",
+    anydesk:"анидеск энидеск удаленный доступ remote desktop", teamviewer:"тимвьювер удаленный доступ remote desktop",
+    shottr:"скриншот снимок экрана screenshot", cleanshot:"скриншот снимок экрана screenshot",
+    libreoffice:"офис либреофис таблицы презентации office spreadsheets", blender:"блендер",
+    chatgpt:"чатгпт чат гпт chat gpt", gh:"github cli гитхаб", github:"гитхаб desktop",
+    keka:"zip rar архивы архиватор распаковка archiver", "the-unarchiver":"zip rar архивы архиватор распаковка",
+    sevenzip:"7zip 7зип zip rar архивы архиватор распаковка", transmission:"торрент magnet bittorrent",
+    iterm2:"терминал консоль terminal", stats:"датчики температура sensors hardware",
+    daisydisk:"размер папок занято место disk space", grandperspective:"размер папок занято место disk space"
+  };
+  const normalized = value => value.toLocaleLowerCase().normalize("NFKD").replace(/\p{M}/gu, "");
+  const indexed = x => normalized([x.name, x.id, x.group, x.kind, x.windows, x.bundle, x.repo, x.app, x.pkg_app,
+                                    t(x.group), aliases[x.id], isTool(x) ? "cli " + t("cli") : t("macApps")].join(" "));
+  function searchTokens(value) {
+    const ru = "йцукенгшщзхъфывапролджэячсмитьбю", en = "qwertyuiop[]asdfghjkl;'zxcvbnm,.";
+    return value.trim().toLocaleLowerCase().split(/\s+/).map(term => {
+      const corrected = term.replace(/[а-я]/g, c => en[ru.indexOf(c)] || c);
+      const mixed = /[a-z]/.test(term) ? term.replace(/[авекмнорстух]/g, c => "abekmhopctyx"["авекмнорстух".indexOf(c)]) : term;
+      return [...new Set([term, corrected, mixed].map(normalized))];
+    });
+  }
   const search = () => `<input class="grow" type="search" maxlength="256" placeholder="${t('search')}" aria-label="${t('search')}">`;
   const options = keys => keys.map(k => `<option value="${esc(k)}">${esc(t(k))}</option>`).join("");
   const loading = root => root.innerHTML = `<div class="empty">${t("loading")}</div>`;
@@ -138,6 +206,8 @@
     .store-dock .toolbar:last-child {margin:0}
     .store-log {max-height:230px; overflow:auto}
     .store-log summary {cursor:pointer}
+    .store-kind {font-weight:600}
+    .store-platform {padding:0 3px}
     .store-log pre,.store-note {white-space:pre-wrap;overflow-wrap:anywhere}
     .store-strip {margin-top:8px}
     .store-strip:empty,.store-log:empty {display:none}
@@ -159,19 +229,21 @@
     return `<span aria-hidden="true" class="store-icon" style="background:hsla(${hue},70%,55%,.16)">${esc(text)}</span>`;
   }
   function report(rows, data) {
-    return rows.map(({id, status, action, detail, time}) => `
+    return rows.map(({id, status, action, detail, time, before, after}) => `
       <div class="store-path small">
         ${time ? esc(new Date(time).toLocaleString()) + " · " : ""}
         ${action ? esc(t(action)) + " · " : ""}
-        <b>${esc(data.get(id)?.name || id)}</b> · <span class="${status === 'failed' ? 'store-note' : ''}">${esc(t(status))}</span>
+        <b>${esc(data.get(id)?.name || t(id))}</b>
+        ${esc([before, after].filter(Boolean).join(" → "))} · <span class="${["failed", "partial"].includes(status) ? 'store-note' : ''}">${esc(t(status))}</span>
         ${detail ? `<pre>${esc(detail)}</pre>` : ""}
       </div>`).join("");
   }
 
-  async function queue(root, action, ids, data, refresh) {
+  async function queue(root, action, ids, data, refresh, expected) {
     if (!ids.length) return;
     const names = ids.map(id => {
       const item = data.get(id);
+      if (expected) return `${item.name} · ${expected[id].current} → ${expected[id].latest}`;
       return item.kind === "github" ? item.name + " " + item.version + " · " + item.repo : item.name + " · " + id;
     }).join("\n");
     const source = action === "download" ? "GitHub" : "Homebrew";
@@ -200,7 +272,7 @@
     }, 850);
     let response;
     try {
-      response = await call(action, {ids, confirmed:true});
+      response = await call(action, {ids, confirmed:true, ...(expected ? {expected} : {})});
     } finally {
       clearInterval(timer);
       strip.replaceChildren();
@@ -217,16 +289,25 @@
   page("store", async (root, params = {}) => {
     loading(root);
     let query = params.query || "", group = "groups", filter = "all", reverse = false;
+    let mode = query ? "allTypes" : "macApps", explicitMode = false, generation = 0;
     async function refresh(results = []) {
-      const inventory = await call("list");
-      const {catalog, favorites, installed, launchers, history, brew, issue, github, missing = {}} = inventory;
+      const version = ++generation;
+      const {catalog, favorites, history, github, brew, macOS, architecture} = await call("catalog");
+      if (!root.isConnected || version !== generation) return;
       const data = new Map(catalog.map(x => [x.id, x]));
+      const index = new Map(catalog.map(x => [x.id, indexed(x)]));
       const stars = new Set(favorites);
-      const blocked = new Set(inventory.conflicts);
-      for (const id of selected) if (own(installed, id) || own(missing, id) || blocked.has(id)) selected.delete(id);
+      let blocked = new Set(), installed = {}, launchers = {}, missing = {}, pending = true, issue = "";
+      const cpu = architecture === "arm64" ? "Apple Silicon" : "Intel";
+      const badge = x => [
+        x.minMac ? "macOS " + x.minMac + "+" : "",
+        Number.parseInt(macOS) >= x.armFrom ? "Apple Silicon" : "",
+        architecture === "arm64" && (x.rosetta || Number.parseInt(macOS) <= x.rosettaThrough) ? "Rosetta 2" : ""
+      ].filter(Boolean).map(s => " · " + esc(s)).join("");
       root.innerHTML = `
         <div class="card store-dock">
           <div class="toolbar">
+            <select class="store-kind" aria-label="${t('allTypes')}">${options(["macApps","cli","allTypes"])}</select>
             ${search()}
             <select class="store-groups" aria-label="${t('groups')}">${options(["groups", ...new Set(catalog.map(x => x.group))])}</select>
             <select class="store-filter" aria-label="${t('all')}">${options(["all","available","installed","stars","chosen"])}</select>
@@ -242,36 +323,40 @@
           <div class="store-strip"></div>
         </div>
         ${brew ? "" : `<p class="muted small">${t("brew")}</p>`}
-        ${issue ? `<p class="store-note">${esc(issue)}</p>` : ""}
+        <div class="store-note store-issue"></div>
         <div class="store-log">${report(results, data)}</div>
         <div class="toolbar">
           <button class="link store-refresh">${t("refresh")}</button>
-          <span class="grow"></span><span class="small muted">Homebrew · ${catalog.filter(x=>x.kind!=="github").length} &nbsp; GitHub · ${catalog.filter(x=>x.kind==="github").length}</span>
+          <span class="grow small muted store-loading" role="status">${t("loading")}</span>
+          <span class="small muted store-platform">macOS ${esc(macOS)} · ${cpu} · ${t("allTypes")} ${catalog.length}</span>
         </div>
-        ${history.length ? `<details class="store-log card"><summary>${t("log")}</summary>${report(history, data)}</details>` : ""}
+        ${history.length ? `<details class="store-log card"><summary>${t("log")} · ${history.length}</summary>
+          <button class="link store-erase">${t("clearLog")}</button>${report(history, data)}</details>` : ""}
         <div class="card store-list"></div>`;
       const $ = sel => root.querySelector(sel);
       const input = $("input[type=search]"), cat = $(".store-groups"), scope = $(".store-filter");
+      const kind = $(".store-kind");
       const list = $(".store-list"), order = $(".store-sort"), install = $(".store-install"), cache = $(".store-cache");
       const bulk = $(".store-select"), clear = $(".store-clear");
       let visible = [];
-      const actionable = () => visible.filter(x => x.kind !== "github" && !own(installed, x.id) && !own(missing, x.id) && !blocked.has(x.id));
+      const actionable = () => pending || issue || !brew ? [] : visible.filter(x => x.kind !== "github" && !own(installed, x.id) && !own(missing, x.id) && !blocked.has(x.id));
       const allSelected = () => actionable().every(x => selected.has(x.id));
       function sync() {
         $(".store-selected").textContent = t("chosen") + " · " + selected.size;
         clear.hidden = !selected.size;
-        install.disabled = cache.disabled = !selected.size || !brew || !!issue;
+        install.disabled = cache.disabled = pending || !selected.size || !brew || !!issue;
+        $(".store-refresh").disabled = pending;
         bulk.hidden = actionable().length === 0;
         bulk.textContent = t(allSelected() ? "deselect" : "select");
       }
       function draw() {
-        const words = query.trim().toLocaleLowerCase().split(/\s+/);
+        const words = searchTokens(query);
         visible = catalog.filter(x => {
+          if (mode === "cli" && !isTool(x) || mode === "macApps" && isTool(x)) return false;
           if (group !== "groups" && x.group !== group) return false;
           if (filter === "stars" && !stars.has(x.id) || filter === "chosen" && !selected.has(x.id) ||
               filter === "installed" && !own(installed, x.id) || filter === "available" && own(installed, x.id)) return false;
-          const text = [x.name, x.id, x.group, x.kind, x.windows, x.bundle, x.repo, x.app, t(x.group)].join(" ").toLocaleLowerCase();
-          return words.every(w => text.includes(w));
+          return words.every(variants => variants.some(w => index.get(x.id).includes(w)));
         }).sort((a,b) => Number(b.kind === "github") - Number(a.kind === "github") || a.name.localeCompare(b.name) * (reverse ? -1 : 1));
         order.textContent = reverse ? "Z ↓ A" : "A ↓ Z";
         $(".store-count").textContent = visible.length;
@@ -286,22 +371,24 @@
                 <div class="grow"><b>${esc(x.name)} ${esc(x.version)}</b>
                   <div class="small muted store-path">GitHub · ${esc(x.repo)} · ${platform}</div></div>
                 ${present ? `<span class="small muted">${esc(installed[x.id] || t("installed"))}</span>` : ""}
-                <button class="store-download" ${github ? "" : "disabled"}>${t("download")}</button>
+                ${launchers[x.id] ? `<button class="link store-open">${t("open")}</button>` : ""}
+                <button class="store-download" ${github && !pending ? "" : "disabled"}>${t("download")}</button>
                 <button class="link store-star" aria-label="${t("stars")} · ${esc(x.name)}" aria-pressed="${star}">${star ? "★" : "☆"}</button>
               </div>`;
           }
           return `<div class="item store-item" data-id="${esc(x.id)}">
             <label class="row grow">
-              <input class="store-choice" type="checkbox" ${checked ? "checked" : ""} ${present || repair || blocked.has(x.id) ? "disabled" : ""}>
+              <input class="store-choice" type="checkbox" ${checked ? "checked" : ""} ${pending || issue || !brew || present || repair || blocked.has(x.id) ? "disabled" : ""}>
               ${glyph(x)}
               <span class="grow">
                 <span class="store-title">${esc(x.name)}</span><br>
-                <span class="small muted store-path">${t(x.group)} · ${x.kind} · ${esc(x.id)}</span>
+                <span class="small muted store-path">${t(x.group)} · Homebrew ${x.kind} · ${esc(x.id)}${badge(x)}</span>
               </span>
             </label>
             ${present ? `<span class="small muted">${esc(installed[x.id] || t("installed"))}</span>` : ""}
             ${blocked.has(x.id) ? `<span class="small muted">${t("conflict")}</span>` : ""}
             ${repair ? `<span class="small muted">${t("receipt")}</span><button class="link store-repair">${t("reinstall")}</button>` : ""}
+            ${present && x.kind === "formula" ? `<button class="link store-manage">${t("manage")}</button>` : ""}
             ${launchers[x.id] ? `<button class="link store-open">${t("open")}</button>` : ""}
             <button class="link store-star" aria-label="${t("stars")} · ${esc(x.name)}" aria-pressed="${star}">${star ? "★" : "☆"}</button>
           </div>`;
@@ -319,6 +406,7 @@
         if (!button) return;
         if (button.matches(".store-gh")) {
           query = input.value = "GitHub CLI";
+          mode = kind.value = "cli";
           group = cat.value = "groups";
           filter = scope.value = "all";
           draw();
@@ -327,6 +415,7 @@
         const id = button.closest("[data-id]").dataset.id;
         if (button.matches(".store-download")) return queue(root, "download", [id], data, refresh);
         if (button.matches(".store-open")) return call("open", {id:launchers[id]});
+        if (button.matches(".store-manage")) return go("uninstall", {tab:"formula", id});
         if (button.matches(".store-repair")) return queue(root, "reinstall", [id], data, refresh);
         button.disabled = true;
         try {
@@ -341,11 +430,17 @@
         } finally { button.disabled = false; }
       };
       input.value = query;
-      input.oninput = () => { query = input.value; draw(); };
+      input.oninput = () => {
+        query = input.value;
+        if (!explicitMode) mode = kind.value = query.trim() || group !== "groups" || filter !== "all" ? "allTypes" : "macApps";
+        draw();
+      };
+      kind.value = mode;
+      kind.onchange = () => { explicitMode = true; mode = kind.value; draw(); };
       cat.value = group;
-      cat.onchange = () => { group = cat.value; draw(); };
+      cat.onchange = () => { group = cat.value; input.oninput(); };
       scope.value = filter;
-      scope.onchange = () => { filter = scope.value; draw(); };
+      scope.onchange = () => { filter = scope.value; input.oninput(); };
       order.onclick = () => { reverse = !reverse; draw(); };
       bulk.onclick = () => {
         const remove = allSelected();
@@ -356,8 +451,29 @@
       };
       clear.onclick = () => { selected.clear(); draw(); };
       $(".store-refresh").onclick = () => refresh();
+      if (history.length) $(".store-erase").onclick = async () => {
+        if (!await ask(t("clearLog"), t("log") + " · " + history.length, t("clearLog")) || !root.isConnected) return;
+        await call("clear_history", {confirmed:true});
+        if (root.isConnected) await refresh();
+      };
       cache.onclick = () => queue(root, "fetch", [...selected], data, refresh);
       install.onclick = () => queue(root, "install", [...selected], data, refresh);
+      draw();
+      try {
+        const snapshot = await call("snapshot");
+        if (!list.isConnected || version !== generation) return;
+        ({installed, launchers, missing, issue} = snapshot);
+        blocked = new Set(snapshot.conflicts);
+        for (const id of selected) {
+          if (!data.has(id) || own(installed, id) || own(missing, id) || blocked.has(id)) selected.delete(id);
+        }
+      } catch (error) {
+        issue = String(error.message || error);
+      }
+      if (!list.isConnected || version !== generation) return;
+      pending = false;
+      $(".store-loading").textContent = "";
+      $(".store-issue").textContent = issue;
       draw();
     }
     await refresh();
@@ -365,45 +481,83 @@
 
   page("updates", async root => {
     loading(root);
-    const {catalog, brew, managed} = await call("list");
+    const {catalog, brew, ignored} = await call("catalog");
     const data = new Map(catalog.map(x => [x.id,x]));
     root.innerHTML = `<div class="card store-dock">
-      <div class="toolbar"><b class="grow">Homebrew · ${Object.keys(managed).length}</b>
+      <div class="toolbar"><b class="grow">Homebrew</b>
       <button class="store-check">${t("check")}</button>
       <button class="primary store-upgrade" disabled>${t("upgrade")}</button></div>
       <div class="small muted">${t(brew ? "source" : "brew")}</div>
       <div class="store-strip"></div>
       </div>
-      <div class="store-log"></div><div class="store-updates"></div>`;
+      <div class="store-log"></div><div class="store-ignored"></div><div class="store-updates"></div>`;
     const check = root.querySelector(".store-check"), upgrade = root.querySelector(".store-upgrade");
     const box = root.querySelector(".store-updates");
-    let selection;
+    const excluded = root.querySelector(".store-ignored");
+    let selection = new Set(), updates = {};
+    function showIgnored(keys) {
+      excluded.innerHTML = !keys.length ? "" : `<details class="card"><summary>${t("ignored")} · ${keys.length}</summary>${
+        keys.map(id => `<div class="item"><span class="grow">${esc(data.get(id).name)}</span>
+          <button data-restore="${esc(id)}">${t("restore")}</button></div>`).join("")}</details>`;
+    }
+    async function setIgnored(id, enabled) {
+      if (check.disabled) return;
+      check.disabled = upgrade.disabled = true;
+      let updated;
+      try {
+        updated = await call("ignore", {id, enabled});
+      } finally {
+        check.disabled = false;
+        upgrade.disabled = !selection.size;
+      }
+      if (!root.isConnected) return;
+      showIgnored(updated);
+      selection.delete(id);
+      if (enabled) {
+        delete updates[id];
+        draw();
+      } else await refresh();
+    }
+    excluded.onclick = event => {
+      const restore = event.target.closest("[data-restore]");
+      if (restore) return setIgnored(restore.dataset.restore, false);
+    };
+    box.onclick = event => {
+      const ignore = event.target.closest("[data-ignore]");
+      if (ignore) return setIgnored(ignore.dataset.ignore, true);
+    };
     if (!brew) { check.disabled = true; return; }
+    showIgnored(ignored);
     async function refresh(results = []) {
       check.disabled = upgrade.disabled = true;
+      selection.clear();
+      upgrade.textContent = t("upgrade");
       box.innerHTML = "<progress></progress>";
       root.querySelector(".store-log").innerHTML = report(results, data);
-      let updates;
       try {
         updates = await call("updates");
       } catch (error) {
         box.replaceChildren();
         throw error;
       } finally { check.disabled = false; }
+      draw();
+    }
+    function draw() {
       const ids = Object.keys(updates);
-      selection = new Set();
+      upgrade.disabled = !selection.size;
+      upgrade.textContent = t("upgrade") + " · " + selection.size;
       box.innerHTML = ids.length ? `<div class="card">
         <button class="link">${t("select")}</button>
-        ${ids.map(id => `<label class="item">
-          <input type="checkbox" value="${esc(id)}">
+        ${ids.map(id => `<div class="item"><label class="row grow">
+          <input type="checkbox" value="${esc(id)}" ${selection.has(id) ? "checked" : ""}>
           ${glyph(data.get(id))}<b class="grow">${esc(data.get(id).name)}</b>
           <span class="small muted">${esc(updates[id].current)} → ${esc(updates[id].latest)}</span>
-        </label>`).join("")}</div>` : `<div class="empty">${t("current")}</div>`;
+        </label><button class="link" data-ignore="${esc(id)}">${t("ignore")}</button></div>`).join("")}</div>` : `<div class="empty">${t("current")}</div>`;
       if (!ids.length) return;
       const pick = box.querySelector("button");
       function sync() {
         selection = new Set([...box.querySelectorAll("input:checked")].map(x => x.value));
-        upgrade.disabled = selection.size === 0;
+        upgrade.disabled = check.disabled || selection.size === 0;
         upgrade.textContent = t("upgrade") + " · " + selection.size;
         pick.textContent = t(selection.size === ids.length ? "clear" : "select");
       }
@@ -415,16 +569,106 @@
       sync();
     }
     check.onclick = () => refresh();
-    upgrade.onclick = () => queue(root, "upgrade", [...selection], data, refresh);
+    upgrade.onclick = () => queue(root, "upgrade", [...selection], data, refresh,
+                                  Object.fromEntries([...selection].map(id => [id,updates[id]])));
   });
+
+  async function formulaManager(root, params) {
+    let query = params.query || "", initial = params.id;
+    async function refresh() {
+      loading(root);
+      const {catalog, managed, brew, issue} = await call("list");
+      if (!root.isConnected) return;
+      const formulas = catalog.filter(x => x.kind === "formula" && own(managed, x.id));
+      root.innerHTML = `<div class="toolbar">
+        <button class="store-apps">${t("macApps")}</button>
+        ${search()}<span class="badge"></span><button class="store-refresh">${t("refresh")}</button>
+        </div><p class="small muted">Homebrew · ${t("cli")}</p>
+        <div class="store-note">${brew ? esc(issue) : t("brew")}</div><div class="card store-list"></div>`;
+      const input = root.querySelector("input"), list = root.querySelector(".store-list");
+      root.querySelector(".store-apps").onclick = () => go("uninstall");
+      root.querySelector(".store-refresh").onclick = () => refresh();
+      input.value = query;
+      function draw() {
+        const words = searchTokens(query);
+        const show = formulas.filter(x => words.every(variants => variants.some(w => indexed(x).includes(w))));
+        root.querySelector(".badge").textContent = show.length;
+        list.innerHTML = show.map(x => `<div class="item store-item" data-id="${esc(x.id)}">
+          ${glyph(x)}<div class="grow"><b>${esc(x.name)}</b>
+          <div class="small muted">${esc(x.id)} · ${esc(managed[x.id])}</div></div>
+          <button>${t("review")}</button></div>`).join("") || `<div class="empty">${t("empty")}</div>`;
+      }
+      async function review(id) {
+        const item = formulas.find(x => x.id === id);
+        if (!item || input.disabled) return;
+        root.querySelectorAll("button,input").forEach(el => el.disabled = true);
+        root.querySelector(".store-note").textContent = t("loading");
+        let info;
+        try {
+          info = await call("formula_review", {id});
+        } finally {
+          if (list.isConnected) {
+            root.querySelectorAll("button,input").forEach(el => el.disabled = false);
+            root.querySelector(".store-note").textContent = "";
+          }
+        }
+        if (!list.isConnected) return;
+        const blocked = [
+          info.pinned ? t("pinned") : "",
+          info.active ? t("active") : "",
+          info.versions.length > 1 ? t("multiple") : "",
+          info.dependents.length ? t("dependents") + " · " + info.dependents.join(", ") : ""
+        ].filter(Boolean);
+        root.innerHTML = `<div class="card">
+          <h3>${esc(item.name)} · ${esc(info.versions.join(", "))}</h3>
+          <p class="small store-path">Homebrew · ${esc(info.location)}</p>
+          ${info.dependency ? `<p>${t("dependency")}</p>` : ""}
+          ${info.review ? `<p>${t("permanent")}</p>` : `<p class="store-note">${esc(blocked.join("\n"))}</p>`}
+          <div class="store-loading small" role="status"></div>
+          </div><div class="toolbar">
+          <button class="store-back">${t("cancel")}</button><span class="grow"></span>
+          ${info.review ? `<button data-action="formula_reinstall">${t("formula_reinstall")}</button>
+            <button data-action="formula_remove" class="danger">${t("formula_remove")}</button>` : ""}
+          </div>`;
+        root.querySelector(".store-back").onclick = () => refresh();
+        root.querySelectorAll("[data-action]").forEach(button => button.onclick = async () => {
+          const action = button.dataset.action;
+          const body = [t(action === "formula_remove" ? "permanent" : "replace"), info.location, info.version].join("\n\n");
+          if (!await ask(t(action) + " · " + item.name, body, t(action)) || !button.isConnected) return;
+          root.querySelectorAll("button").forEach(el => el.disabled = true);
+          root.querySelector(".store-loading").textContent = t(action) + "…";
+          try {
+            const result = await call(action, {review:info.review, confirmed:true});
+            toast([t(result.status), item.name, result.detail].join(" · "));
+          } finally {
+            if (root.isConnected) await refresh();
+          }
+        });
+      }
+      input.oninput = () => { query = input.value; draw(); };
+      list.onclick = event => {
+        const button = event.target.closest("button");
+        if (button) return review(button.closest("[data-id]").dataset.id);
+      };
+      draw();
+      if (initial) {
+        const id = initial;
+        initial = null;
+        await review(id);
+      }
+    }
+    await refresh();
+  }
 
   page("uninstall", async (root, params = {}) => {
     loading(root);
+    if (params.tab === "formula") return formulaManager(root, params);
     let query = params.query || "";
     async function refresh(result) {
       const apps = await call("apps");
       root.innerHTML = `<div class="toolbar">
-        ${search()}<span class="badge"></span><button>${t("refresh")}</button>
+        <button class="store-formulas">Homebrew CLI</button>
+        ${search()}<span class="badge"></span><button class="store-refresh">${t("refresh")}</button>
         </div><p class="small muted">/Applications · ~/Applications</p>
         <div class="store-note"></div><div class="card store-list"></div>`;
       if (result) {
@@ -432,7 +676,8 @@
         root.querySelector(".store-note").textContent = result.errors.join("\n");
       }
       const input = root.querySelector("input"), list = root.querySelector(".store-list");
-      root.querySelector("button").onclick = () => refresh();
+      root.querySelector(".store-formulas").onclick = () => go("uninstall", {tab:"formula"});
+      root.querySelector(".store-refresh").onclick = () => refresh();
       input.value = query;
       function draw() {
         const show = apps.filter(x => (x.path + " " + x.bundle).toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));

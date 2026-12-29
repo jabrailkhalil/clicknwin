@@ -9,6 +9,44 @@ from unittest.mock import patch
 from backend import store
 
 
+class Compatibility(unittest.TestCase):
+    def test_device_policy(self):
+        cases = [
+            ("firefox", (12, 6), "arm64", False, False),
+            ("firefox", (15, 0), "i386", False, False),
+            ("translate", (13, 3), "x86_64", False, False),
+            ("translate", (13, 4), "x86_64", False, True),
+            ("rectangle", (13, 5), "arm64", True, False),
+            ("rectangle", (14, 0), "x86_64", False, True),
+            ("raycast", (15, 7), "x86_64", False, True),
+            ("raycast", (26, 1), "x86_64", False, False),
+            ("parallels", (15, 0), "x86_64", False, False),
+            ("podman", (15, 0), "x86_64", False, False),
+            ("podman", (15, 0), "arm64", False, True),
+            ("minecraft", (14, 1), "arm64", False, False),
+            ("minecraft", (14, 1), "arm64", True, True),
+            ("minecraft", (14, 1), "x86_64", False, True),
+            ("jellyfin-media-player", (13, 6), "arm64", False, False),
+            ("jellyfin-media-player", (14, 0), "arm64", False, True),
+            ("onyx", (99, 0), "arm64", True, False),
+        ]
+        for key, os_version, cpu, rosetta, result in cases:
+            with self.subTest(key=key, mac=os_version, cpu=cpu, rosetta=rosetta):
+                self.assertEqual(store._compatible(store._ALL_ITEMS[key], os_version, cpu, rosetta), result)
+
+    def test_unknown_profile_and_batch_install_cannot_bypass_device_policy(self):
+        with patch.object(store.sys, "platform", "darwin"), patch.object(store, "_CPU", "x86_64"), \
+                patch.object(store.platform, "mac_ver", return_value=("13.2.1", (), "")):
+            filtered = store._catalog_for_mac(store._ALL_ITEMS)
+        with patch.object(store, "CATALOG", filtered), patch.object(store, "run") as run:
+            for key in ("translate", "podman", "rectangle", "parallels", "appcleaner"):
+                self.assertNotIn(key, filtered)
+                self.assertIsNone(store.resolve("brew:" + key))
+                self.assertRaises(ValueError, store.handle, "install", {"ids":["tree", key]})
+            self.assertIsNone(store.resolve("app:translate"))
+            run.assert_not_called()
+
+
 class Management(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()

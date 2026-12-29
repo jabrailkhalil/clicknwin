@@ -2,10 +2,10 @@
 
 Emptying the Recycle Bin is an explicit choice. Cleanup processes it before moving any selected downloads to the bin. Windows still asks for final confirmation. If you have deleted or restored anything since reviewing the list, cancel the prompt and scan again.
 
-## What Click’n’Win checks
+## What cliknwin checks
 
 1. The preview reads the [item count and total size](https://learn.microsoft.com/en-us/windows/win32/api/shellapi/nf-shellapi-shqueryrecyclebinw). For a nonempty bin it [enumerates the virtual Shell folder](https://learn.microsoft.com/en-us/windows/win32/api/shobjidl_core/nf-shobjidl_core-ishellfolder-enumobjects) and reads the totals again.
-2. Click’n’Win keeps an in-memory SHA-256 digest for each [child item identifier](https://learn.microsoft.com/en-us/windows/win32/api/shobjidl_core/nf-shobjidl_core-ienumidlist-next). It does not resolve original paths, open files, traverse deleted folders or save these digests to disk.
+2. cliknwin keeps an in-memory SHA-256 digest for each [child item identifier](https://learn.microsoft.com/en-us/windows/win32/api/shobjidl_core/nf-shobjidl_core-ienumidlist-next). It does not resolve original paths, open files, traverse deleted folders or save these digests to disk.
 3. Before requesting permanent deletion, Cleanup repeats the review and requires the same **nonempty set of identifiers**, count and size. Order does not matter. A replacement with the same size and a different identifier blocks the operation.
 4. Cleanup calls [SHEmptyRecycleBin](https://learn.microsoft.com/en-us/windows/win32/api/shellapi/nf-shellapi-shemptyrecyclebinw) with flags set to zero to keep Windows confirmation enabled. It reports success only after Windows returns success and the bin reads as empty.
 
@@ -20,5 +20,5 @@ Windows empties the current bin across drives. Its confirmation dialog **does no
 Run the following command from the project root after building. The test substitutes item IDs and totals, then checks the real Shell enumerator on a temporary fixture folder. It never queries or empties the user's Recycle Bin.
 
 ```powershell
-powershell.exe -NoProfile -File .\Source\Checks\BinSnapshot.ps1 -Exe .\clicknwin.exe
+powershell.exe -NoProfile -File .\Source\Checks\BinSnapshot.ps1 -Exe .\cliknwin.exe
 ```

@@ -1,1 +1,1 @@
-"""Click’n’Win for Mac."""
+"""cliknwin for Mac."""

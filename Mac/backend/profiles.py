@@ -1,4 +1,4 @@
-"""Click'n'Win v1/2/3 and WinUtil profiles. Only local identifiers are actionable."""
+"""cliknwin v1/2/3 and WinUtil profiles. Only local identifiers are actionable."""
 import json
 import re
 import threading
@@ -83,7 +83,7 @@ def parse(payload):
     elif version == 0 and set(obj) == {"WPFInstall"}:
         choices = ["winutil:" + x for x in _strings(obj["WPFInstall"])]
     else:
-        raise ValueError("Expected Click’n’Win v1–3 or WinUtil JSON")
+        raise ValueError("Expected cliknwin v1–3 or WinUtil JSON")
     if not choices or len(choices) > 1000 or len(set(choices)) != len(choices):
         raise ValueError("Empty profile or repeated choices")
     labels = settings.labels()

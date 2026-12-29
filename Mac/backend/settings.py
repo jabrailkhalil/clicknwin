@@ -205,6 +205,11 @@ def _valid_value(value):
         isinstance(value, str) and len(value) < 256 and "\0" not in value)
 
 
+def _same_value(a, b):
+    # In Python 0 == False. macOS stores them as distinct plist types.
+    return type(a) is type(b) and a == b
+
+
 def _write(key, value):
     opt = _pref(key)
     if key == "app-theme":
@@ -229,15 +234,15 @@ def _set_and_verify(before, after):
             touched.append(key)
         observed = _read(after)
         for key in after:
-            if observed[key] != after[key]:
+            if not _same_value(observed[key], after[key]):
                 raise RuntimeError("macOS did not confirm: " + _pref(key).title)
     except Exception as error:
         failures = []
         for key in reversed(touched):
             try:
-                if _read([key])[key] == after[key]:
+                if _same_value(_read([key])[key], after[key]):
                     _write(key, before[key])
-                if _read([key])[key] != before[key]:
+                if not _same_value(_read([key])[key], before[key]):
                     failures.append(key)
             except Exception:
                 failures.append(key)
@@ -279,7 +284,7 @@ def apply(values, *, backup=None, choices=None):
             after[key] = opt.on if enabled else opt.off
         for key, code in choices.items():
             wanted = _choices[key].variants[code]
-            if raw[key] == wanted and type(raw[key]) is type(wanted):
+            if _same_value(raw[key], wanted):
                 continue
             if not _valid_value(raw[key]):
                 raise ValueError("Unsupported preference: " + _choices[key].title)
@@ -294,8 +299,10 @@ def apply(values, *, backup=None, choices=None):
         except Exception:
             # A fully rolled-back write must not erase the last successful
             # transaction. Keep the new backup if rollback was incomplete.
-            if prior is not None and _read(before) == before:
-                atomic_write(target, prior)
+            if prior is not None:
+                current = _read(before)
+                if all(_same_value(current[k], before[k]) for k in before):
+                    atomic_write(target, prior)
             raise
 
 
@@ -309,15 +316,16 @@ def _undo(preview, backup=None):
         if (not isinstance(before, dict) or not isinstance(after, dict)
                 or before.keys() != after.keys() or not before.keys() <= (_options.keys() | _choices.keys())
                 or not all(_valid_value(v) for v in before.values())
-                or any(v not in (_choices[k].variants.values() if k in _choices
-                                 else (_options[k].on, _options[k].off)) for k, v in after.items())):
+                or any(not any(_same_value(v, valid) for valid in
+                               (_choices[k].variants.values() if k in _choices
+                                else (_options[k].on, _options[k].off))) for k, v in after.items())):
             raise ValueError("Invalid settings backup")
         current = _read(before)
-        keys = [k for k in before if current[k] != before[k]]
+        keys = [k for k in before if not _same_value(current[k], before[k])]
         if preview:
             return {"changed": keys}
-        if any(current[k] != after[k] for k in keys) or ("app-theme" in keys and not _manual_theme()):
-            raise ValueError("Preferences were changed outside Click’n’Win. Undo refused.")
+        if any(not _same_value(current[k], after[k]) for k in keys) or ("app-theme" in keys and not _manual_theme()):
+            raise ValueError("Preferences were changed outside cliknwin. Undo refused.")
         result = (_set_and_verify({k: current[k] for k in keys}, {k: before[k] for k in keys})
                   if keys else {"changed": [], "restart": []})
         atomic_json(target, {"before": {}, "after": {}})
@@ -723,6 +731,8 @@ def _read_login_profile(path):
         doc = ET.fromstring(text)
     except ET.ParseError as exc:
         raise ValueError("Invalid login profile") from exc
+    if doc.tag == "startup":
+        raise ValueError("Windows startup entries are machine-specific. Choose a cliknwin app profile.")
     if (doc.tag != "clicknwin" or doc.attrib != {"version": "1"} or not len(doc)
             or any(t.strip() for t in doc.itertext())):
         raise ValueError("Invalid login profile")

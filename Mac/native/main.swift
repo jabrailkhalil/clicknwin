@@ -72,7 +72,7 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRepl
         main.callAsyncJavaScript(code, arguments: [:], in: nil, in: .page) { result in
             switch result {
             case .success(let text):
-                print("ClickNWin", text)
+                print("cliknwin", text)
                 guard ProcessInfo.processInfo.environment["GITHUB_ACTIONS"] == "true" else {
                     self.backend.stop()
                     exit(0)
@@ -156,12 +156,12 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRepl
         }
         let menu = NSMenu()
         let appMenu = NSMenu()
-        let appItem = menu.addItem(withTitle: "Click’n’Win", action: nil, keyEquivalent: "")
+        let appItem = menu.addItem(withTitle: "cliknwin", action: nil, keyEquivalent: "")
         appItem.submenu = appMenu
-        appMenu.addItem(withTitle: ru ? "О программе" : "About Click’n’Win", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+        appMenu.addItem(withTitle: ru ? "О программе" : "About cliknwin", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
         appMenu.addItem(.separator())
-        appMenu.addItem(withTitle: ru ? "Скрыть" : "Hide Click’n’Win", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
-        appMenu.addItem(withTitle: ru ? "Выйти" : "Quit Click’n’Win", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        appMenu.addItem(withTitle: ru ? "Скрыть" : "Hide cliknwin", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+        appMenu.addItem(withTitle: ru ? "Выйти" : "Quit cliknwin", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         let edit = NSMenu(title: ru ? "Правка" : "Edit")
         menu.addItem(withTitle: edit.title, action: nil, keyEquivalent: "").submenu = edit
         for (en, russian, verb, key) in [("Undo","Отменить","undo:","z"), ("Redo","Повторить","redo:","Z"),
@@ -172,14 +172,14 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRepl
         let windows = NSMenu(title: ru ? "Окно" : "Window")
         menu.addItem(withTitle: windows.title, action: nil, keyEquivalent: "").submenu = windows
         windows.addItem(withTitle: ru ? "Закрыть" : "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
-        windows.addItem(withTitle: "Click’n’Win", action: #selector(showMain), keyEquivalent: "1").target = self
+        windows.addItem(withTitle: "cliknwin", action: #selector(showMain), keyEquivalent: "1").target = self
         windows.addItem(withTitle: ru ? "Быстрый поиск" : "Quick Search", action: #selector(showQuick), keyEquivalent: "2").target = self
         NSApp.mainMenu = menu
         status = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        status.button?.image = NSImage(systemSymbolName: "magnifyingglass.circle", accessibilityDescription: "Click’n’Win")
+        status.button?.image = NSImage(systemSymbolName: "magnifyingglass.circle", accessibilityDescription: "cliknwin")
         let tray = NSMenu()
         tray.addItem(withTitle: ru ? "Быстрый поиск" : "Quick Search", action: #selector(showQuick), keyEquivalent: "").target = self
-        tray.addItem(withTitle: "Click’n’Win", action: #selector(showMain), keyEquivalent: "").target = self
+        tray.addItem(withTitle: "cliknwin", action: #selector(showMain), keyEquivalent: "").target = self
         for (id, name) in [("space","FreeSpace"), ("clean",ru ? "Очистка" : "Cleanup"),
                            ("music",ru ? "Плеер" : "Player"), ("tools",ru ? "Таймеры" : "Timers")] {
             let item = tray.addItem(withTitle: name, action: #selector(jump(_:)), keyEquivalent: "")
@@ -198,10 +198,10 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRepl
                           styleMask: [.titled, .closable, .resizable, .miniaturizable],
                           backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
-        window.title = "Click’n’Win"
+        window.title = "cliknwin"
         window.minSize = NSSize(width: 830, height: 530)
         window.center()
-        window.setFrameAutosaveName("ClickNWinMain")
+        window.setFrameAutosaveName("cliknwinMain")
         main = view(false)
         window.contentView = main
         NSApp.servicesProvider = self
@@ -360,19 +360,19 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRepl
     }
 
     func application(_ application: NSApplication, open urls: [URL]) {
-        guard urls.contains(where: { $0.absoluteString == "clicknwin://search" }) else { return }
+        guard urls.contains(where: { ["cliknwin://search", "clicknwin://search"].contains($0.absoluteString) }) else { return }
         if main == nil { launchQuick = true } else { showQuick() }
     }
 
     private func saveShortcut(_ reply: @escaping Reply) {
         let panel = NSSavePanel()
-        panel.nameFieldStringValue = "ClickNWin Search.webloc"
+        panel.nameFieldStringValue = "cliknwin Search.webloc"
         panel.directoryURL = FileManager.default.urls(for: .desktopDirectory, in: .userDomainMask).first
         panel.beginSheetModal(for: window) { answer in
             guard answer == .OK, let url = panel.url else { reply(NSNull(), nil); return }
             guard url.pathExtension.lowercased() == "webloc" else { reply(nil, "Save as .webloc"); return }
             do {
-                let bytes = try PropertyListSerialization.data(fromPropertyList: ["URL": "clicknwin://search"],
+                let bytes = try PropertyListSerialization.data(fromPropertyList: ["URL": "cliknwin://search"],
                                                                format: .xml, options: 0)
                 try bytes.write(to: url, options: .atomic)
                 reply(url.path, nil)

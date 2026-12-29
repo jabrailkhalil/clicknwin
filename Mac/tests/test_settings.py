@@ -122,6 +122,39 @@ class SettingsTest(unittest.TestCase):
         self.assertEqual(s._read(["extensions"]), {"extensions": True})
         self.command.assert_called_with([s._defaults, "export", "-g", "-"])
 
+    def test_choice_roundtrip_keeps_custom_values_and_other_backups(self):
+        self.defaults[s._global]["AppleHighlightColor"] = "0.181 0.2 0.100"
+        self.defaults[s._global]["AppleAccentColor"] = 0
+        initial = s.handle("options", {})["choices"]
+        self.assertIsNone(initial["highlight"]["value"])
+        self.assertEqual(initial["accent"]["value"], "red")
+        self.assertEqual(initial["finder-view"]["value"], "default")
+        chosen = {"highlight": "pink", "accent": "default", "finder-view": "columns", "dock-position": "left"}
+        s.apply({"extensions": True})
+        backup = self.root / "profile.json"
+        result = s.apply({"finder-quit": True}, choices=chosen, backup=backup)
+        change = s.handle("options", {})
+        self.assertEqual(change["undo"], ["extensions"])
+        self.assertEqual({k: opt["value"] for k, opt in change["choices"].items()}, chosen)
+        self.assertNotIn("AppleAccentColor", self.defaults[s._global])
+        self.assertEqual(self.defaults[s._dock]["orientation"], "left")
+        s.undo_backup(backup, result["changed"])
+        self.assertEqual(s.handle("options", {})["choices"], initial)
+        self.assertEqual(self.defaults[s._global]["AppleHighlightColor"], "0.181 0.2 0.100")
+        self.assertIs(type(self.defaults[s._global]["AppleAccentColor"]), int)
+        self.assertTrue(s.snapshot()["extensions"])
+
+    def test_reject_unsafe_choice_and_preserve_external_type_change(self):
+        for choices in ([True], {"dock-position": "abc"}, {"accent": True}, {"hidden": "default"}):
+            with self.assertRaises(ValueError):
+                s.handle("apply", {"values": {}, "choices": choices})
+        self.command.assert_not_called()
+        s.apply({}, choices={"accent": "red"})
+        self.defaults[s._global]["AppleAccentColor"] = False
+        with self.assertRaisesRegex(ValueError, "outside"):
+            s.handle("undo", {"expected": ["accent"]})
+        self.assertIs(self.defaults[s._global]["AppleAccentColor"], False)
+
     def test_external_change_blocks_restore(self):
         s.apply({"taskbar-small": True})
         self.defaults[s._dock]["tilesize"] = 64
@@ -198,6 +231,90 @@ class SettingsTest(unittest.TestCase):
         self.assertFalse(s._login_preview(profile)["changes"])
         with self.assertRaises(ValueError):
             s._login_toggle(path, "different.id", False)
+
+    def test_windows_profile_aliases_ignore_machine_specific_entries(self):
+        profile = self.root / "startup.xml"
+        profile.write_text('<clicknwin version="1"><app id="beam" enabled="1"/>'
+                           '<app id="translate" enabled="0"/><app id="ear" enabled="1"/></clicknwin>')
+        self.assertEqual(s._read_login_profile(profile), {
+            "dev.clickn.softbeam": True, "io.github.jabrailkhalil.clickntranslate": False, "ear": True})
+        profile.write_text('<clicknwin version="1"><app id="beam" enabled="1"/>'
+                           '<app id="dev.clickn.softbeam" enabled="0"/></clicknwin>')
+        with self.assertRaises(ValueError):
+            s._read_login_profile(profile)
+        profile.write_text('<startup version="1"><entry name="Demo"/></startup>')
+        with self.assertRaisesRegex(ValueError, "machine-specific"):
+            s._read_login_profile(profile)
+        self.command.assert_not_called()
+
+    def test_jobs_do_not_expose_secrets_or_treat_daemons_as_session_jobs(self):
+        self.command.side_effect = ["PID\tStatus\tLabel\n123\t0\ttest.agent\n-\t0\ttest.idle"]
+        agent = self.root / "test.plist"
+        agent.write_bytes(plistlib.dumps({"Label": "test.agent", "ProgramArguments": ["demo", "secret"],
+                                          "StartCalendarInterval": {"Hour": 8}}))
+        (self.root / "broken.plist").write_bytes(b"<plist><")
+        (self.root / "idle.plist").write_bytes(plistlib.dumps({"Label": "test.idle"}))
+        with patch.object(s, "_job_dirs", ((self.root, "user"), (self.root, "daemon"))):
+            jobs = s.handle("jobs", {})
+        self.assertEqual(len(jobs), 4)
+        self.assertNotIn("secret", json.dumps(jobs))
+        self.assertEqual([j["state"] for j in jobs], ["running", None, "loaded", None])
+        self.assertTrue(jobs[0]["scheduled"])
+        self.command.assert_called_once_with(["/bin/launchctl", "list"])
+
+    def test_crash_report_is_bounded_and_contains_no_file_contents(self):
+        (self.root / "ignored.txt").touch()
+        for i in range(110):
+            (self.root / f"demo{i}.ips").write_text("secret")
+        with patch.object(s, "_log_dirs", (self.root,)):
+            report = s.handle("report", {"id": "crashes"})
+        self.assertEqual(len(report.splitlines()), 100)
+        self.assertNotIn("ignored", report)
+        self.assertNotIn("secret", report)
+        self.command.assert_not_called()
+
+    def test_overview_allows_unavailable_hardware_fields(self):
+        self.command.side_effect = ["{ sec = 100, usec = 2000 }", "1073741824",
+                                    RuntimeError("unavailable"), "Chip", "4", "23A"]
+        with patch.object(s.time, "time", return_value=125):
+            data = s.handle("overview", {})
+        self.assertEqual(data["uptime"], 25)
+        self.assertEqual(data["model"], "")
+        self.assertEqual(data["memory"], 1073741824)
+        self.assertEqual(data["cpu"], "Chip")
+
+    def test_pkg_review_confirmation_and_no_silent_install(self):
+        pkg = self.root.resolve() / "App ' &.pkg"
+        pkg.write_bytes(b"fixture")
+        self.command.side_effect = ["Publisher", "", ""]
+        preview = s.handle("pkg_review", {"path": str(pkg)})
+        self.assertEqual(preview["signature"], "Publisher")
+        token = preview["token"]
+        with self.assertRaises(ValueError):
+            s.handle("pkg_open", {"token": token, "confirmed": 1})
+        s.handle("pkg_open", {"token": token, "confirmed": True})
+        with self.assertRaises(ValueError):
+            s.handle("pkg_open", {"token": token, "confirmed": True})
+        self.assertEqual([call.args[0] for call in self.command.call_args_list], [
+            ["/usr/sbin/pkgutil", "--check-signature", str(pkg)],
+            ["/usr/sbin/spctl", "--assess", "--type", "install", str(pkg)],
+            ["/usr/bin/open", "-a", "/System/Library/CoreServices/Installer.app", str(pkg)]])
+
+    def test_pkg_block_untrusted_changed_or_expired(self):
+        pkg = self.root.resolve() / "Test.pkg"
+        pkg.write_bytes(b"fixture")
+        self.command.side_effect = ["publisher", RuntimeError("refused"), "publisher", "", "publisher", ""]
+        with self.assertRaises(RuntimeError):
+            s._review_pkg(pkg)
+        token = s._review_pkg(pkg)["token"]
+        pkg.write_bytes(b"swapped file")
+        with self.assertRaises(ValueError):
+            s._open_pkg(token, True)
+        token = s._review_pkg(pkg)["token"]
+        with patch.object(s.time, "monotonic", return_value=s.time.monotonic() + 301), \
+                self.assertRaises(ValueError):
+            s._open_pkg(token, True)
+        self.assertEqual(self.command.call_count, 6)
 
     def test_profile_only_matches_unique_installed_bundles(self):
         profile = self.root / "startup.xml"

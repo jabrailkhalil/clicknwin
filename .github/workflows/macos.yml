@@ -1,4 +1,4 @@
-name: ClickNWin macOS
+name: cliknwin macOS
 on:
   push:
     branches: [macos]
@@ -42,14 +42,14 @@ jobs:
       - name: Install the archive and test WebKit with the installed backend
         if: runner.environment == 'github-hosted'
         run: |
-          test ! -e /Applications/ClickNWin.app
-          ditto -x -k "build/ClickNWin-macOS-$(uname -m).zip" /Applications
-          codesign --verify --deep --strict /Applications/ClickNWin.app
+          test ! -e /Applications/cliknwin.app
+          ditto -x -k "build/cliknwin-macOS-$(uname -m).zip" /Applications
+          codesign --verify --deep --strict /Applications/cliknwin.app
           mkdir -p build/Example/Design
           for name in 'Design System.pdf' 'Design 2026.zip' 'Design overview.docx' 'Design palette.png'; do
             mkfile "$((RANDOM % 25000 + 135))k" "build/Example/$name"
           done
-          /Applications/ClickNWin.app/Contents/MacOS/ClickNWin --smoke
+          /Applications/cliknwin.app/Contents/MacOS/cliknwin --smoke
       - uses: actions/upload-artifact@v4
         if: always() && matrix.arch == 'arm64'
         with:
@@ -58,8 +58,8 @@ jobs:
           if-no-files-found: warn
       - uses: actions/upload-artifact@v4
         with:
-          name: ClickNWin-macOS-${{ matrix.arch }}
-          path: Mac/build/ClickNWin-macOS-*.zip
+          name: cliknwin-macOS-${{ matrix.arch }}
+          path: Mac/build/cliknwin-macOS-*.zip
           if-no-files-found: error
           compression-level: 0
       - name: Test real macOS catalog installs, reinstalls and removal
@@ -70,13 +70,13 @@ jobs:
           HOMEBREW_NO_INSTALL_CLEANUP: '1'
           HOMEBREW_NO_AUTOREMOVE: '1'
           HOMEBREW_NO_ANALYTICS: '1'
-        run: /Applications/ClickNWin.app/Contents/Resources/python/bin/python3 -I -B tests/live_install.py
+        run: /Applications/cliknwin.app/Contents/Resources/python/bin/python3 -I -B tests/live_install.py
       - name: Validate published macOS applications without launching them
         if: "!cancelled() && runner.environment == 'github-hosted' && github.ref == 'refs/heads/macos'"
         env:
           RUNNER_ENVIRONMENT: ${{ runner.environment }}
           GH_TOKEN: ${{ github.token }}
         run: |
-          if test -x /Applications/ClickNWin.app/Contents/Resources/python/bin/python3; then
-            /Applications/ClickNWin.app/Contents/Resources/python/bin/python3 -I -B tests/live_install.py --author
+          if test -x /Applications/cliknwin.app/Contents/Resources/python/bin/python3; then
+            /Applications/cliknwin.app/Contents/Resources/python/bin/python3 -I -B tests/live_install.py --author
           fi

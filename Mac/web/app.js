@@ -85,7 +85,7 @@
   }
   $("#find").onclick=async()=>{
     input.value="";input.placeholder=searchLabel();
-    index=Object.entries(sections).map(([id,[,tags]])=>({id,title:sectionName(id),hint:"Click’n’Win",tags}));
+    index=Object.entries(sections).map(([id,[,tags]])=>({id,title:sectionName(id),hint:"cliknwin",tags}));
     palette.showModal();input.focus();draw();
     const data=await api("profile.options");
     if(!palette.open)return;
@@ -127,7 +127,7 @@
       <div class="card home-profile">
         <div class="item"><b class="grow">${L("Load a profile|Загрузить набор|Profil laden|Charger un profil|Cargar perfil|加载配置")}</b>
         <button data-nav="open">${L("From file|Из файла|Aus Datei|Fichier|Archivo|从文件")}</button><button data-nav="github">GitHub</button></div>
-        <div class="item wrap"><div class="grow"><b>${L("Set up another Mac|Перенос на другой Mac|Auf einen anderen Mac übertragen|Transférer sur un autre Mac|Transferir a otro Mac|迁移到其他 Mac")}</b><p class="muted small">Click’n’Win · JSON</p></div>
+        <div class="item wrap"><div class="grow"><b>${L("Set up another Mac|Перенос на другой Mac|Auf einen anderen Mac übertragen|Transférer sur un autre Mac|Transferir a otro Mac|迁移到其他 Mac")}</b><p class="muted small">cliknwin · JSON</p></div>
         <button data-nav="save">${L("Save settings|Сохранить настройки|Sichern|Enregistrer|Guardar|保存设置")}</button>
         <button data-nav="full">${L("Full profile…|Полный профиль…|Komplettes Profil…|Profil complet…|Perfil completo…|完整配置…")}</button></div>
       </div>

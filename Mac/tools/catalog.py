@@ -38,6 +38,47 @@ def records(repo, kind, ids):
         offset = start + size + 1
 
 
+MAC_RELEASES = {"ventura": 13, "sonoma": 14, "sequoia": 15, "tahoe": 26, "golden_gate": 27}
+
+
+def verify_platform(item, source):
+    """Audit our snapshot's selectors. A changed stanza needs human review.
+
+    Homebrew Ruby is treated only as text. It is not safe to evaluate that
+    code here. Linux-only restrictions inside on_linux do not apply on macOS.
+    """
+    key = item["id"]
+    if re.search(r"^  depends_on :linux", source, re.M):
+        yield f"{key} looks Linux-only"
+    if item["kind"] == "formula":
+        if not re.search(r"^\s*sha256\b.*\b(?:arm64_sequoia|all):", source, re.M):
+            yield f"{key} lacks a checked Mac or platform-independent bottle"
+    elif not re.search(r"macos|darwin|osx", source, re.I):
+        yield f"{key} verify macOS support"
+    minimum = re.search(r"^  depends_on macos: :(\w+)", source, re.M)
+    major = MAC_RELEASES.get(minimum[1], 0) if minimum else 0
+    if item.get("minMac") != (f"{major}.0" if major > 13 else None):
+        yield f"{key} verify minimum macOS version"
+    allowed = re.search(r"^  depends_on macos: \[([^\]]*)\]", source, re.M)
+    versions = sorted(v for name, v in MAC_RELEASES.items() if allowed and ":" + name in allowed[1])
+    if versions != item.get("macVersions", []):
+        yield f"{key} verify allowed macOS versions"
+    arm = None
+    if re.search(r"^  (?:on_macos do\n(?:    .*\n|\n)*?    )?depends_on arch: :arm64", source, re.M):
+        arm = 13
+    elif re.search(r"^    on_tahoe :or_newer do\n(?:      .*\n|\n)*?      depends_on arch: :arm64", source, re.M):
+        arm = 26
+    if arm != item.get("armFrom") or (not arm and "depends_on arch: :arm64" in source):
+        yield f"{key} verify Apple Silicon restriction"
+    if re.search(r"^  depends_on arch: :x86_64", source, re.M):
+        yield f"{key} verify Intel restriction"
+    rosetta = "requires_rosetta" in source
+    conditional = rosetta and "on_ventura :or_older do" in source
+    if (item.get("rosetta", False) != (rosetta and not conditional)
+            or item.get("rosettaThrough") != (13 if conditional else None)):
+        yield f"{key} verify Rosetta requirement"
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("casks", type=Path)
@@ -54,6 +95,7 @@ def main():
         items = {x["id"]: x for x in catalog if x["kind"] == kind}
         for key, source in records(repo, kind, items):
             item = items.pop(key)
+            errors.extend(verify_platform(item, source))
             disabled = re.findall(r'^\s*disable! date: "([\d-]+)"', source, re.M)
             if any(date.fromisoformat(d) <= date.today() for d in disabled):
                 errors.append(f"{key} disabled upstream")

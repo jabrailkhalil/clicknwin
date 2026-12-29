@@ -61,8 +61,9 @@ class StoreTests(unittest.TestCase):
         self.assertEqual(store.resolve("msstore:9NKSQGP7F2NH"), "whatsapp")
         self.assertEqual(store.resolve("package:GitHub.cli"), "gh")
         for key in ("beam", "translate"):
-            self.assertEqual(store.resolve("app:" + key), key)
-            self.assertEqual(store.resolve("brew:" + key), key)
+            expected = key if key in store.CATALOG else None
+            self.assertEqual(store.resolve("app:" + key), expected)
+            self.assertEqual(store.resolve("brew:" + key), expected)
         for token in ("app:cent", "app:rgb", "package:node",
                       "brew:app:chrome", "wrong/github", "--help", "", "GitHub.Desktop", None):
             self.assertIsNone(store.resolve(token))
@@ -287,7 +288,7 @@ class StoreTests(unittest.TestCase):
 
     def test_author_catalog_matches_release_pins(self):
         for (key, arch), spec in author._PINNED.items():
-            row = store.CATALOG[key]
+            row = store._ALL_ITEMS[key]
             self.assertEqual(row["kind"], "github")
             for label in ("repo", "version", "bundle"):
                 self.assertEqual(row[label], getattr(spec, label))
@@ -337,7 +338,7 @@ class StoreTests(unittest.TestCase):
         with patch.object(author, "run", side_effect=["com.apple.quarantine", "0081;timestamp;gh;"]) as run:
             author._quarantine("download.zip")
             self.assertEqual(run.call_count, 2)
-        with patch.object(author, "run", side_effect=["", "", "0081;timestamp;ClickNWin;"]) as run:
+        with patch.object(author, "run", side_effect=["", "", "0081;timestamp;cliknwin;"]) as run:
             author._quarantine("download.zip")
             self.assertEqual(run.call_args_list[1].args[0][1:3], ["-w", "com.apple.quarantine"])
         with patch.object(author, "run", side_effect=["com.apple.quarantine", "0041;approved;gh;"]):

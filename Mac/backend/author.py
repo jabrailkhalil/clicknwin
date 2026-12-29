@@ -124,7 +124,7 @@ def _quarantine(path):
     # gh does not always add a download marker. Never strip existing attributes.
     tool = "/usr/bin/xattr"
     if _Q not in run([tool, path]).splitlines():
-        value = f"0081;{int(time.time()):08x};ClickNWin;{uuid.uuid4()}"
+        value = f"0081;{int(time.time()):08x};cliknwin;{uuid.uuid4()}"
         run([tool, "-w", _Q, value, path])
     flags = run([tool, "-p", _Q, path]).partition(";")[0]
     if not re.fullmatch(r"[a-fA-F0-9]{4,8}", flags) or int(flags, 16) & 0x41 != 1:

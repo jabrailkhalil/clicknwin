@@ -343,7 +343,7 @@
         copy.onclick = async () => { if(await api('native.copy',{text:pre.textContent}))toast(done()); };
         exportBtn.onclick = async () => {
           const text=pre.textContent;
-          const path = await pick('save', 'ClickNWin-' + id + '.txt');
+          const path = await pick('save', 'cliknwin-' + id + '.txt');
           if (path) { await api('tools.saveText',{path,text}); toast(path); }
         };
       };
@@ -513,7 +513,7 @@
       }
     };
     saveBtn.onclick = async () => {
-      const path = await pick('save','clicknwin-startup.xml');
+      const path = await pick('save','cliknwin-startup.xml');
       if (!path) return;
       const r = await call('startup_save',{path});
       toast(save() + ' · ' + r.saved + ' · ' + skipped() + ' · ' + r.skipped);

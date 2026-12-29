@@ -14,7 +14,7 @@ import subprocess
 import sys
 import time
 
-RESOURCES = Path("/Applications/ClickNWin.app/Contents/Resources")
+RESOURCES = Path("/Applications/cliknwin.app/Contents/Resources")
 FORMULAE = ("tree", "duf", "hyperfine")
 CASKS = ("keepingyouawake", "maccy", "rectangle")
 
@@ -32,7 +32,7 @@ def guard(author):
             "Live checks are restricted to the macos branch on a GitHub-hosted Mac.")
     require(sys.flags.isolated and sys.flags.dont_write_bytecode and
             Path(sys.executable).resolve().parent == RESOURCES / "python/bin",
-            "Use the installed ClickNWin.app Python with -I -B.")
+            "Use the installed cliknwin.app Python with -I -B.")
     require(platform.machine() in ("arm64", "x86_64"), "Unexpected Mac architecture")
     require(bool(os.getenv("GH_TOKEN")) == author, "Only the author check should receive GH_TOKEN")
 
@@ -81,13 +81,15 @@ def candidates(store, prefix):
     require(inventory["brew"] and not inventory["issue"], "Homebrew inventory failed: " + inventory["issue"])
     used = set(inventory["installed"]) | set(inventory["missing"]) | set(inventory["conflicts"])
     for key in FORMULAE:
-        if key not in used and not any(os.path.lexists(prefix / folder / key)
-                                       for folder in ("Cellar", "bin", "opt")):
+        if key in store.CATALOG and key not in used and not any(
+                os.path.lexists(prefix / folder / key) for folder in ("Cellar", "bin", "opt")):
             formula = key
             break
     else:
         raise RuntimeError("No unused test formula")
     for key in CASKS:
+        if key not in store.CATALOG:
+            continue
         item = store.CATALOG[key]
         targets = [prefix / "Caskroom" / key, Path("/Applications") / item["app"],
                    Path.home() / "Applications" / item["app"]]

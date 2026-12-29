@@ -14,8 +14,10 @@ BUNDLES = (".app", ".framework", ".bundle", ".photoslibrary", ".backupbundle",
            ".imovielibrary", ".photolibrary", ".aplibrary", ".vmwarevm", ".pvm",
            ".utm", ".appex", ".qlgenerator", ".pkg", ".wdgt", ".scptd", ".workflow")
 
-DATA = (Path.home() / "Library/Application Support/ClickNWin" if sys.platform == "darwin"
-        else Path(tempfile.gettempdir()) / "ClickNWin-test")
+_support = Path.home() / "Library/Application Support"
+# Keep prior profiles, undo snapshots and package history in place.
+DATA = ((_support / "ClickNWin" if (_support / "ClickNWin").is_dir() else _support / "cliknwin")
+        if sys.platform == "darwin" else Path(tempfile.gettempdir()) / "cliknwin-test")
 if DATA.is_symlink():
     raise RuntimeError("Unsafe application data directory")
 DATA.mkdir(mode=0o700, parents=True, exist_ok=True)

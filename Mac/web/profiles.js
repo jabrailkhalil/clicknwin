@@ -142,7 +142,7 @@
       const payload={values:Object.fromEntries(enable),ids:[...apps]};
       if(mode==="export"||mode==="remember"){
         const mine=mode==="remember";
-        const path=mine?"":await pick("save","ClickNWin.json");if(!mine&&!path)return;
+        const path=mine?"":await pick("save","cliknwin.json");if(!mine&&!path)return;
         if(mine&&meta.mine&&!await ask(title(),L(presetNames.mine),saveText()))return;
         toast(await api("profile.save",{...payload,mine,path}));
         if(mine)go("profiles",{mode:"mine"});

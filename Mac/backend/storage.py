@@ -139,7 +139,7 @@ function run(argv) {
             row.bundle !== target.bundle || row.path !== target.path ||
             row.exe !== target.exe || row.name !== target.name) continue
         if (!row.started || !row.bundle || /^com\.apple\./i.test(row.bundle) ||
-            /clicknwin/i.test(row.bundle) || app.isTerminated) break
+            /clic?knwin/i.test(row.bundle) || app.isTerminated) break
         return JSON.stringify({requested: Boolean(app.terminate)})
     }
     if (target) throw new Error("Application changed. Refresh the list.")
@@ -170,8 +170,8 @@ def _resident():
 
 def _ours(record):
     return (record.get("pid") in (os.getpid(), os.getppid()) or
-            "clicknwin" in str(record.get("bundle")).casefold() or
-            PurePosixPath(record.get("path") or "").name.casefold() == "clicknwin.app")
+            any(key in str(record.get("bundle")).casefold() for key in ("cliknwin", "clicknwin")) or
+            PurePosixPath(record.get("path") or "").name.casefold() in ("cliknwin.app", "clicknwin.app"))
 
 
 def _closable(record):

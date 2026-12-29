@@ -39,7 +39,7 @@
     index:"Index your home folder for Quick Search on launch|При запуске индексировать домашнюю папку для быстрого поиска|Benutzerordner beim Start indizieren|Indexer le dossier personnel au lancement|Indexar la carpeta personal al abrir|启动时为个人文件夹建立索引",
     hotkey:"Global Quick Search shortcut · ⌃⌥Space|Быстрый поиск из любого приложения · ⌃⌥Пробел|Globale Suche · ⌃⌥Space|Recherche globale · ⌃⌥Espace|Búsqueda global · ⌃⌥Espacio|全局搜索 · ⌃⌥空格",
     keep:"Keep Quick Search open when switching apps|Оставлять поиск открытым при смене окна|Suche offen lassen|Garder la recherche ouverte|Mantener la búsqueda abierta|切换应用时保留搜索窗口",
-    login:"Open Click’n’Win at login|Запускать Click’n’Win при входе|Beim Anmelden öffnen|Ouvrir à la connexion|Abrir al iniciar sesión|登录时打开",
+    login:"Open cliknwin at login|Запускать cliknwin при входе|Beim Anmelden öffnen|Ouvrir à la connexion|Abrir al iniciar sesión|登录时打开",
     pinned:"Keep the main window on top|Главное окно поверх других окон|Fenster im Vordergrund|Toujours au premier plan|Siempre encima|置顶主窗口"
   };
   page("options",async root=>{
@@ -48,7 +48,7 @@
       <input type="checkbox" class="pref-switch" data-option="${key}" ${data[key]?"checked":""}></label>`).join("")}</div>
       <div class="card row wrap"><b class="grow">${sectionName("search")}</b>
         ${button("shortcut",L("Save search shortcut…|Создать ярлык поиска…|Suchverknüpfung sichern…|Créer un raccourci de recherche…|Crear acceso a la búsqueda…|创建搜索快捷方式…"))}</div>
-      <div class="card"><h2>Click’n’Win · macOS 0.1.0</h2>
+      <div class="card"><h2>cliknwin · macOS 0.1.0</h2>
       <p class="muted">${L("Check for Mac releases with GitHub CLI.|Проверка релизов для Mac через GitHub CLI.|Mit GitHub CLI nach Updates suchen.|Rechercher les versions Mac via GitHub CLI.|Buscar versiones de Mac con GitHub CLI.|通过 GitHub CLI 检查 Mac 版本。")}</p>
       <div class="row">${button("check",L("Check for updates|Проверить обновления|Updates suchen|Vérifier|Buscar actualizaciones|检查更新"))}
       ${button("releases","GitHub ↗","link")}</div><p id="version"></p></div>`;
@@ -115,7 +115,7 @@
     const use=(id,key)=>button(id,t(key||id));
     root.innerHTML=`<div class="card"><div class="row wrap">${use("file")}${use("folder")}${button("many",t("rename"))}</div>
       <pre class="selected"></pre>
-      <p class="muted small">Finder → ${L("Services|Службы|Dienste|Services|Servicios|服务")} → Click’n’Win</p></div>
+      <p class="muted small">Finder → ${L("Services|Службы|Dienste|Services|Servicios|服务")} → cliknwin</p></div>
       <div class="card"><div class="toolbar">${button("copy",L("Copy path|Копировать путь|Pfad kopieren|Copier le chemin|Copiar ruta|复制路径"))}${use("reveal")}${button("terminal","Terminal")}${use("locks")}${use("search")}</div>
       <div class="row wrap">${button("space","FreeSpace")}${button("duplicates",sectionName("duplicates"))}${button("folders",sectionName("folders"))}${use("merge")}${use("undo")}</div>
       <pre class="report" hidden></pre></div>
@@ -165,7 +165,7 @@
       <input type="number" value="30" min="1" max="1440" style="width:88px">${L("min|мин|Min.|min|min|分钟")}
       ${button("start",L("Start|Запустить|Start|Démarrer|Iniciar|开始"),"primary")}</div>
       <div class="timer-status"></div>
-      <p class="small">${L("Quitting Click’n’Win cancels both timers.|При выходе из Click’n’Win оба таймера отменяются.|Beenden löscht beide Timer.|Quitter annule les deux minuteries.|Salir cancela ambos temporizadores.|退出会取消两个计时器。")}</p></div>
+      <p class="small">${L("Quitting cliknwin cancels both timers.|При выходе из cliknwin оба таймера отменяются.|Beenden löscht beide Timer.|Quitter annule les deux minuteries.|Salir cancela ambos temporizadores.|退出会取消两个计时器。")}</p></div>
       <div class="card"><h2>${t("rename")}</h2><div class="toolbar">${button("choose",chooseText())}
         <input class="grow find" placeholder="${L("Find|Найти|Suchen|Rechercher|Buscar|查找")}">
         <input class="grow replace" placeholder="${L("Replace with|Заменить на|Ersetzen|Remplacer|Sustituir|替换")}">

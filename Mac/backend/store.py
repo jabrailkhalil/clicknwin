@@ -52,15 +52,17 @@ def _compatible(item, version, cpu, rosetta):
     return True
 
 
+_CPU = author.architecture() if sys.platform == "darwin" else platform.machine()
+
+
 def _catalog_for_mac(all_items):
     # Portable unit tests only exercise catalog logic. common.run independently
     # rejects platform commands outside macOS.
     if sys.platform != "darwin":
         return all_items
     version = tuple(map(int, platform.mac_ver()[0].split(".")[:2]))
-    cpu = author.architecture()
-    rosetta = platform.machine() != cpu or Path("/Library/Apple/usr/libexec/oah/libRosettaRuntime").is_file()
-    return {key: item for key, item in all_items.items() if _compatible(item, version, cpu, rosetta)}
+    rosetta = platform.machine() != _CPU or Path("/Library/Apple/usr/libexec/oah/libRosettaRuntime").is_file()
+    return {key: item for key, item in all_items.items() if _compatible(item, version, _CPU, rosetta)}
 
 
 # Read once at startup so search, profile validation, batch actions and updates
@@ -68,7 +70,8 @@ def _catalog_for_mac(all_items):
 _ALL_ITEMS = _catalog()
 CATALOG = _catalog_for_mac(_ALL_ITEMS)
 _WINDOWS = {i["windows"].casefold(): i["id"] for i in CATALOG.values() if "windows" in i}
-_ALIASES = {"chrome": "google-chrome", "edge": "microsoft-edge", "firefox": "firefox"}
+_ALIASES = {name: key for name, key in (("chrome", "google-chrome"), ("edge", "microsoft-edge"),
+                                        ("firefox", "firefox")) if key in CATALOG}
 _BUNDLES = {i["bundle"].casefold(): i["id"] for i in CATALOG.values() if "bundle" in i}
 _APP_NAMES = {(i.get("app") or i.get("pkg_app") or i["name"] + ".app").casefold(): i["id"]
               for i in CATALOG.values() if i["id"] != "firefox@esr"
@@ -148,7 +151,9 @@ def _brew():
     if sys.platform != "darwin":
         return None
     # Don't accidentally use a legacy Intel prefix on Apple Silicon.
-    path = "/opt/homebrew/bin/brew" if platform.machine() == "arm64" else "/usr/local/bin/brew"
+    if _CPU != platform.machine():
+        return None  # Translated host. Avoid cross-architecture installs.
+    path = "/opt/homebrew/bin/brew" if _CPU == "arm64" else "/usr/local/bin/brew"
     return path if Path(path).is_file() and os.access(path, os.X_OK) else None
 
 
@@ -225,8 +230,8 @@ def _bundle(path):
     if stamp != _identity(path) or metadata != _identity(info):
         raise ValueError("App changed during inspection")
     token = hashlib.sha256(repr((path, stamp, metadata, bundle)).encode()).hexdigest()
-    protected = (bundle.lower().startswith("com.apple.") or "clicknwin" in bundle.lower()
-                 or re.sub(r"\W", "", path.stem.lower()) == "clicknwin")
+    protected = (bundle.lower().startswith("com.apple.") or any(s in bundle.lower() for s in ("cliknwin", "clicknwin"))
+                 or re.sub(r"\W", "", path.stem.lower()) in ("cliknwin", "clicknwin"))
     # A quit target in a cask can be shared by multiple releases or apps.
     # In particular, both Codex.app and ChatGPT.app use com.openai.codex.
     by_id = _BUNDLES.get(bundle.casefold())
@@ -601,7 +606,7 @@ def handle(action, args):
                                              "formula_remove", "formula_reinstall", "remove")
                    and isinstance(row.get("time"), str)]
         return dict(inventory, catalog=list(CATALOG.values()), github=bool(author.cli()), favorites=_favorites(),
-                    architecture=platform.machine(), macOS=platform.mac_ver()[0],
+                    architecture=_CPU, macOS=platform.mac_ver()[0],
                     history=history[::-1], ignored=sorted(_ignored()))
     if action == "snapshot":
         return _inventory(_brew())

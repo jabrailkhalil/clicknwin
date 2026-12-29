@@ -1,10 +1,10 @@
 <div align="center">
-  <h1>Click’n’Win for Mac</h1>
+  <h1>cliknwin for Mac</h1>
   <p>macOS 13+ · Apple Silicon and Intel · 334 apps and tools · 6 languages</p>
 
 [**Mac builds**](https://github.com/jabrailkhalil/clicknwin/actions/runs/52624172437) · [Install and build](docs/macOS.md) · [Русский](docs/macOS.ru.md) · [Checksums and search previews](docs/macOS-build.md)
 
-  <img src="docs/mac-home.png" alt="Click’n’Win on Mac" width="100%">
+  <img src="docs/mac-home.png" alt="cliknwin on Mac" width="100%">
 </div>
 
 The macOS branch includes Finder and Dock preferences, profiles, Store, FreeSpace, cleanup and Quick Search. Press **⌘2** to search files, folders and applications. Open Preferences to enable **⌃⌥Space** across apps. The Windows main app and standalone search also share a refreshed search window on this branch.
@@ -13,7 +13,7 @@ The macOS branch includes Finder and Dock preferences, profiles, Store, FreeSpac
 
 <div align="center">
   <img src="Source/Assets/brand.png" alt="" width="84">
-  <h1>Click’n’Win</h1>
+  <h1>cliknwin</h1>
   <strong>One app for Windows 10 and 11</strong>
   <p>Set up your apps, find files and see what fills your drives. Save your choices in one profile for your next PC.</p>
   <p>Windows 11 x64 · Windows 10 x64 · .NET Framework 4.8 · Free · 6 languages</p>
@@ -24,15 +24,15 @@ The macOS branch includes Finder and Dock preferences, profiles, Store, FreeSpac
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/home-dark-en.png">
-  <img alt="Click’n’Win · One app for Windows 10 and 11" src="docs/home-light-en.png" width="100%">
+  <img alt="cliknwin · One app for Windows 10 and 11" src="docs/home-light-en.png" width="100%">
 </picture>
 </div>
 
 ## Windows compatibility
 
-Click’n’Win [checks the Windows build](Source/Platform.cs) at every launch, including when you move the portable folder to another PC. Settings search and setup profiles show compatible options. On import, hover over the skipped count to see which settings were left out.
+cliknwin [checks the Windows build](Source/Platform.cs) at every launch, including when you move the portable folder to another PC. Settings search and setup profiles show compatible options. On import, hover over the skipped count to see which settings were left out.
 
-| Version | Click’n’Win features |
+| Version | cliknwin features |
 | --- | --- |
 | **Windows 10 and 11** | File search, cache cleanup, app removal and updates, and player source exclusions. You can opt in to open a separate search window when typing in Start. |
 | **[Windows 10](Source/FolderIcons.cs)** | Regular folders, ZIP files and File Explorer shortcuts use standalone ICO files. Changing regular folder icons system-wide requires administrator rights. On Windows 10, you can also use small taskbar buttons and show a separate button for each window. |
@@ -45,18 +45,18 @@ Click’n’Win [checks the Windows build](Source/Platform.cs) at every launch, 
 
 | Windows x64 | Pick a format |
 | --- | --- |
-| [**MSI**](https://github.com/jabrailkhalil/clicknwin/releases/latest/download/clicknwin-setup.msi) | Adds Click’n’Win and Search to Start and registers the uninstaller in Windows. Run as a regular user. |
+| [**MSI**](https://github.com/jabrailkhalil/clicknwin/releases/latest/download/clicknwin-setup.msi) | Adds cliknwin and Search to Start and registers the uninstaller in Windows. Run as a regular user. |
 | [**Portable ZIP**](https://github.com/jabrailkhalil/clicknwin/releases/latest/download/clicknwin-portable.zip) | Extract the entire ZIP into a writable folder and run clicknwin.exe. Settings stay in Data. No automatic startup or installer registration. Keep portable.txt beside the app. |
 | [**Offline ZIP**](https://github.com/jabrailkhalil/clicknwin/releases/latest/download/clicknwin-offline.zip) | The extended archive includes installers for Click’n’Translate, Visual C++ and DirectX, plus tools for .NET Framework. Some tasks still require internet access. |
-| [**Search EXE**](https://github.com/jabrailkhalil/clicknwin/releases/latest/download/ClickNWin.Search.exe) | Click’n’Win Search · *.pdf · *.png · *.docx |
+| [**Search EXE**](https://github.com/jabrailkhalil/clicknwin/releases/latest/download/cliknwin.Search.exe) | cliknwin Search · *.pdf · *.png · *.docx |
 
 🌐 The globe menu follows Windows or sets a language manually. New translations are in beta.
 
-### Update Click’n’Win
+### Update cliknwin
 
-Select the download arrow at the top of the window to choose a mode. By default, Click’n’Win checks GitHub at startup and every 6 hours and notifies you of new releases. Automatic mode installs updates and returns to the tray when Click’n’Win is in the tray and Search is closed. Manual mode checks only when you open the update window.
+Select the download arrow at the top of the window to choose a mode. By default, cliknwin checks GitHub at startup and every 6 hours and notifies you of new releases. Automatic mode installs updates and returns to the tray when cliknwin is in the tray and Search is closed. Manual mode checks only when you open the update window.
 
-Portable uses ZIP and installed copies use MSI. Search updates with Click’n’Win. The app verifies the manifest signature, version and SHA-256 before installation.
+Portable uses ZIP and installed copies use MSI. Search updates with cliknwin. The app verifies the manifest signature, version and SHA-256 before installation.
 
 > [!IMPORTANT]
 > Beta with a self-signed certificate. Windows may show an unknown publisher. Verify the download. If antivirus reports a threat, stop and report it.
@@ -71,7 +71,7 @@ Portable uses ZIP and installed copies use MSI. Search updates with Click’n’
 
 Choose browsers, messengers, games and utilities by category, then install your selection together. Check the source of each app in the catalog. Xynapse and Xynapse Light follow separate GitHub releases.
 
-In the development build, [Shifrus](https://clickn.dev/en/shifrus/) is the first pick in Store. Choose **Portable** and a folder. Click’n’Win checks the latest stable Windows ZIP before unpacking it. Firefox integration is optional.
+In the development build, [Shifrus](https://clickn.dev/en/shifrus/) is the first pick in Store. Choose **Portable** and a folder. cliknwin checks the latest stable Windows ZIP before unpacking it. Firefox integration is optional.
 
 On Home, Save settings writes supported Windows settings to JSON. Full profile lets you add apps. Preview changes before importing.
 
@@ -81,15 +81,15 @@ On Home, Save settings writes supported Windows settings to JSON. Full profile l
 
 Install through the catalog to record selected registry changes before and after setup. No always-on registry service. After uninstall, review matching leftovers and back up selected keys before removal.
 
-**PuTTY 0.85 test** · Windows Installer removed all 10 files and 10 registry keys tracked in the MSI. Click’n’Win verified zero remaining from that list. A broader scan could not read one key.
+**PuTTY 0.85 test** · Windows Installer removed all 10 files and 10 registry keys tracked in the MSI. cliknwin verified zero remaining from that list. A broader scan could not read one key.
 
 | MSI | files | keys | left |
 | :--- | ---: | ---: | ---: |
 | PuTTY 0.85 x64 | 10 | 10 | 0 |
 
-> Select Click’n’Win in Uninstaller to remove the MSI edition. Data is kept by default. The optional checkbox recycles user settings, logs and file backups and permanently removes saved startup entries from the registry. It affects shared profiles. Active Windows themes and other apps stay. For Portable, exit and remove only its dedicated folder.
+> Select cliknwin in Uninstaller to remove the MSI edition. Data is kept by default. The optional checkbox recycles user settings, logs and file backups and permanently removes saved startup entries from the registry. It affects shared profiles. Active Windows themes and other apps stay. For Portable, exit and remove only its dedicated folder.
 
-## FreeSpace & Click’n’Win Search
+## FreeSpace & cliknwin Search
 
 Explore drive usage by folder, open a chart segment in Explorer and check the path before moving files to the Recycle Bin. Search accepts wildcards such as `*.pdf`.
 
@@ -97,10 +97,10 @@ Explore drive usage by folder, open a chart segment in Explorer and check the pa
 
 | Windows 11 x64 | *.txt |
 | :--- | ---: |
-| Click’n’Win Search | **0.034 ms** |
+| cliknwin Search | **0.034 ms** |
 | Windows Search (OLE DB) | 13.86 ms |
 
-10,000 files · 100 matches · median of 21 queries on one Windows 11 PC. Warm indexes, no UI. Click’n’Win ran in memory. Windows Search included SQL and OLE DB. Building our index took 22.95 ms separately.
+10,000 files · 100 matches · median of 21 queries on one Windows 11 PC. Warm indexes, no UI. cliknwin ran in memory. Windows Search included SQL and OLE DB. Building our index took 22.95 ms separately.
 
 [Reproduce the test](Source/Checks/SearchBenchmark.ps1) · [JSON](docs/search-benchmark-0.21.0.json) · [FreeSpace / NTFS](docs/freespace-test.md)
 
@@ -108,7 +108,7 @@ Explore drive usage by folder, open a chart segment in Explorer and check the pa
 
 Pick individual folders or change the full set. Customize cursors, shortcut arrows and the taskbar. Create a restore point before replacing system icons.
 
-![Click’n’Win · Color-code your folders](docs/appearance-en.png)
+![cliknwin · Color-code your folders](docs/appearance-en.png)
 
 - **Startup** · Drop a shortcut into Startup. One tray app can run playback controls, taskbar effects and a live index. Disable sign-in launch to keep them off until you start them yourself.
 - **Cleanup** · Review cache sizes first. Downloads and the Recycle Bin require explicit selection. Emptying the bin is permanent. Windows changes and third-party installers can write to the registry even in Portable mode.

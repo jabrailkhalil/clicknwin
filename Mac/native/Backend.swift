@@ -16,7 +16,7 @@ final class Backend {
         let paths = [resources.appendingPathComponent("python/bin/python3").path,
                      "/opt/homebrew/bin/python3", "/usr/local/bin/python3", "/usr/bin/python3"]
         guard let python = paths.first(where: { fm.isExecutableFile(atPath: $0) }) else {
-            throw NSError(domain: "ClickNWin", code: 1, userInfo: [
+            throw NSError(domain: "cliknwin", code: 1, userInfo: [
                 NSLocalizedDescriptionKey: "Install Python 3.9 or newer or Xcode Command Line Tools."])
         }
         process.executableURL = URL(fileURLWithPath: python)
@@ -60,7 +60,7 @@ final class Backend {
     private func lostConnection() {
         let pending = replies
         replies.removeAll()
-        for reply in pending.values { reply(nil, "Click’n’Win worker stopped. Check Python 3.9+ and reopen the app.") }
+        for reply in pending.values { reply(nil, "cliknwin worker stopped. Check Python 3.9+ and reopen the app.") }
     }
 
     func send(_ name: String, _ args: [String: Any], _ reply: @escaping Reply) {

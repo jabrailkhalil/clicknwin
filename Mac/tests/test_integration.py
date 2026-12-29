@@ -193,7 +193,7 @@ class Tools(unittest.TestCase):
 
     def test_bundle_resources(self):
         with (ROOT / "native/Info.plist").open("rb") as f:
-            self.assertEqual(plistlib.load(f)["CFBundleExecutable"], "ClickNWin")
+            self.assertEqual(plistlib.load(f)["CFBundleExecutable"], "cliknwin")
         web = ROOT / "web"
         html = (web / "index.html").read_text(encoding="utf-8")
         for name in re.findall(r'<script src="([^"]+)"', html):

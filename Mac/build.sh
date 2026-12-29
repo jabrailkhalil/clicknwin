@@ -6,7 +6,7 @@ arch="$(uname -m)"
 out="$PWD/build"
 mkdir -p "$out"
 stage="$(mktemp -d "$out/pack.XXXXXX")"
-app="$stage/ClickNWin.app"
+app="$stage/cliknwin.app"
 contents="$app/Contents"
 res="$contents/Resources"
 mkdir -p "$contents/MacOS" "$res/backend" "$res/web/assets" "$stage/AppIcon.iconset"
@@ -40,12 +40,12 @@ done
 iconutil --convert icns -o "$res/AppIcon.icns" "$stage/AppIcon.iconset"
 xcrun swiftc -swift-version 5 -O -target "$arch-apple-macos13.0" -framework AppKit -framework WebKit \
     -framework Carbon -framework CoreServices -framework ServiceManagement -framework UniformTypeIdentifiers \
-    native/*.swift -o "$contents/MacOS/ClickNWin"
+    native/*.swift -o "$contents/MacOS/cliknwin"
 codesign --force --sign - "$app"
 codesign --verify --strict "$app"
-if [[ -e "$out/ClickNWin.app" ]]; then
-    mv "$out/ClickNWin.app" "$stage/Previous.app"
+if [[ -e "$out/cliknwin.app" ]]; then
+    mv "$out/cliknwin.app" "$stage/Previous.app"
 fi
-mv "$app" "$out/ClickNWin.app"
-ditto -c -k --sequesterRsrc --keepParent "$out/ClickNWin.app" "$out/ClickNWin-macOS-$arch.zip"
-shasum -a 256 "$out/ClickNWin-macOS-$arch.zip"
+mv "$app" "$out/cliknwin.app"
+ditto -c -k --sequesterRsrc --keepParent "$out/cliknwin.app" "$out/cliknwin-macOS-$arch.zip"
+shasum -a 256 "$out/cliknwin-macOS-$arch.zip"
