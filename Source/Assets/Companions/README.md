@@ -1,6 +1,6 @@
 # Click’n’Translate companions
 
-Original artwork provided by the author of Click’n’Translate, Pets v18. Click’n’Win uses complete native cells from the companion atlases and the Click preview. The unchanged frame timings are in ActivityArt.cs. Each gesture rests before repeating, and the home page uses a single still image.
+Original artwork provided by the author of Click’n’Translate, Pets v18. cliknwin uses complete native cells from the companion atlases and the Click preview. The unchanged frame timings are in ActivityArt.cs. Each gesture rests before repeating, and the home page uses a single still image.
 
 | File | Companion | Source |
 |---|---|---|

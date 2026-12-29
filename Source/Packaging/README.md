@@ -7,20 +7,20 @@ $src = (Resolve-Path .\Source).Path
 $out = [IO.Directory]::CreateDirectory((Join-Path $PWD 'dist\0.22.0')).FullName
 .\Source\build.ps1 -Destination $out
 .\Source\Standalone\BuildSearch.ps1 -Destination $out
-$version = [Reflection.AssemblyName]::GetAssemblyName("$out\clicknwin.exe").Version.ToString(3)
-wix build "$src\Packaging\ClickNWin.wxs" -arch x64 -d Source=$src -d Output=$out -d Version=$version -o "$out\clicknwin-setup.msi" -intermediateFolder "$out\obj" -pdbtype none
+$version = [Reflection.AssemblyName]::GetAssemblyName("$out\cliknwin.exe").Version.ToString(3)
+wix build "$src\Packaging\cliknwin.wxs" -arch x64 -d Source=$src -d Output=$out -d Version=$version -o "$out\cliknwin-setup.msi" -intermediateFolder "$out\obj" -pdbtype none
 if ($LASTEXITCODE) { throw 'WiX failed' }
 [IO.File]::WriteAllText("$out\version.txt", $version + [char]10, [Text.Encoding]::ASCII)
-$payload = 'clicknwin.exe','ClickNWin.Search.exe','ExplorerTAP.dll','ExplorerTAP-LICENSE.md','ExplorerTAP-2026.4-source.zip','Jepri-Cursors-LICENSE.txt' | ForEach-Object {Join-Path $out $_}
+$payload = 'cliknwin.exe','cliknwin.Search.exe','ExplorerTAP.dll','ExplorerTAP-LICENSE.md','ExplorerTAP-2026.4-source.zip','Jepri-Cursors-LICENSE.txt' | ForEach-Object {Join-Path $out $_}
 $payload += "$src\Packaging\portable.txt"
-Compress-Archive -LiteralPath $payload -DestinationPath "$out\clicknwin-portable.zip"
+Compress-Archive -LiteralPath $payload -DestinationPath "$out\cliknwin-portable.zip"
 ```
 
 The MSI uses a stable upgrade code, a local Programs directory and Start menu shortcuts. The installed marker selects MSI updates. Keep the two package markers separate. Portable reads its own Data directory and never registers an installation on first run. Explicit changes to Windows or third-party installations can affect the machine.
 
 For the full bundle, add a Packages directory with verified Microsoft Visual C++ x86 and x64 redistributables, DirectX June 2010, .NET Framework 4.8.1 web installer, .NET repair tool and the pinned Click’n’Translate installer. Verify distributor signatures, sizes, hashes and redistribution terms before packaging. Use the same portable payload in both ZIP files. Network installers and WinGet can still require a connection.
 
-On a fresh per-user installation, the MSI runs the installed executable once with `--install-login` after the transaction succeeds. It creates the same visible Startup shortcut as the application switch, targeting `clicknwin.exe --background` for the next sign-in. Existing settings, other copies and Windows Startup preferences are respected. Repairs and upgrades skip initialization. Uninstall removes only a matching shortcut. Startup is optional and its failure does not invalidate the installation. The regular first launch retains the same fallback.
+On a fresh per-user installation, the MSI runs the installed executable once with `--install-login` after the transaction succeeds. It creates the same visible Startup shortcut as the application switch, targeting `cliknwin.exe --background` for the next sign-in. Existing settings, other copies and Windows Startup preferences are respected. Repairs and upgrades skip initialization. Uninstall removes only a matching shortcut. Startup is optional and its failure does not invalidate the installation. The regular first launch retains the same fallback.
 
 ## Publishing
 
@@ -28,7 +28,7 @@ Sign the MSI with the same project certificate as the executables. Use the Windo
 
 ```powershell
 .\Source\Checks\Release.ps1 -Directory $out
-.\Source\Checks\Verify.ps1 -Exe "$out\clicknwin.exe"
+.\Source\Checks\Verify.ps1 -Exe "$out\cliknwin.exe"
 ```
 
 Attach the six entries listed in the manifest plus both manifest files to a draft release. Compare every uploaded digest with the local files, then publish the stable tag in the form `v0.22.0`. Verify the latest redirect, manual links and update from an earlier version before distributing further.

@@ -16,20 +16,20 @@ namespace Clicknwin {
         internal const string Releases="https://github.com/jabrailkhalil/clicknwin/releases/";
         const string Pin="AB623BCAB117CF0AC9A0701FE9DF2CA7BFB1DCFFB81A74C7610E20D647AF784E";
         const string Index="SHA256SUMS.txt",Zip="clicknwin-portable.zip",Installer="clicknwin-setup.msi";
-        static readonly string[] Files={"ClickNWin.Search.exe","ExplorerTAP.dll","ExplorerTAP-LICENSE.md","ExplorerTAP-2026.4-source.zip","Jepri-Cursors-LICENSE.txt","clicknwin.exe"};
+        static readonly string[] Files={"cliknwin.Search.exe","ExplorerTAP.dll","ExplorerTAP-LICENSE.md","ExplorerTAP-2026.4-source.zip","Jepri-Cursors-LICENSE.txt","cliknwin.exe"};
         internal static readonly Version Current=typeof(AppRelease).Assembly.GetName().Version;
         internal static string DisplayVersion{get{return Current.ToString(3)+(Current.Revision>0?" preview "+Current.Revision:"");}}
         internal static bool Installed{get{return File.Exists(Path.Combine(Platform.AppDir,"installed.txt"))&&!Platform.Portable;}}
         internal static string Package{get{return Installed?Installer:Zip;}}
         internal static bool OwnInstall(InstalledApp app){
-            return Installed&&app.Msi&&app.Name==Brand.DisplayName&&app.Vendor=="clickn.dev"&&
+            return Installed&&app.Msi&&Brand.IsProduct(app.Name)&&app.Vendor=="clickn.dev"&&
                 String.Equals(app.Folder,Platform.AppDir,StringComparison.OrdinalIgnoreCase);
         }
         static InvalidDataException Invalid(){return new InvalidDataException(L.S("Подпись, версия или содержимое обновления не прошли проверку.","Update signature, version or contents failed verification.","更新签名、版本或内容验证失败。"));}
         static string Hash(byte[] bytes){using(var sha=SHA256.Create())return BitConverter.ToString(sha.ComputeHash(bytes)).Replace("-","");}
         static byte[] Fetch(string uri,int limit){
             var request=(HttpWebRequest)WebRequest.Create(uri);
-            request.UserAgent="ClickNWin/"+Current.ToString(3);request.Timeout=20000;request.ReadWriteTimeout=20000;
+            request.UserAgent="cliknwin/"+Current.ToString(3);request.Timeout=20000;request.ReadWriteTimeout=20000;
             request.MaximumAutomaticRedirections=5;
             using(var response=(HttpWebResponse)request.GetResponse()){
                 if(response.StatusCode!=HttpStatusCode.OK||response.ResponseUri.Scheme!="https"||response.ContentLength>limit)throw Invalid();
@@ -43,7 +43,7 @@ namespace Clicknwin {
         internal static Version Latest(){
             // The public latest URL also works when the anonymous API quota is exhausted.
             var request=(HttpWebRequest)WebRequest.Create(Releases+"latest");
-            request.Method="HEAD";request.UserAgent="ClickNWin/"+Current.ToString(3);
+            request.Method="HEAD";request.UserAgent="cliknwin/"+Current.ToString(3);
             request.Timeout=15000;request.MaximumAutomaticRedirections=4;
             using(var response=(HttpWebResponse)request.GetResponse()){
                 string prefix=Releases+"tag/v",uri=response.ResponseUri.AbsoluteUri;
@@ -72,31 +72,34 @@ namespace Clicknwin {
             if(expected[name]!=Hash(file)||expected["version.txt"]!=Hash(Encoding.ASCII.GetBytes(version.ToString(3)+"\n")))throw Invalid();
         }
         internal static void CheckSearchClosed(string root){
-            var main=Path.Combine(root,"clicknwin.exe");
             using(var self=Process.GetCurrentProcess()){
-                foreach(var p in Process.GetProcessesByName("clicknwin"))using(p){
+                foreach(string file in new[]{Brand.CurrentExe,Brand.PreviousExe})
+                foreach(var p in Process.GetProcessesByName(Path.GetFileNameWithoutExtension(file)))using(p){
                     if(p.Id==self.Id)continue;
                     try{
-                        if(String.Equals(p.MainModule.FileName,main,StringComparison.OrdinalIgnoreCase))
-                            throw new IOException(L.S("Закройте дополнительные окна Click’n’Win и Search и повторите обновление.","Close other Click’n’Win and Search windows and retry the update.","请关闭其他 Click’n’Win 和搜索窗口，然后重试更新。"));
+                        if(String.Equals(p.MainModule.FileName,Path.Combine(root,file),StringComparison.OrdinalIgnoreCase))
+                            throw new IOException(L.S("Закройте дополнительные окна cliknwin и Search и повторите обновление.","Close other cliknwin and Search windows and retry the update.","请关闭其他 cliknwin 和搜索窗口，然后重试更新。"));
                     }catch(InvalidOperationException){}catch(System.ComponentModel.Win32Exception){}
                 }
             }
-            var path=Path.Combine(root,"ClickNWin.Search.exe");
+            foreach(string file in new[]{Brand.SearchExe,Brand.PreviousSearchExe,"ClickNSearch.exe"})
+                CheckLauncherClosed(Path.Combine(root,file));
+        }
+        static void CheckLauncherClosed(string path){
             if(!File.Exists(path))return;
             Platform.EnsureNormal(path);
             try{using(File.Open(path,FileMode.Open,FileAccess.Read,FileShare.None)){}}
             catch(IOException){
                 throw new IOException(L.S("Закройте отдельное окно Search и повторите обновление.","Close the standalone Search window and retry the update.","请关闭独立搜索窗口，然后重试更新。"));
             }
-            foreach(var p in Process.GetProcessesByName("ClickNWin.Search"))using(p){
+            foreach(var p in Process.GetProcessesByName(Path.GetFileNameWithoutExtension(path)))using(p){
                 try{if(String.Equals(p.MainModule.FileName,path,StringComparison.OrdinalIgnoreCase))
                     throw new IOException(L.S("Закройте отдельное окно Search и повторите обновление.","Close the standalone Search window and retry the update.","请关闭独立搜索窗口，然后重试更新。"));}
                 catch(InvalidOperationException){}catch(System.ComponentModel.Win32Exception){}
             }
         }
         static void ValidateSet(string root,Version version){
-            foreach(var name in new[]{"clicknwin.exe","ClickNWin.Search.exe"}){
+            foreach(var name in new[]{"cliknwin.exe","cliknwin.Search.exe"}){
                 var path=Path.Combine(root,name);Platform.EnsureNormal(path);
                 if(!File.Exists(path)||new Version(FileVersionInfo.GetVersionInfo(path).FileVersion)!=version)throw Invalid();
             }
@@ -194,7 +197,7 @@ namespace Clicknwin {
                 var stage=new DirectoryInfo(Platform.AppDir);
                 if(stage.Name!=".clicknwin-update"||stage.Parent==null)throw Invalid();
                 string root=stage.Parent.FullName;
-                string exe=Path.Combine(root,"clicknwin.exe");
+                string exe=Path.Combine(root,"cliknwin.exe");
                 if(Hash(Read(exe,48000000))!=Hash(Read(Platform.Exe,48000000)))throw Invalid();
                 bool installed=File.Exists(Path.Combine(root,"installed.txt"))&&!File.Exists(Path.Combine(root,"portable.txt"));
                 string name=installed?Installer:Zip;

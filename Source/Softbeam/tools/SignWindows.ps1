@@ -48,9 +48,9 @@ if ($tool.Name -ne 'signtool.exe' -or $toolSig.Status -ne 'Valid' -or $toolSig.S
 if ($Mode -eq 'Check') { return }
 
 $target = Get-Item -LiteralPath $File
-$name = if ($Product -eq 'ClickNWin') { 'clicknwin.exe' } else { 'Softbeam.exe' }
+$name = if ($Product -eq 'ClickNWin') { 'cliknwin.exe' } else { 'Softbeam.exe' }
 $project = if ($Product -eq 'ClickNWin') { 'https://github.com/jabrailkhalil/clicknwin' } else { 'https://softbeam.clickn.dev/' }
-$displayName = if ($Product -eq 'ClickNWin') { "Click’n’Win" } else { $Product }
+$displayName = if ($Product -eq 'ClickNWin') { "cliknwin" } else { $Product }
 if ($target.Name -cne $name -or $target.VersionInfo.ProductName -cne $displayName -or
     ($target.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
     throw "Expected the actual $name build."

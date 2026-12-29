@@ -8,7 +8,7 @@ using System.Windows.Controls;
 
 namespace Clicknwin {
     internal partial class Shell {
-        internal static string UpdateTitle{get{return L.S("Обновление Click’n’Win","Update Click’n’Win","更新 Click’n’Win");}}
+        internal static string UpdateTitle{get{return L.S("Обновление cliknwin","Update cliknwin","更新 cliknwin");}}
         static string UpdateFile(string key){return Path.Combine(Platform.UserStore,key+".txt");}
         static string UpdateSetting(string key){
             try{var path=UpdateFile(key);if(File.Exists(path)&&new FileInfo(path).Length<100)return File.ReadAllText(path).Trim();}catch(Exception){}
@@ -251,9 +251,9 @@ namespace Clicknwin {
             dialog.Body.Children.Add(status);
             var labels=new[]{L.S("Автоматически","Automatic","自动"),L.S("Уведомлять","Notify me","通知我"),L.S("Вручную","Manual","手动")};
             var hints=new[]{
-                L.S("Когда Click’n’Win в трее и Search закрыт, обновление установится в фоне. Настройки сохранятся.",
-                    "Updates install in the background when Click’n’Win is in the tray and Search is closed. Your settings are kept.",
-                    "Click’n’Win 位于托盘且搜索已关闭时，自动在后台安装更新并保留设置。"),
+                L.S("Когда cliknwin в трее и Search закрыт, обновление установится в фоне. Настройки сохранятся.",
+                    "Updates install in the background when cliknwin is in the tray and Search is closed. Your settings are kept.",
+                    "cliknwin 位于托盘且搜索已关闭时，自动在后台安装更新并保留设置。"),
                 L.S("Проверяем при запуске и каждые 6 часов. Установка только по кнопке «Обновить».",
                     "Checks at startup and every 6 hours. Select Update to install.",
                     "启动时及每 6 小时检查一次。点击更新后才会安装。"),
@@ -266,9 +266,9 @@ namespace Clicknwin {
             Action refresh=()=>{
                 int selected=Array.IndexOf(keys,UpdateMode());
                 hint.Text=selected==0&&!StayInTray()
-                    ? L.S("Для автоматической установки включите «Сворачивать Click’n’Win в трей» в разделе «Автозагрузка».",
-                        "For automatic installation, enable Keep Click’n’Win in the tray in Startup.",
-                        "如需自动安装，请在启动设置中启用将 Click’n’Win 最小化到托盘。")
+                    ? L.S("Для автоматической установки включите «Сворачивать cliknwin в трей» в разделе «Автозагрузка».",
+                        "For automatic installation, enable Keep cliknwin in the tray in Startup.",
+                        "如需自动安装，请在启动设置中启用将 cliknwin 最小化到托盘。")
                     : hints[selected];
                 for(int i=0;i<3;i++){
                     StoreSelection(buttons[i],selected==i);
@@ -292,7 +292,7 @@ namespace Clicknwin {
             refresh();
             var strip=V.Box(options,"Card",10,3);strip.Margin=V.M(16,0);
             dialog.Body.Children.Add(strip);dialog.Body.Children.Add(hint);
-            var components=V.Text(L.S("Один пакет обновляет Click’n’Win, Search и удаление программ.","Click’n’Win, Search and Uninstaller update together.","Click’n’Win、搜索和卸载程序将一起更新。"),13,"Ink",true);
+            var components=V.Text(L.S("Один пакет обновляет cliknwin, Search и удаление программ.","cliknwin, Search and Uninstaller update together.","cliknwin、搜索和卸载程序将一起更新。"),13,"Ink",true);
             components.Margin=V.M(0,9);dialog.Body.Children.Add(components);
             Version target=null;
             bool saveOnly=false;
@@ -366,13 +366,13 @@ namespace Clicknwin {
         }
         void RemoveSelf(InstalledApp app){
             if(busy||!AppRelease.OwnInstall(app))return;
-            var sheet=new Sheet(this,RemovalTitle,L.S("Закрыть Click’n’Win и удалить установленную копию?","Close and uninstall Click’n’Win?","关闭并卸载 Click’n’Win？"));
+            var sheet=new Sheet(this,RemovalTitle,L.S("Закрыть cliknwin и удалить установленную копию?","Close and uninstall cliknwin?","关闭并卸载 cliknwin？"));
             string title=L.S("Удалить также настройки, историю и резервные копии","Also remove settings, history and backups","同时删除设置、历史记录和备份");
             var clear=Choice(title,false);V.Name(clear,"uninstall-user-data",title);
             sheet.Body.Children.Add(clear);
             var note=V.Text("",13,"Muted");note.Margin=V.M(6,0);sheet.Body.Children.Add(note);
             Action describe=()=>note.Text=Marked(clear)?
-                L.S("Файлы профиля всех обычных копий Click’n’Win попадут в корзину. Копии записей автозагрузки в реестре будут удалены безвозвратно. Откат по этим данным станет недоступен. Настройки Windows, активные темы и другие приложения сохранятся.",
+                L.S("Файлы профиля всех обычных копий cliknwin попадут в корзину. Копии записей автозагрузки в реестре будут удалены безвозвратно. Откат по этим данным станет недоступен. Настройки Windows, активные темы и другие приложения сохранятся.",
                 "Profile files shared by non-portable copies go to the Recycle Bin. Startup backups in the registry are permanently deleted. You lose rollback from these records. Windows settings, active themes and other apps stay.",
                 "所有非便携版本共享的配置文件将移至回收站。注册表中的启动项备份将永久删除，无法再用它们还原。Windows 设置、当前主题及其他应用将保留。"):
                 L.S("При повторной установке настройки, отчёты и резервные копии будут доступны.","Your settings, reports and backups will be available if you reinstall.","重新安装时仍可使用设置、报告和备份。");

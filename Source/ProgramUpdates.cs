@@ -273,7 +273,7 @@ namespace Clicknwin {
                         var line=V.Grid(44,-1,0);line.Margin=new Thickness(14,10,12,10);
                         string name=saved==null?id:saved.Name;
                         V.At(line,saved==null||saved.Image==null?PackageArt.Logo(id,name):InstalledIcon(saved.Image));
-                        var label=V.Stack(OneLine(name,14,"Ink",true),OneLine(saved==null?L.S("Скрыто в Click’n’Win","Hidden in Click’n’Win","在 Click’n’Win 中隐藏"):id,12,"Muted"));
+                        var label=V.Stack(OneLine(name,14,"Ink",true),OneLine(saved==null?L.S("Скрыто в cliknwin","Hidden in cliknwin","在 cliknwin 中隐藏"):id,12,"Muted"));
                         label.Margin=new Thickness(0,0,9,0);label.ToolTip=id;V.At(line,label,1);
                         var restore=V.Btn(L.S("Вернуть","Restore","恢复"),()=>SetIgnored(id,false));
                         V.Name(restore,"unignore-"+id,restore.Content+" · "+name);V.At(line,restore,2);
@@ -350,7 +350,7 @@ namespace Clicknwin {
                 var skip=V.Btn(L.S("Игнорировать","Ignore","忽略"),()=>SetIgnored(item.Id,true));
                 update.VerticalAlignment=skip.VerticalAlignment=VerticalAlignment.Center;
                 skip.Margin=new Thickness(7,0,0,0);V.Name(skip,"ignore-"+item.Id,skip.Content+" · "+item.Name);
-                skip.ToolTip=L.S("Скрыть все версии в Click’n’Win. Вернуть можно в списке игнорируемых.","Hide all versions here. Restore from Ignored.","隐藏所有版本，可在已忽略列表恢复。");V.At(row,skip,4);
+                skip.ToolTip=L.S("Скрыть все версии в cliknwin. Вернуть можно в списке игнорируемых.","Hide all versions here. Restore from Ignored.","隐藏所有版本，可在已忽略列表恢复。");V.At(row,skip,4);
                 if(stack.Children.Count>0)stack.Children.Add(V.Rule());stack.Children.Add(row);
             }
             sync();

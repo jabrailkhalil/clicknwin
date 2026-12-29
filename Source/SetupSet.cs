@@ -58,7 +58,7 @@ namespace Clicknwin {
                 int skipped;
                 var ids=ProgramProfiles.ReadText(text,out skipped);
                 return new SetupSet(L.T("Список программ")+(skipped>0?L.T(" · пропущено ")+skipped:""),new string[0],ids);
-            }catch(SerializationException){throw new InvalidDataException(L.T("Не удалось прочитать файл. Выберите набор Click’n’Win или список программ WinUtil в формате JSON."));}
+            }catch(SerializationException){throw new InvalidDataException(L.T("Не удалось прочитать файл. Выберите набор cliknwin или список программ WinUtil в формате JSON."));}
         }
         static SetupSet Read(Stream input){
             using(var data=new MemoryStream()){

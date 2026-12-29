@@ -6,7 +6,7 @@ if(!$Destination){$Destination=Split-Path $root -Parent}
 $framework=Join-Path ([Environment]::GetFolderPath('Windows')) 'Microsoft.NET\Framework64\v4.0.30319'
 $compiler=Join-Path $framework 'csc.exe'
 [void][IO.Directory]::CreateDirectory($Destination)
-$output=[IO.Path]::GetFullPath((Join-Path $Destination 'ClickNWin.Search.exe'))
+$output=[IO.Path]::GetFullPath((Join-Path $Destination 'cliknwin.Search.exe'))
 $argsCsc=@('/nologo','/target:winexe','/platform:x64','/optimize+','/warn:4','/codepage:65001',"/out:$output",
     "/resource:$root\messages.json,messages.json","/resource:$root\europe.json,europe.json","/resource:$root\Theme.xaml,theme.xaml",
     "/win32manifest:$root\app.manifest","/win32icon:$PSScriptRoot\Search.ico")

@@ -1,6 +1,6 @@
 ﻿# Run in a fresh Windows PowerShell -STA process. No network or real user profile.
 [CmdletBinding()]
-param([string]$Exe=(Join-Path $PSScriptRoot '..\..\clicknwin.exe'))
+param([string]$Exe=(Join-Path $PSScriptRoot '..\..\cliknwin.exe'))
 $ErrorActionPreference='Stop'
 Add-Type -AssemblyName WindowsBase,PresentationCore,PresentationFramework,System.Xaml
 $a=[Reflection.Assembly]::LoadFrom((Resolve-Path -LiteralPath $Exe).Path)

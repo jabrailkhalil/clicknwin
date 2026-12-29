@@ -62,8 +62,14 @@ namespace Clicknwin {
                 if(args.Length==0||args.Length==1&&args[0]==Shell.TrayCommand){
                     // Upgrade only an existing folder command for this executable.
                     // Explorer integration is optional and must not prevent startup.
+                    try{ShellCommands.UpgradePaths();}
+                    catch(Exception ex){Trace.TraceWarning("Menu commands: "+ex.Message);}
                     try{ContextMenu.RefreshFolderVerb();}
                     catch(Exception ex){Trace.TraceWarning("Folder command: "+ex.Message);}
+                    foreach(var folder in new[]{Environment.SpecialFolder.Programs,Environment.SpecialFolder.DesktopDirectory}){
+                        try{FindLink.UpgradePersonalTools(Environment.GetFolderPath(folder));}
+                        catch(Exception ex){Trace.TraceWarning("Tool shortcut: "+ex.Message);}
+                    }
                     return Shell.RunMain(app,args.Length!=0);
                 }
                 bool removal=args.Length==1&&args[0]=="--uninstall";

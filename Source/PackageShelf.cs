@@ -285,8 +285,8 @@ namespace Clicknwin {
                 case Shifrus:return "шифрус privacy приватность трекеры фильтр трекеров защита от слежки tracker blocking firefox windows";
                 case Ide:return Author+" xynapse ide synopsys xenops ксенопс синопс";
                 case Light:return Author+" xynapse light synopsys xenops ксенопс синопс школа школьник обучение python javascript typescript c++ sqlite html учеба school classroom école educación";
-                case Finder:return "clicknwin search поиск файлов и папок find files folders 电脑搜索";
-                case Host:return "clicknwin click and win кликивин настройка windows";
+                case Finder:return "cliknwin clicknwin search поиск файлов и папок find files folders 电脑搜索";
+                case Host:return "cliknwin clicknwin click and win кликивин настройка windows";
                 case Translate:return TrayApp.ById("translate").SearchText;
                 case Beam:return TrayApp.ById("beam").SearchText;
                 case "7zip.7zip":return "7 зип 7зип zip rar архивы архиватор сжатие распаковка archiver compression";

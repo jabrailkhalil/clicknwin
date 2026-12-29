@@ -18,7 +18,7 @@ namespace Clicknwin {
         }
         internal static bool Active{get{return Signal("Ready",false);}}
         internal static bool InTray{get{return Signal("Fallback",false);}}
-        static readonly LoginComponent Startup=new LoginComponent(Link,Arguments,L.T("Музыка на панели задач · Click’n’Win"));
+        static readonly LoginComponent Startup=new LoginComponent(Link,Arguments,L.T("Музыка на панели задач · cliknwin"));
         internal static bool Linked(string file,bool current){return Startup.Linked(file,current);}
         internal static bool Login(){return Startup.Login()||ServiceLogin.Has("music")&&ServiceLogin.Enabled;}
         internal static bool OlderCopy {get{return Active&&Linked(Link,false)&&!Linked(Link,true);}}

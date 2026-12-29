@@ -8,7 +8,7 @@ using Microsoft.Win32;
 
 namespace Clicknwin {
     internal static class TrayStartup {
-        const string Managed="clicknwin",Scheduled="Планировщик",Windows="Windows";
+        const string Managed=Brand.DisplayName,Scheduled="Планировщик",Windows="Windows";
         internal static string Folder=Environment.GetFolderPath(Environment.SpecialFolder.Startup);
         static string Link(TrayApp app){return Path.Combine(Folder,"clicknwin-"+app.Id+".lnk");}
         static string Args(TrayApp app){return "--tray-open "+app.Id;}
@@ -110,7 +110,7 @@ namespace Clicknwin {
                         bool approved=Approved("StartupFolder",Path.GetFileName(file));
                         foreach(var item in data){
                             if(String.Equals(file,Link(item.App),StringComparison.OrdinalIgnoreCase) && command==Args(item.App)
-                                && String.Equals(Path.GetFileName(target),"clicknwin.exe",StringComparison.OrdinalIgnoreCase)){
+                                && Brand.IsExecutable(Path.GetFileName(target))){
                                 item.ExistingLink=file;
                                 if(approved && File.Exists(target) && item.Startup==null)item.Startup=Managed;
                             }else if(item.App.Accepts(target)){
@@ -132,7 +132,7 @@ namespace Clicknwin {
                 if(!RegisteredTask(info,on))throw new IOException(L.T("Задача MiniBin изменилась."));
             }else{
                 if(on){
-                    if(ServiceLogin.OptedOut)throw new IOException(L.S("Включите «Запускать вместе с Windows» для Click’n’Win в начале страницы.","Enable Click’n’Win at sign-in at the top of the page.","请在页面顶部启用 Click’n’Win 随 Windows 启动。"));
+                    if(ServiceLogin.OptedOut)throw new IOException(L.S("Включите «Запускать вместе с Windows» для cliknwin в начале страницы.","Enable cliknwin at sign-in at the top of the page.","请在页面顶部启用 cliknwin 随 Windows 启动。"));
                     if(!info.Installed)throw new IOException(L.T("Сначала установите ")+app.Name+".");
                     if(!info.IsStore&&!info.Builtin)app.Remember(info.Path);
                 }

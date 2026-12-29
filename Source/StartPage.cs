@@ -51,7 +51,7 @@ namespace Clicknwin {
             var import=V.Grid(-1,0,0);import.Margin=new Thickness(16,10,16,10);
             V.At(import,V.Text(L.T("Загрузить набор"),14,"Ink",true));
             var file=V.Btn(L.T("Из файла"),()=>{
-                string path=FileChoice(L.T("Набор Click’n’Win или список программ"),L.T("Набор JSON|*.json"));
+                string path=FileChoice(L.T("Набор cliknwin или список программ"),L.T("Набор JSON|*.json"));
                 if(path!=null)Review(SetupSet.Load(path));
             });
             V.Name(file,"home-file",L.T("Загрузить набор из файла JSON"));V.At(import,file,1);
@@ -61,7 +61,7 @@ namespace Clicknwin {
             body.Children.Add(V.Box(custom));
         }
         void HomeGuide(){
-            var sheet=new Sheet(this,L.T("Как пользоваться Click’n’Win"),null,true);
+            var sheet=new Sheet(this,L.T("Как пользоваться cliknwin"),null,true);
             var intro=V.Grid(76,-1);intro.Margin=V.M(0,12);
             V.At(intro,ActivityArt.Create(false));V.At(intro,V.Text(GuideText("home"),14),1);sheet.Body.Children.Add(intro);
             foreach(var item in new[]{

@@ -98,6 +98,7 @@ try{
     $apps=$a.GetType('Clicknwin.TrayApp')
     $profile=$a.GetType('Clicknwin.StartupProfile')
     RedirectTestField $tray 'Folder' $dir
+    RedirectTestField ($a.GetType('Clicknwin.StartupList')) 'User' $key
     RedirectTestField ($a.GetType('Clicknwin.Platform')) 'UserStore' $dir
     RedirectTestField $apps 'Paths' ('HKEY_CURRENT_USER\'+$base+'\TrayPaths')
     $shared=$a.GetType('Clicknwin.ServiceLogin')
@@ -107,7 +108,7 @@ try{
     $shortcuts=New-Object -ComObject WScript.Shell
     $testLink=$shortcuts.CreateShortcut($startupFile)
     if($testLink.Arguments -cne '--background' -or $testLink.TargetPath -ine $a.Location){throw 'Wrong MSI login target'}
-    $testLink.TargetPath=[IO.Path]::Combine($dir,'other','clicknwin.exe')
+    $testLink.TargetPath=[IO.Path]::Combine($dir,'other','cliknwin.exe')
     $testLink.Save()
     $shared.GetMethod('RemoveOwnLogin',$st).Invoke($null,$null)
     if(![IO.File]::Exists($startupFile) -or $shared.GetMethod('InitializeDefaults',$st).Invoke($null,$null)){throw 'Foreign login lost'}
@@ -115,6 +116,44 @@ try{
     $testLink.Save()
     $shared.GetMethod('RemoveOwnLogin',$st).Invoke($null,$null)
     if([IO.File]::Exists($startupFile) -or $shared.GetMethod('InitializeDefaults',$st).Invoke($null,$null)){throw 'Login restored after removal'}
+    # A previous release wrote the shared tray link under another name. Simulate
+    # its removal by MSI, keeping both folder and StartupApproved in the test area.
+    $platform=$a.GetType('Clicknwin.Platform')
+    $appDirField=$platform.GetField('AppDir',$st);$exeField=$platform.GetField('Exe',$st)
+    $originalDir=$appDirField.GetValue($null);$originalExe=$exeField.GetValue($null)
+    $prior=[IO.Path]::Combine($dir,'ClickNWin.lnk')
+    $priorExe=[IO.Path]::Combine($dir,'ClickNWin.exe')
+    $newExe=[IO.Path]::Combine($dir,'cliknwin.exe')
+    $state=$key.CreateSubKey('Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\StartupFolder')
+    try{
+        $appDirField.SetValue($null,$dir);$exeField.SetValue($null,$newExe)
+        $upgrade=$shared.GetMethod('UpgradeLogin',$st)
+        $upgrade.Invoke($null,$null)
+        if([IO.File]::Exists($startupFile)){throw 'Removed login was recreated'}
+        $early=$shortcuts.CreateShortcut($prior)
+        $early.TargetPath=[IO.Path]::Combine($dir,'portable','ClickNWin.exe');$early.Arguments='--background';$early.Save()
+        $before=(Get-FileHash -LiteralPath $prior).Hash
+        $upgrade.Invoke($null,$null)
+        if($before -ne (Get-FileHash -LiteralPath $prior).Hash -or [IO.File]::Exists($startupFile)){throw 'Adopted a portable copy'}
+        $early.TargetPath=$priorExe;$early.Arguments='--find';$early.Save()
+        $upgrade.Invoke($null,$null)
+        if($shortcuts.CreateShortcut($prior).Arguments -ne '--find' -or [IO.File]::Exists($startupFile)){throw 'Changed a different command'}
+        $early.Arguments='--background';$early.Save()
+        $disabled=[byte[]]::new(12);$disabled[0]=3
+        $state.SetValue('ClickNWin.lnk',$disabled,[Microsoft.Win32.RegistryValueKind]::Binary)
+        $upgrade.Invoke($null,$null)
+        if([IO.File]::Exists($startupFile) -or $shared.GetProperty('Enabled',$st).GetValue($null) -or
+            $shortcuts.CreateShortcut($prior).TargetPath -ine $newExe){throw 'Disabled login did not stay disabled'}
+        $state.DeleteValue('ClickNWin.lnk')
+        $upgrade.Invoke($null,$null);$upgrade.Invoke($null,$null)
+        if([IO.File]::Exists($prior) -or !$shared.GetProperty('Enabled',$st).GetValue($null) -or
+            $shortcuts.CreateShortcut($startupFile).TargetPath -ine $newExe){throw 'Failed to upgrade old tray login'}
+        $shared.GetMethod('RemoveOwnLogin',$st).Invoke($null,$null)
+        'PASS renamed tray target, disabled login retained, portable and foreign commands untouched'
+    }finally{
+        $state.Dispose();$appDirField.SetValue($null,$originalDir);$exeField.SetValue($null,$originalExe)
+        [IO.File]::Delete($prior)
+    }
     $shared.GetMethod('Configure',$st).Invoke($null,@($true))
     'PASS installer login in tray, removal checks exact target and preserves other copies'
     $portable=$a.GetType('Clicknwin.Platform').GetField('Portable',$st).GetValue($null)
@@ -171,7 +210,7 @@ try{
     foreach($f in $fields){$f.Field.SetValue($null,$f.Old)}
     $classes.Dispose();$key.Dispose()
     $user.DeleteSubKeyTree($base,$false)
-    foreach($name in 'test.xml','download.part','sample.txt','clicknwin-beam.lnk',"Click’n’Win.lnk",'background-services.txt','Softbeam.exe'){
+    foreach($name in 'test.xml','download.part','sample.txt','clicknwin-beam.lnk',"cliknwin.lnk",'background-services.txt','Softbeam.exe'){
         $p=[IO.Path]::Combine($dir,$name)
         if([IO.Path]::GetDirectoryName($p) -eq $dir -and [IO.File]::Exists($p)){[IO.File]::Delete($p)}
     }

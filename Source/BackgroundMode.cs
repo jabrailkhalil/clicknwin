@@ -90,7 +90,7 @@ namespace Clicknwin {
             var art=Brand.Mark(28);art.HorizontalAlignment=HorizontalAlignment.Left;V.At(row,art);
             bool enabled=false;string error=null;
             try{enabled=ServiceLogin.Enabled;}catch(Exception e){error=e.Message;}
-            string login=L.S("Запускать Click’n’Win вместе с Windows","Start Click’n’Win at sign-in","随 Windows 启动 Click’n’Win");
+            string login=L.S("Запускать cliknwin вместе с Windows","Start cliknwin at sign-in","随 Windows 启动 cliknwin");
             string state=enabled?L.S("Включено","Enabled","已启用"):L.S("Выключено","Disabled","已禁用");
             string why=L.S("Рекомендуем для поиска, плеера и оформления панели.","Recommended for search, playback controls and the taskbar.","建议开启以支持搜索、播放控件和任务栏。");
             var help=OneLine(state+" · "+why,12,"Muted");help.ToolTip=error??why;
@@ -117,7 +117,7 @@ namespace Clicknwin {
         }
         FrameworkElement TrayOptions(){
             var panel=new StackPanel();
-            string title=L.S("Сворачивать Click’n’Win в трей","Keep Click’n’Win in the tray","将 Click’n’Win 最小化到托盘");
+            string title=L.S("Сворачивать cliknwin в трей","Keep cliknwin in the tray","将 cliknwin 最小化到托盘");
             string hint=L.S("Крестик свернёт окно в трей. Правый клик по значку открывает быстрые действия и «Выход».",
                 "Closing the window hides it in the tray. Right-click for shortcuts and Exit.","关闭窗口时最小化到托盘。右键访问快捷操作和退出。");
             bool index=false;string loginError=null;
@@ -155,6 +155,7 @@ namespace Clicknwin {
             using(var signal=new EventWaitHandle(false,EventResetMode.AutoReset,channel,out first)){
                 if(!first){if(!hidden)signal.Set();return 0;}
                 string startupError=null;
+                try{ServiceLogin.UpgradeLogin();}catch(Exception e){startupError=e.Message;HostError(Brand.DisplayName,e);}
                 if(!hidden&&!Platform.Portable)try{ServiceLogin.InitializeDefaults();}catch(Exception e){startupError=e.Message;HostError(Brand.DisplayName,e);}
                 var win=new Shell(null);
                 app.MainWindow=win;Resident=win;

@@ -154,7 +154,7 @@ namespace Clicknwin {
                 if(!info.Installed || info.Builtin || (info.Automatic&&!unified) || list.Any(x=>x.TrayId==app.Id ||
                     (x.Family!=null&&x.Family==app.Family)||app.Accepts(x.Path)))continue;
                 list.Add(new StartupRow{Name=app.Name,Group="Known",TrayId=app.Id,Entry=app.Id,
-                    Source=unified?L.S("Через Click’n’Win","Via Click’n’Win","通过 Click’n’Win"):L.T("Из раздела «Программы»"),Path=info.Path,On=unified});
+                    Source=unified?L.S("Через cliknwin","Via cliknwin","通过 cliknwin"):L.T("Из раздела «Программы»"),Path=info.Path,On=unified});
             }
             ReadSource(()=>PackageImages(list));
             return list.ToArray();

@@ -96,7 +96,7 @@ namespace Clicknwin {
                 if(Sheet.Confirm(this,L.T("Остановить таймер?"),old.Description+".",L.T("Остановить")) && old==planned)CancelTimer();
                 return;
             }
-            var w=new Sheet(this,f.Title,L.T("Оставьте Click’n’Win открытым или сверните в трей. При выходе из программы таймер отменяется."));
+            var w=new Sheet(this,f.Title,L.T("Оставьте cliknwin открытым или сверните в трей. При выходе из программы таймер отменяется."));
             var choice=new RadioButton{Content=V.Text(L.T("Выключить компьютер"),14),IsChecked=true,Margin=V.M(0,4)};
             var restart=new RadioButton{Content=V.Text(L.T("Перезагрузить компьютер"),14),Margin=V.M(0,14)};
             V.Name(choice,"timer-off",L.T("Выключить компьютер"));V.Name(restart,"timer-restart",L.T("Перезагрузить компьютер"));

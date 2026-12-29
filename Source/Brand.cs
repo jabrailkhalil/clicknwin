@@ -8,20 +8,38 @@ using Icon=System.Drawing.Icon;
 
 namespace Clicknwin {
     internal static class Brand {
-        internal const string DisplayName="Click’n’Win";
+        internal const string DisplayName="cliknwin";
         internal const string LegacyName="Click'n'Win";
+        internal const string PriorName="Click’n’Win";
+        internal const string CurrentExe=DisplayName+".exe",PreviousExe="clicknwin.exe";
+        internal const string SearchExe=DisplayName+".Search.exe",PreviousSearchExe="ClickNWin.Search.exe";
+        internal static readonly string[] Names={DisplayName,PriorName,LegacyName,"ClickNWin","Click and Win"};
+        internal static bool IsProduct(string name){
+            return Array.Exists(Names,value=>String.Equals(value,name,StringComparison.OrdinalIgnoreCase));
+        }
+        internal static bool IsExecutable(string name){
+            return String.Equals(name,CurrentExe,StringComparison.OrdinalIgnoreCase)||
+                   String.Equals(name,PreviousExe,StringComparison.OrdinalIgnoreCase);
+        }
+        // A missing executable in this very bundle can be the result of an upgrade.
+        // A second copy in a different folder (or still present) belongs to its owner.
+        internal static bool ReplacedExecutable(string target){
+            var old=System.IO.Path.Combine(Platform.AppDir,PreviousExe);
+            return String.Equals(System.IO.Path.GetFileName(Platform.Exe),CurrentExe,StringComparison.OrdinalIgnoreCase)&&
+                   String.Equals(target,old,StringComparison.OrdinalIgnoreCase)&&!System.IO.File.Exists(old);
+        }
         internal const string SearchName="Search";
         internal const string Translator="Click’n’Translate";
         // Reuse an existing installation's shortcuts and restore records without creating duplicates.
         internal static string StartupLink(string folder,string suffix){
-            foreach(string prefix in new[]{DisplayName,LegacyName,"ClickNWin"}){
+            foreach(string prefix in Names){
                 string existing=System.IO.Path.Combine(folder,prefix+suffix);
                 if(System.IO.File.Exists(existing))return existing;
             }
             return System.IO.Path.Combine(folder,DisplayName+suffix);
         }
         internal static string StartGroup(string programs){
-            foreach(string previous in new[]{DisplayName,LegacyName,"Click and Win","ClickNWin"})
+            foreach(string previous in Names)
                 if(System.IO.Directory.Exists(System.IO.Path.Combine(programs,previous)))return previous;
             return DisplayName;
         }

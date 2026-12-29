@@ -46,13 +46,13 @@ namespace Clicknwin {
             if(on)settings.Add("on");
             Choices.Save(Setting,settings);
         }
-        internal static string Title{get{return L.S("Открывать поиск Click’n’Win при вводе в «Пуске»","Open Click’n’Win Search when I type in Start","在开始菜单中输入时打开 Click’n’Win 搜索");}}
+        internal static string Title{get{return L.S("Открывать поиск cliknwin при вводе в «Пуске»","Open cliknwin Search when I type in Start","在开始菜单中输入时打开 cliknwin 搜索");}}
         internal StartSearch(Dispatcher dispatcher,Action<IntPtr,int,int> open){
             this.dispatcher=dispatcher;this.open=open;handler=Changed;
             bool first;
             owner=new EventWaitHandle(false,EventResetMode.AutoReset,@"Local\ClicknWin.StartSearch."+System.Security.Principal.WindowsIdentity.GetCurrent().User.Value,out first);
             try{
-                if(!first)throw new IOException(L.S("Поиск в «Пуске» уже включён в другой копии Click’n’Win.","Start search is active in another copy of Click’n’Win.","另一个 Click’n’Win 实例已启用开始菜单搜索。"));
+                if(!first)throw new IOException(L.S("Поиск в «Пуске» уже включён в другой копии cliknwin.","Start search is active in another copy of cliknwin.","另一个 cliknwin 实例已启用开始菜单搜索。"));
                 hook=SetWinEventHook(Foreground,Foreground,IntPtr.Zero,handler,0,0,0);
                 if(hook==IntPtr.Zero)throw new Win32Exception(Marshal.GetLastWin32Error());
             }catch{owner.Dispose();throw;}
@@ -208,9 +208,9 @@ namespace Clicknwin {
         }
         FrameworkElement StartSearchOption(){
             string title=StartSearch.Title;
-            string hint=L.S("Сначала появится поиск Windows. После короткой паузы Click’n’Win откроет запрос в отдельном окне. Работает, пока приложение открыто или свёрнуто в трей.",
-                "Windows Search appears first. After a short pause, Click’n’Win opens your query in a separate window. Works while the app is open or in the tray.",
-                "Windows 搜索会先出现。短暂停顿后，Click’n’Win 会在单独的窗口中打开查询。应用打开或在托盘中运行时生效。");
+            string hint=L.S("Сначала появится поиск Windows. После короткой паузы cliknwin откроет запрос в отдельном окне. Работает, пока приложение открыто или свёрнуто в трей.",
+                "Windows Search appears first. After a short pause, cliknwin opens your query in a separate window. Works while the app is open or in the tray.",
+                "Windows 搜索会先出现。短暂停顿后，cliknwin 会在单独的窗口中打开查询。应用打开或在托盘中运行时生效。");
             var box=Choice(title,StartSearch.Enabled);
             box.Content=V.Stack(V.Text(title,14,"Ink",true),V.Text(hint,12,"Muted"));
             box.HorizontalContentAlignment=HorizontalAlignment.Stretch;

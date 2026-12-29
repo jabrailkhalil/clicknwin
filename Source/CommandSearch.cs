@@ -38,7 +38,7 @@ namespace Clicknwin {
         SearchResults Match(string input,bool prefixes=true){
             var results=new SearchResults();
             string query=Normalize(input);
-            if(query=="search"||query=="clicknwin search"||query=="click n win search"||
+            if(query=="search"||query=="cliknwin search"||query=="clicknwin search"||query=="click n win search"||
                 query=="поиск файлов"||query=="file search"||query=="find files"||query=="dateisuche"||
                 query=="buscar archivos"||query=="recherche de fichiers"||query=="文件搜索"){
                 results.Apps.Add("find");return results;

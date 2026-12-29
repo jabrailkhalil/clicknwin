@@ -55,7 +55,7 @@ namespace Clicknwin {
         async void ExportSettings(){
             if(busy)return;
             try{
-                var dlg=new Microsoft.Win32.SaveFileDialog{Title=Transfer.Title,Filter=L.T("Набор JSON|*.json"),FileName="ClicknWin-Settings.json",AddExtension=true};
+                var dlg=new Microsoft.Win32.SaveFileDialog{Title=Transfer.Title,Filter=L.T("Набор JSON|*.json"),FileName=Brand.DisplayName+"-Settings.json",AddExtension=true};
                 if(dlg.ShowDialog(this)!=true)return;
                 string path=dlg.FileName;
                 busy=true;EnableControls(false);
@@ -140,7 +140,7 @@ namespace Clicknwin {
             count();if(d.ShowDialog()!=true)return;
             var picked=choices.Where(x=>Marked(x.Value)).Select(x=>x.Key).ToArray();
             if(save){
-                var dlg=new Microsoft.Win32.SaveFileDialog{Title=Transfer.Title,Filter=L.T("Набор JSON|*.json"),FileName="ClicknWin-PC.json",AddExtension=true};
+                var dlg=new Microsoft.Win32.SaveFileDialog{Title=Transfer.Title,Filter=L.T("Набор JSON|*.json"),FileName=Brand.DisplayName+"-PC.json",AddExtension=true};
                 if(dlg.ShowDialog(this)!=true)return;
                 Transfer.Save(dlg.FileName,picked);SetStatus(L.T("Экспортировано")+" · "+picked.Length);return;
             }

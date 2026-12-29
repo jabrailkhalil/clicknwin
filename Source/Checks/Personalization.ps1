@@ -54,9 +54,9 @@ try{
         if($id -eq 'everything' -and ([IO.File]::ReadAllBytes($ini) -join ',') -ne '1,2,3'){throw 'Custom icon lost'}
         Remove-Item -LiteralPath $lnk
         [void]$art.GetMethod('ApplyAt',$flags).Invoke($null,@($info,'blue',$false,$dirs,[string]$ini))
-        if(!(Get-ChildItem -LiteralPath "$base\Start\Click’n’Win" -Filter '*.lnk')){throw 'No Start shortcut'}
+        if(!(Get-ChildItem -LiteralPath "$base\Start\cliknwin" -Filter '*.lnk')){throw 'No Start shortcut'}
         [void]$art.GetMethod('ApplyAt',$flags).Invoke($null,@($info,'blue',$true,$dirs,[string]$ini))
-        if(Get-ChildItem -LiteralPath "$base\Start\Click’n’Win" -Filter '*.lnk'){throw 'Start shortcut not removed'}
+        if(Get-ChildItem -LiteralPath "$base\Start\cliknwin" -Filter '*.lnk'){throw 'Start shortcut not removed'}
         "PASS $id, 6 colors, white outline and filled monochrome, 10 ICO sizes, arguments preserved, exact restore and Start shortcut"
     }
     if($asm.GetManifestResourceNames() -contains 'Everything.zip'){throw 'Legacy search still embedded'}
@@ -126,7 +126,7 @@ try{
     $exeField=$platform.GetField('Exe',$flags);$previousFile=$exeField.GetValue($null)
     try{
         $caseRoot=Join-Path $base 'LocationTest'
-        $exeField.SetValue($null,[string]($caseRoot+'\clicknwin.exe'))
+        $exeField.SetValue($null,[string]($caseRoot+'\cliknwin.exe'))
         [void][IO.Directory]::CreateDirectory($caseRoot+'\Portable')
         $testExe=$caseRoot+'\Portable\Everything64.exe'
         [IO.File]::WriteAllBytes($testExe,[byte[]]@(1,2))

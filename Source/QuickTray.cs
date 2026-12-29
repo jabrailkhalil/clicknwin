@@ -27,7 +27,7 @@ namespace Clicknwin {
             SaveGuideState();
             try{
                 updateBalloon=false;
-                quickIcon.ShowBalloonTip(6000,L.S("Click’n’Win работает в трее","Click’n’Win is in the tray","Click’n’Win 已最小化到托盘"),
+                quickIcon.ShowBalloonTip(6000,L.S("cliknwin работает в трее","cliknwin is in the tray","cliknwin 已最小化到托盘"),
                     L.S("Откройте «Программы» через значок в трее. При установке поддерживаемых приложений мы запомним их новые записи в реестре для проверки при удалении.",
                     "Open Programs from the tray icon. For supported installs, we remember new registry entries so you can check them at uninstall.",
                     "点击托盘图标打开应用页。安装受支持的应用时，我们会记录新增注册表项，方便卸载时核对。"),Forms.ToolTipIcon.Info);
@@ -36,7 +36,7 @@ namespace Clicknwin {
         void EnsureTray(){
             if(quickIcon==null){
                 quickImage=Brand.Tray();
-                quickIcon=new Forms.NotifyIcon{Text=L.T("Click’n’Win · Правый клик — меню"),Icon=quickImage};
+                quickIcon=new Forms.NotifyIcon{Text=L.T("cliknwin · Правый клик — меню"),Icon=quickImage};
                 quickIcon.BalloonTipClicked+=(s,e)=>Dispatcher.BeginInvoke(new Action(()=>{
                     if(quickIcon!=null){RestoreTray();if(updateBalloon){updateBalloon=false;Go("app-updates");}else Go("tray");}
                 }));

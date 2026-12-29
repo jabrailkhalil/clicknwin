@@ -43,13 +43,13 @@ namespace Clicknwin {
             var style=PanelStyle.Read();
             string detail=L.S("Включается при входе в Windows. Значки сохраняют яркость.","Starts at sign-in. Icons stay bright.","登录时启用，保持图标亮度。");
             string basic=L.S("Совместимый режим уменьшает яркость всей панели вместе со значками.","Compatibility mode dims the entire bar, including icons.","兼容模式会同时降低图标和背景的亮度。");
-            if(ServiceLogin.OptedOut)detail=L.S("До выхода из Click’n’Win. Автозагрузка выключена.","Until you quit Click’n’Win. Startup is off.","仅在运行期间生效，自动启动已关闭。");
+            if(ServiceLogin.OptedOut)detail=L.S("До выхода из cliknwin. Автозагрузка выключена.","Until you quit cliknwin. Startup is off.","仅在运行期间生效，自动启动已关闭。");
             bool fallback=modern&&enabled&&!glass;
             Action<bool,bool> apply=(on,useGlass)=>{
                 if(on&&useGlass&&!glass&&!Sheet.Confirm(this,TaskbarEngine.Title,L.S(
-                    "Click’n’Win будет менять фон в Проводнике и запускаться при входе. Компонент оформления может оставаться в Проводнике до выхода из Windows. Подробности в разделе «Об устройстве → Компоненты и лицензии».",
-                    "Click’n’Win changes the background in Explorer and starts at sign-in. The appearance component may stay in Explorer until sign-out. See About this PC → Components and licenses.",
-                    "Click’n’Win 将更改资源管理器中的背景并在登录时启动。外观组件可能会一直保留到注销。详见关于本机中的组件和许可。"),L.T("Включить"))){Render(true);return;}
+                    "cliknwin будет менять фон в Проводнике и запускаться при входе. Компонент оформления может оставаться в Проводнике до выхода из Windows. Подробности в разделе «Об устройстве → Компоненты и лицензии».",
+                    "cliknwin changes the background in Explorer and starts at sign-in. The appearance component may stay in Explorer until sign-out. See About this PC → Components and licenses.",
+                    "cliknwin 将更改资源管理器中的背景并在登录时启动。外观组件可能会一直保留到注销。详见关于本机中的组件和许可。"),L.T("Включить"))){Render(true);return;}
                 RunAction(TaskbarEngine.Title,async()=>new Outcome(await Sta(()=>TaskbarEngine.SwitchMode(on,useGlass))));
             };
             var row=V.Grid(35,-1,0,modern?41:0);row.Margin=new Thickness(13,10,14,10);

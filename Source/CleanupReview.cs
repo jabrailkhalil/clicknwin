@@ -10,9 +10,9 @@ namespace Clicknwin {
         bool ReviewNvidia(CacheSweep item){
             var package=item.Nvidia;
             var w=new Sheet(this,item.Name,
-                L.S("Click’n’Win сверит каждый файл с подписанным установщиком. Если копии отличаются, они останутся на диске.",
-                    "Click’n’Win will compare every file with the signed installer. Any mismatch stops this cleanup.",
-                    "Click’n’Win 会逐个比对已签名安装程序中的文件。如有不同，将保留所有副本。"));
+                L.S("cliknwin сверит каждый файл с подписанным установщиком. Если копии отличаются, они останутся на диске.",
+                    "cliknwin will compare every file with the signed installer. Any mismatch stops this cleanup.",
+                    "cliknwin 会逐个比对已签名安装程序中的文件。如有不同，将保留所有副本。"));
             var size=V.Text(Platform.Size(item.Size)+" · "+L.S("Только распакованные копии","Extracted copies only","仅解压副本"),15,"Ink",true);
             size.Margin=V.M(0,8);w.Body.Children.Add(size);
             var warning=V.Text(L.S("Для переустановки или отката через NVIDIA App может понадобиться интернет. Текущий драйвер и обновление приложения сохранятся.",

@@ -146,7 +146,7 @@ namespace Clicknwin {
             return row;
         }
         void RemoveStartup(StartupRow[] items){
-            var w=new Sheet(this,L.T("Убрать из автозагрузки?"),L.T("Сами приложения останутся на диске. Запись можно вернуть в меню «…» до закрытия Click’n’Win."),true);
+            var w=new Sheet(this,L.T("Убрать из автозагрузки?"),L.T("Сами приложения останутся на диске. Запись можно вернуть в меню «…» до закрытия cliknwin."),true);
             var checks=items.Select(x=>Choice(x.Name+"  ·  "+x.Source,items.Length==1)).ToArray();
             var all=Master("startup-all",on=>{foreach(var b in checks)b.IsChecked=on;});
             if(checks.Length>1){w.Body.Children.Add(all);w.Body.Children.Add(V.Rule());}
@@ -174,7 +174,7 @@ namespace Clicknwin {
         void StartupProfileDialog(bool import){
             RunAction(L.T("Профиль автозагрузки"),async()=>{
                 if(!import){
-                    var save=new SaveFileDialog{FileName="clicknwin-startup.xml",Filter=L.T("Профиль XML|*.xml")};
+                    var save=new SaveFileDialog{FileName=Brand.DisplayName+"-startup.xml",Filter=L.T("Профиль XML|*.xml")};
                     if(save.ShowDialog(this)!=true)return null;
                     string path=save.FileName;await Task.Run(()=>StartupList.ExportProfile(path,startups));
                     return new Outcome(L.T("Состояния личных записей сохранены."));

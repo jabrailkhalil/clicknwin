@@ -12,7 +12,7 @@ namespace Clicknwin {
         // A separate shell identity keeps pinned search shortcuts and the
         // main window in different taskbar groups, despite sharing an EXE.
         // Keep a stable ID for the dedicated Search launcher. Explorer may
-        // still resolve the old ID to the original clicknwin.exe Start entry.
+        // still resolve the old ID to the original cliknwin.exe Start entry.
         const string Identity="ClicknWin.Search.Desktop";
         const string LegacyIdentity="ClicknWin.Tools.FileSearch";
         // Prefer the matching standalone binary from this bundle. A single-file
@@ -20,12 +20,12 @@ namespace Clicknwin {
         internal static string Target {
             get{
                 string self=typeof(Program).Assembly.Location;
-                string tool=Path.Combine(Platform.AppDir,"ClickNWin.Search.exe");
+                string tool=Path.Combine(Platform.AppDir,Brand.SearchExe);
                 if(String.Equals(self,tool,StringComparison.OrdinalIgnoreCase)||!File.Exists(tool))return self;
                 try{
                     Platform.EnsureNormal(tool);
                     var assembly=System.Reflection.AssemblyName.GetAssemblyName(tool);
-                    if(assembly.Name=="ClickNWin.Search"&&assembly.Version==typeof(Program).Assembly.GetName().Version)return tool;
+                    if(assembly.Name=="cliknwin.Search"&&assembly.Version==typeof(Program).Assembly.GetName().Version)return tool;
                 }catch(IOException){}catch(UnauthorizedAccessException){}catch(BadImageFormatException){}
                 return self;
             }
@@ -83,7 +83,8 @@ namespace Clicknwin {
         const int SearchResource=32512; // RT_GROUP_ICON emitted by both C# search launchers
         static bool Dedicated(string exe){
             string name=Path.GetFileName(exe);
-            return name.Equals("ClickNWin.Search.exe",StringComparison.OrdinalIgnoreCase)||
+            return name.Equals(Brand.PreviousSearchExe,StringComparison.OrdinalIgnoreCase)||
+                   name.Equals(Brand.SearchExe,StringComparison.OrdinalIgnoreCase)||
                    name.Equals("ClickNSearch.exe",StringComparison.OrdinalIgnoreCase);
         }
         static string SearchResourcePath(string exe){
@@ -192,16 +193,60 @@ namespace Clicknwin {
         }
         // Only rename links created by our own pin/desktop action. A foreign
         // Search.lnk, installer links and Windows' private pin store are never replaced.
-        static void UpgradeSearchLink(string folder,string link){
+        static System.Collections.Generic.IEnumerable<string> PreviousLabels(bool uninstall){
+            foreach(string brand in Brand.Names){
+                if(uninstall){if(brand!=Brand.DisplayName)yield return brand+" Uninstaller";}
+                else{yield return "Search ("+brand+")";yield return brand+" Search";}
+            }
+            if(!uninstall){yield return "Click’n’Search";yield return "Search (Click’n’Search)";}
+        }
+        static string ShortcutTarget(string path){
+            var current=(StartupList.IShellLinkW)new StartupList.ShellLink();
+            try{
+                ((IPersistFile)current).Load(path,0);
+                var target=new StringBuilder(32768);
+                current.GetPath(target,target.Capacity,IntPtr.Zero,4);
+                return Environment.ExpandEnvironmentVariables(target.ToString());
+            }finally{Marshal.FinalReleaseComObject(current);}
+        }
+        static bool PreviousTool(string target,bool uninstall){
+            if(Brand.ReplacedExecutable(target))return true;
+            if(!uninstall)foreach(string old in new[]{Brand.PreviousSearchExe,"ClickNSearch.exe"}){
+                var path=Path.Combine(Platform.AppDir,old);
+                if(String.Equals(path,target,StringComparison.OrdinalIgnoreCase)&&!File.Exists(path))return true;
+            }
+            return false;
+        }
+        static void UpgradeToolLink(string folder,string link,string exe,string command,string identity,bool uninstall){
             if(File.Exists(link))return;
-            foreach(string name in new[]{"Search (Click’n’Win)","Click’n’Win Search","Click'n'Win Search","Click’n’Search","Search (Click’n’Search)"}){
+            foreach(string name in PreviousLabels(uninstall)){
                 string old=Path.Combine(folder,name+".lnk");
                 if(!File.Exists(old))continue;
                 Platform.EnsureNormal(old);
                 try{
-                    if(!OwnedLink(old,Switch,Identity))continue;
+                    if(!OwnedLink(old,command,identity))continue;
+                    string target=ShortcutTarget(old);
+                    if(!String.Equals(target,exe,StringComparison.OrdinalIgnoreCase)&&!PreviousTool(target,uninstall))continue;
                     File.Move(old,link);return;
                 }catch(COMException){}catch(InvalidCastException){}
+            }
+        }
+        internal static void UpgradePersonalTools(string folder){
+            if(String.IsNullOrEmpty(folder)||!Directory.Exists(folder))return;
+            foreach(bool uninstall in new[]{true,false}){
+                string command=uninstall?"--uninstall":Switch;
+                string identity=uninstall?"ClicknWin.Tools.Uninstaller":Identity;
+                string label=uninstall?Brand.DisplayName+" Uninstaller":Brand.SearchName;
+                string link=Path.Combine(folder,label+".lnk");
+                string exe=uninstall?Platform.Exe:Target;
+                UpgradeToolLink(folder,link,exe,command,identity,uninstall);
+                Platform.EnsureNormal(link);
+                if(!uninstall&&File.Exists(link)&&!OwnedLink(link,command,identity))
+                    link=Path.Combine(folder,"Search 2.lnk");
+                if(!File.Exists(link))continue;
+                Platform.EnsureNormal(link);
+                if(OwnedLink(link,command,identity)&&PreviousTool(ShortcutTarget(link),uninstall))
+                    CreateTool(folder,exe,Platform.UserStore,uninstall);
             }
         }
         static bool SearchDescription(string path){
@@ -242,7 +287,7 @@ namespace Clicknwin {
             if(!File.Exists(exe)||!Directory.Exists(folder))throw new FileNotFoundException();
             string stage=Path.Combine(folder,Guid.NewGuid().ToString("N")+".lnk");
             try{
-                if(!uninstall)UpgradeSearchLink(folder,link);
+                UpgradeToolLink(folder,link,exe,command,identity,uninstall);
                 // Keep a foreign or installer-owned shortcut intact. A legacy link
                 // without the search AppUserModelID would pin the wrong window.
                 if(!uninstall&&File.Exists(link)&&!OwnedLink(link,command,identity)){

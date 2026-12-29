@@ -1,4 +1,4 @@
-﻿# Run in Windows PowerShell with a local Click'n'Win build. This check is entirely
+﻿# Run in Windows PowerShell with a local cliknwin build. This check is entirely
 # synthetic. It neither enumerates installed packages nor launches WinGet.
 param([Parameter(Mandatory=$true)][string]$Exe)
 $ErrorActionPreference='Stop'

@@ -53,7 +53,7 @@ namespace Clicknwin {
         }
         internal static string Create(){
             var before=Read();
-            var name="Click’n’Win "+DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss")+" "+Guid.NewGuid().ToString("N").Substring(0,6);
+            var name="cliknwin "+DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss")+" "+Guid.NewGuid().ToString("N").Substring(0,6);
             return Check(name,before,Submit,Read,()=>Thread.Sleep(800));
         }
     }
@@ -69,7 +69,7 @@ namespace Clicknwin {
                 }
                 var w=new Sheet(this,L.T("Создать точку восстановления?"),L.T("Сохранится состояние системных файлов и параметров Windows. Для личных файлов нужна отдельная резервная копия."));
                 w.Body.Children.Add(V.Text(info,14,"Ink",true));
-                var detail=V.Text(L.T("По умолчанию Windows может пропустить создание, если за последние сутки уже есть точка. Click’n’Win проверит, появилась ли новая запись."),13,"Muted");
+                var detail=V.Text(L.T("По умолчанию Windows может пропустить создание, если за последние сутки уже есть точка. cliknwin проверит, появилась ли новая запись."),13,"Muted");
                 detail.Margin=V.M(10,8);w.Body.Children.Add(detail);
                 var settings=V.Flat(V.Text(L.T("Защита системы   ↗"),13,"Accent"),()=>{try{Platform.Open(Platform.SystemExe("SystemPropertiesProtection.exe"));}catch(Exception e){Sheet.Report(w,L.T("Защита системы"),e.Message);}},L.T("Открыть защиту системы"));
                 settings.HorizontalAlignment=HorizontalAlignment.Left;settings.Padding=new Thickness(0,6,8,2);w.Body.Children.Add(settings);

@@ -688,7 +688,7 @@ namespace Clicknwin {
             try{
                 if(!pin){DesktopShortcut();Feedback(Created);return;}
                 // TaskbarManager acts on the current process. The background
-                // owner is Click’n’Win, not the standalone Search executable.
+                // owner is cliknwin, not the standalone Search executable.
                 var owner=Window.GetWindow(this);
                 if(owner!=null&&Application.Current.MainWindow==owner){
                     string directory=Environment.GetFolderPath(Environment.SpecialFolder.Programs);

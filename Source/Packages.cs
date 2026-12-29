@@ -157,7 +157,7 @@ namespace Clicknwin {
             string path=Path.Combine(Platform.UserStore,"winget-install.lock");Platform.EnsureNormal(path);
             FileStream guard;
             try{guard=new FileStream(path,FileMode.OpenOrCreate,FileAccess.Write,FileShare.None);}
-            catch(IOException e){if((e.HResult&65535)==32)throw new IOException(L.T("В другом окне Click’n’Win уже выполняется установка."));throw;}
+            catch(IOException e){if((e.HResult&65535)==32)throw new IOException(L.T("В другом окне cliknwin уже выполняется установка."));throw;}
             using(guard)return install();
         }
         static string InstallSelection(string id){

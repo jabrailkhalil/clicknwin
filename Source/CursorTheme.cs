@@ -95,7 +95,7 @@ namespace Clicknwin {
                     Platform.AtomicWrite(path,data);
                 Validate(path);
             }
-            return new Set{Id=tone,Name=CursorArt.Names[style],Scheme="Click’n’Win "+CursorArt.Names[style],Paths=paths};
+            return new Set{Id=tone,Name=CursorArt.Names[style],Scheme="cliknwin "+CursorArt.Names[style],Paths=paths};
         }
         internal static bool CanRestore(){using(var key=User.OpenSubKey(Backup))return key!=null&&Object.Equals(key.GetValue("Ready"),1);}
         sealed class Snapshot {

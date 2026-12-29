@@ -10,23 +10,40 @@ namespace Clicknwin {
     // One visible link. Only fixed component IDs are persisted, never commands or arbitrary paths.
     internal static class ServiceLogin {
         internal static string Folder{get{return TrayStartup.Folder;}}
-        internal static string Link{get{return Path.Combine(Folder,Brand.DisplayName+".lnk");}}
+        internal static string Link{get{return Brand.StartupLink(Folder,".lnk");}}
         static string Settings{get{return Path.Combine(Platform.UserStore,"background-services.txt");}}
         static LoginComponent Main{get{return new LoginComponent(Link,Shell.TrayCommand,Brand.DisplayName);}}
-        static bool Approved(string path){
-            var value=Registry.GetValue(@"HKEY_CURRENT_USER\"+Platform.Explorer+@"\StartupApproved\StartupFolder",Path.GetFileName(path),null) as byte[];
-            return value==null||value.Length==0||(value[0]&1)==0;
+        internal static bool Approved(string path){
+            using(var key=StartupList.User.OpenSubKey(Platform.Explorer+@"\StartupApproved\StartupFolder")){
+                var value=key==null?null:key.GetValue(Path.GetFileName(path)) as byte[];
+                return value==null||value.Length==0||(value[0]&1)==0;
+            }
         }
         internal static bool Enabled {get{return Main.Login();}}
         internal static bool OptedOut {get{return File.Exists(Settings)&&!Enabled;}}
         internal static void RemoveOwnLogin(){
             // A portable copy can own the same display name. Require exact target and arguments.
-            if(Main.Linked(Link,true))File.Delete(Link);
+            string link=Link;
+            if(Main.Linked(link,true))File.Delete(link);
+        }
+        internal static void UpgradeLogin(){
+            // StartupApproved is keyed by filename. Keep that key for a disabled link.
+            // Never enable a missing entry or adopt another installation's shortcut.
+            lock(gate){
+                Legacy(true);
+                string path=Link;
+                var previous=new LoginComponent(path,Shell.TrayCommand,Brand.DisplayName);
+                if(!previous.CanReplace(path))return;
+                if(!previous.Linked(path,true))previous.SetLink(path,true);
+                string next=Path.Combine(Folder,Brand.DisplayName+".lnk");
+                if(!String.Equals(path,next,StringComparison.OrdinalIgnoreCase)&&!File.Exists(next)&&
+                   Approved(path)&&Approved(next)&&previous.Linked(path,true))File.Move(path,next);
+            }
         }
         internal static bool InitializeDefaults(){
             // Fresh MSI install or first foreground launch. Don't restore deleted links, take over another install,
             // or override a decision in Windows Startup or a previous version.
-            if(File.Exists(Settings)||File.Exists(Link)||!Approved(Link)||Pending().Length!=0||
+            if(File.Exists(Settings)||File.Exists(Link)||Brand.Names.Any(name=>!Approved(Path.Combine(Folder,name+".lnk")))||Pending().Length!=0||
                File.Exists(Path.Combine(Platform.UserStore,"keep-in-tray.txt")))return false;
             Configure(true);return true;
         }
@@ -42,7 +59,7 @@ namespace Clicknwin {
             if(selected.Contains("index"))effects.Add(IndexTitle);
             if(StartSearch.Enabled)effects.Add(StartSearch.Title);
             if(!closing)foreach(var app in TrayApp.All)if(selected.Contains(app.Id))effects.Add(app.Name);
-            effects.Add(L.S("Меню Click’n’Win в трее","Click’n’Win tray menu","Click’n’Win 托盘菜单"));
+            effects.Add(L.S("Меню cliknwin в трее","cliknwin tray menu","cliknwin 托盘菜单"));
             string detail=closing?L.S("При закрытии окна остановятся","Closing the window will stop","关闭窗口将停止以下功能"):
                 L.S("При следующем входе в Windows не запустятся","The following will not start at the next sign-in","下次登录时以下项目将不会自动启动");
             return detail+"\r\n\r\n• "+String.Join("\r\n• ",effects)+"\r\n\r\n"+L.S("Остальные настройки Windows сохранятся.","Other Windows settings will be kept.","其他 Windows 设置不会更改。");
@@ -64,14 +81,17 @@ namespace Clicknwin {
             return ids;
         }
         internal static bool Has(string id){return Read().Contains(id);}
-        static Dictionary<string,string> Legacy(){
+        static Dictionary<string,string> Legacy(bool repair=false){
             var links=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
             Action<string,string,string> read=(name,command,id)=>{
                 var path=Path.Combine(Folder,name+".lnk");
-                if(!File.Exists(path)||!Approved(path))return;
-                if(new LoginComponent(path,command,"").Linked(path,false))links[path]=id;
+                if(!File.Exists(path))return;
+                var existing=new LoginComponent(path,command,Brand.DisplayName);
+                if(!existing.CanReplace(path))return;
+                if(repair&&!existing.Linked(path,true))existing.SetLink(path,true);
+                if(Approved(path))links[path]=id;
             };
-            foreach(string prefix in new[]{Brand.DisplayName,Brand.LegacyName,"ClickNWin"}){
+            foreach(string prefix in Brand.Names){
                 read(prefix+" Music","--music-bar","music");
                 read(prefix+" Taskbar",TaskbarEngine.Command,"soft");
                 read(prefix+" Taskbar",TaskbarEngine.GlassCommand,"glass");
@@ -104,11 +124,12 @@ namespace Clicknwin {
                         if(id=="glass"||id=="soft"){ids.Remove("glass");ids.Remove("soft");}
                         if(on)ids.Add(id);else ids.Remove(id);
                     }
-                    var main=Main;
+                    string link=Link;
+                    var main=new LoginComponent(link,Shell.TrayCommand,Brand.DisplayName);
                     bool wanted=login??(main.Login()||old.Count>0||on&&!File.Exists(Settings));
-                    if(File.Exists(Link)&&!main.Linked(Link,false))throw new IOException(L.T("Ярлык с таким именем уже занят. Измените его имя в автозагрузке."));
-                    if(wanted&&!Approved(Link))throw new IOException(L.S("Разрешите Click’n’Win в автозагрузке Windows.","Enable Click’n’Win in Windows Startup.","请在 Windows 启动项中允许 Click’n’Win。"));
-                    var paths=old.Keys.Concat(new[]{Settings,Link}).ToList();
+                    if(File.Exists(link)&&!main.CanReplace(link))throw new IOException(L.T("Ярлык с таким именем уже занят. Измените его имя в автозагрузке."));
+                    if(wanted&&!Approved(link))throw new IOException(L.S("Разрешите cliknwin в автозагрузке Windows.","Enable cliknwin in Windows Startup.","请在 Windows 启动项中允许 cliknwin。"));
+                    var paths=old.Keys.Concat(new[]{Settings,link}).ToList();
                     var snapshots=new Dictionary<string,byte[]>();
                     foreach(string path in paths){
                         Platform.EnsureNormal(path);
@@ -120,8 +141,8 @@ namespace Clicknwin {
                         touched.Add(Settings);
                         Platform.AtomicWrite(Settings,Encoding.UTF8.GetBytes(String.Join("\r\n",ids.OrderBy(x=>x))));
                         if(!Read().SetEquals(ids))throw new IOException(Settings);
-                        touched.Add(Link);main.SetLink(Link,wanted);
-                        if(main.Login()!=wanted)throw new IOException(Link);
+                        touched.Add(link);main.SetLink(link,wanted);
+                        if(main.Login()!=wanted)throw new IOException(link);
                         foreach(var p in old.Keys){
                             if(!File.ReadAllBytes(p).SequenceEqual(snapshots[p])||!Approved(p))throw new IOException(p);
                             File.Delete(p);touched.Add(p);
@@ -129,7 +150,7 @@ namespace Clicknwin {
                     }catch{
                         foreach(string p in touched.AsEnumerable().Reverse()){
                             if(snapshots[p]!=null)Platform.AtomicWrite(p,snapshots[p]);
-                            else if(p==Link)main.SetLink(Link,false);
+                            else if(p==link)main.SetLink(link,false);
                             else if(p==Settings&&File.Exists(p))File.Delete(p);
                         }
                         throw;

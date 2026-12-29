@@ -19,7 +19,7 @@ namespace Clicknwin {
                 using(var reader=XmlReader.Create(input,options))root=XDocument.Load(reader).Root;
             }
             if(root==null || root.Name!="clicknwin" || (string)root.Attribute("version")!="1" || root.Attributes().Count()!=1 || root.Value.Trim()!="")
-                throw new InvalidDataException(L.T("Выберите профиль автозапуска Click’n’Win."));
+                throw new InvalidDataException(L.T("Выберите профиль автозапуска cliknwin."));
             var states=new Dictionary<string,bool>();
             foreach(var item in root.Elements()){
                 string id=(string)item.Attribute("id"),value=(string)item.Attribute("enabled");
@@ -53,10 +53,10 @@ namespace Clicknwin {
     }
     internal partial class Shell {
         void StartupSettings(Feature feature){
-            string filter=L.T("Профиль Click’n’Win (*.xml)|*.xml");
+            string filter=L.T("Профиль cliknwin (*.xml)|*.xml");
             RunAction(feature.Title,async()=>{
                 if(feature.Id=="startup-save"){
-                    var dlg=new SaveFileDialog{Title=feature.Title,Filter=filter,DefaultExt=".xml",FileName="clicknwin-startup.xml",AddExtension=true,OverwritePrompt=true};
+                    var dlg=new SaveFileDialog{Title=feature.Title,Filter=filter,DefaultExt=".xml",FileName=Brand.DisplayName+"-startup.xml",AddExtension=true,OverwritePrompt=true};
                     if(dlg.ShowDialog(this)!=true)return null;
                     string target=dlg.FileName;
                     await Sta(()=>{StartupProfile.Save(target,TrayStartup.Read());return true;});
