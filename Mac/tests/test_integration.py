@@ -68,12 +68,19 @@ class Profiles(unittest.TestCase):
                 profiles.github_path(value)
 
     def test_restore_point_saved_before_changes(self):
+        state = {"taskbar-small": 58}
+        def update(key, value):
+            self.assertTrue(profiles.ROLLBACK.exists())
+            state[key] = value
         with tempfile.TemporaryDirectory() as tmp, patch.object(profiles, "ROLLBACK", Path(tmp) / "backup.json"), \
-             patch.object(settings, "snapshot", return_value={"hidden": False}), patch.object(settings, "apply") as apply:
-            apply.side_effect = lambda value: profiles.read_file(profiles.ROLLBACK)
-            backup = profiles.apply_profile({"hidden": True}, [])["settings"]
-            self.assertEqual(backup["values"], {"hidden": False})
-            apply.assert_called_once_with({"hidden": True})
+             patch.object(settings, "_read", side_effect=lambda keys: {k:state[k] for k in keys}), \
+             patch.object(settings, "_write", side_effect=update), \
+             patch.object(store, "handle", side_effect=RuntimeError("No Homebrew")):
+            payload = profiles.apply_profile({"taskbar-small": True}, ["firefox"])
+            self.assertEqual(payload["appError"], "No Homebrew")
+            self.assertEqual(state["taskbar-small"], 32)
+            profiles.handle("undo", {"expected": payload["settings"]["changed"]})
+            self.assertEqual(state["taskbar-small"], 58)
 
 
 class Tools(unittest.TestCase):
@@ -100,6 +107,30 @@ class Tools(unittest.TestCase):
         with self.assertRaises(ValueError):
             tools.commit_moves(preview["token"])
         self.assertTrue(self.src.exists())
+
+    def test_extract_never_opens_packages(self):
+        project = self.root / "Work.pages"
+        project.mkdir()
+        (project / "index.xml").touch()
+        with self.assertRaises(ValueError):
+            tools.plan_moves({"extract": True, "path": str(project)})
+
+    @unittest.skipUnless(sys.platform in ("win32", "darwin"), "Native no-replace semantics")
+    def test_partial_undo_can_resume(self):
+        second = self.root / "source2.txt"
+        second.touch()
+        plan = tools.plan_moves(dict(self.args, paths=[str(self.src), str(second)]))
+        tools.commit_moves(plan["token"])
+        move = tools._move
+        def partial(a, b):
+            if b == self.src:
+                raise OSError("Temporary failure")
+            move(a, b)
+        with patch.object(tools, "_move", side_effect=partial), self.assertRaises(OSError):
+            tools.commit_moves()
+        self.assertTrue(second.is_file())
+        self.assertEqual(tools.commit_moves(), 1)
+        self.assertTrue(self.src.is_file())
 
     @unittest.skipUnless(sys.platform in ("win32", "darwin"), "Native no-replace semantics")
     def test_rename_and_undo(self):

@@ -147,6 +147,13 @@
   `;
   document.head.append(styles);
   function glyph(item) {
+    let asset;
+    if(item.id==="translate"||item.id==="beam")asset=item.id==="beam"?"softbeam.ico":"translate.ico";
+    else if(item.windows&&!["spotify","fnm","lazygit"].includes(item.id)){
+      const source=({"chatgpt":"msstore:9NT1R1C2HH7J","opencode-desktop":"Anomaly.OpenCode"})[item.id]||item.windows;
+      asset="catalog/"+source.toLowerCase().replace(":","_")+".png";
+    }
+    if(asset)return `<img alt="" loading="lazy" width="32" height="32" style="object-fit:contain;flex:none" src="assets/${esc(asset)}">`;
     const hue = [...item.id].reduce((n, c) => (n * 17 + c.charCodeAt(0)) % 360, 20);
     const text = item.kind === "formula" ? ">_" : item.name.slice(0, 2);
     return `<span aria-hidden="true" class="store-icon" style="background:hsla(${hue},70%,55%,.16)">${esc(text)}</span>`;

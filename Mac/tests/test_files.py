@@ -71,6 +71,16 @@ class FileTests(unittest.TestCase):
     def items(self, view="tree", **args):
         return self.call("list", view=view, **args)["items"]
 
+    def test_finder_document_packages_remain_intact(self):
+        for ext in (".pages", ".numbers", ".key", ".rtfd", ".band", ".fcpbundle", ".xcodeproj", ".xcworkspace"):
+            self.create("Project" + ext + "/data.bin")
+        self.start("duplicates")
+        self.assertEqual(self.items("duplicates"), [])
+        self.start("space")
+        items = self.items("files")
+        self.assertEqual(len(items), 8)
+        self.assertFalse(any(i["removable"] for i in items))
+
     def test_search_masks_path_phrases_and_normalization(self):
         for name in ("Folder-🚀/photo-🚀.jpg", "Folder-🚀/photo-ab.jpg", "final.TXT",
                      "!draft copy.txt", "раз/КАФЕ.PDF", "re\u0301sume\u0301.png", "note[1].jpg"):

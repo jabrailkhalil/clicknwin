@@ -6,6 +6,14 @@ import sys
 import tempfile
 from pathlib import Path
 
+# These are directories to POSIX tools but single documents to Finder.
+BUNDLES = (".app", ".framework", ".bundle", ".photoslibrary", ".backupbundle",
+           ".sparsebundle", ".plugin", ".kext", ".mailbundle", ".logicx",
+           ".pages", ".numbers", ".key", ".rtfd", ".band", ".fcpbundle",
+           ".xcodeproj", ".xcworkspace", ".playground", ".playgroundbook",
+           ".imovielibrary", ".photolibrary", ".aplibrary", ".vmwarevm", ".pvm",
+           ".utm", ".appex", ".qlgenerator", ".pkg", ".wdgt", ".scptd", ".workflow")
+
 DATA = (Path.home() / "Library/Application Support/ClickNWin" if sys.platform == "darwin"
         else Path(tempfile.gettempdir()) / "ClickNWin-test")
 if DATA.is_symlink():
@@ -64,6 +72,7 @@ _TRASH = """
 ObjC.import('Foundation')
 function run(argv) {
     const fm = $.NSFileManager.defaultManager
+    const checked = new Set()
     return JSON.stringify(JSON.parse(argv[0]).map(function (row) {
         try {
             const ref = $.NSURL.fileURLWithPath(row[0]).fileReferenceURL
@@ -75,6 +84,14 @@ function run(argv) {
                 return "File changed"
             }
             const error = Ref()
+            let parent = ref.filePathURL.URLByDeletingLastPathComponent
+            while (ObjC.unwrap(parent.path) !== "/" && !checked.has(ObjC.unwrap(parent.path))) {
+                const isPackage = Ref()
+                if (!parent.getResourceValueForKeyError(isPackage, $.NSURLIsPackageKey, error)
+                    || ObjC.unwrap(isPackage[0])) return "Inside a Finder package or unreadable folder"
+                checked.add(ObjC.unwrap(parent.path))
+                parent = parent.URLByDeletingLastPathComponent
+            }
             if (!fm.trashItemAtURLResultingItemURLError(ref, null, error)) {
                 return ObjC.unwrap(error[0].localizedDescription) || "Trash unavailable"
             }
@@ -90,6 +107,7 @@ def _trash_entry(path, expected):
     home = Path.home().resolve()
     target = item.resolve(strict=True)
     if (item.is_symlink() or item.is_mount() or target == home or target in home.parents or
+            any(p.name.casefold().endswith(BUNDLES) for p in target.parents) or
             target in {Path("/Applications"), Path("/Users"), Path("/Library"), home / "Library"} or
             target.parts[1:2] in {("System",), ("bin",), ("sbin",), ("usr",)}):
         raise ValueError(f"Protected path: {item}")

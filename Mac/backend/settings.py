@@ -196,8 +196,9 @@ def _manual_theme():
     return not values.get("AppleInterfaceStyleSwitchesAutomatically", False)
 
 
-def apply(values):
+def apply(values, *, backup=None):
     with _lock:
+        target = backup if backup is not None else _undo_file
         if not isinstance(values, dict) or any(
                 k not in _options or type(v) is not bool for k, v in values.items()):
             raise ValueError("Invalid settings selection")
@@ -215,23 +216,24 @@ def apply(values):
             after[key] = opt.on if enabled else opt.off
         if not before:
             return {"changed": [], "restart": []}
-        prior = _undo_file.read_bytes() if _undo_file.is_file() else None
-        atomic_json(_undo_file, {"before": before, "after": after})
+        prior = target.read_bytes() if target.is_file() else None
+        atomic_json(target, {"before": before, "after": after})
         try:
             return _set_and_verify(before, after)
         except Exception:
             # A fully rolled-back write must not erase the last successful
             # transaction. Keep the new backup if rollback was incomplete.
             if prior is not None and _read(before) == before:
-                atomic_write(_undo_file, prior)
+                atomic_write(target, prior)
             raise
 
 
-def _undo(preview):
+def _undo(preview, backup=None):
     with _lock:
-        if not _undo_file.is_file():
+        target = backup if backup is not None else _undo_file
+        if not target.is_file():
             return {"changed": []}
-        record = json.loads(_undo_file.read_text(encoding="utf-8"))
+        record = json.loads(target.read_text(encoding="utf-8"))
         before, after = record["before"], record["after"]
         if (not isinstance(before, dict) or not isinstance(after, dict)
                 or before.keys() != after.keys() or not before.keys() <= _options.keys()
@@ -244,9 +246,20 @@ def _undo(preview):
             return {"changed": keys}
         if any(current[k] != after[k] for k in keys) or ("app-theme" in keys and not _manual_theme()):
             raise ValueError("Preferences were changed outside Click’n’Win. Undo refused.")
-        result = _set_and_verify({k: current[k] for k in keys}, {k: before[k] for k in keys})
-        atomic_json(_undo_file, {"before": {}, "after": {}})
+        result = (_set_and_verify({k: current[k] for k in keys}, {k: before[k] for k in keys})
+                  if keys else {"changed": [], "restart": []})
+        atomic_json(target, {"before": {}, "after": {}})
         return result
+
+
+def undo_backup(path, expected=None):
+    with _lock:
+        preview = _undo(True, path)["changed"]
+        if expected is None:
+            return preview
+        if expected != preview:
+            raise ValueError("Settings changed. Refresh first.")
+        return _undo(False, path)
 
 
 def _wallpaper(path):

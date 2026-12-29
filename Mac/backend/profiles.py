@@ -8,7 +8,7 @@ from urllib.parse import unquote, quote, urlsplit
 from backend import settings, store
 from backend.common import DATA, atomic_json, run
 
-ROLLBACK = DATA / "profile-before.json"
+ROLLBACK = DATA / "profile-rollback.json"
 MINE = DATA / "my-setup.json"
 LIMIT = 262144
 _CHANGE = threading.Lock()
@@ -132,15 +132,14 @@ def apply_profile(values, ids):
     with _CHANGE:
         result = {}
         if values:
-            before = settings.snapshot()
-            if set(values) - before.keys():
-                raise RuntimeError("Cannot back up the requested settings")
-            changes = {k: v for k, v in values.items() if v != before[k]}
-            if changes:
-                atomic_json(ROLLBACK, document({k: before[k] for k in changes}, []))
-                result["settings"] = settings.apply(changes)
+            # Preserve exact preferences (including absent keys and custom sizes).
+            # This transaction is independent of the Appearance page's Undo.
+            result["settings"] = settings.apply(values, backup=ROLLBACK)
         if ids:
-            result["apps"] = store.handle("install", {"ids": ids})
+            try:
+                result["apps"] = store.handle("install", {"ids": ids})
+            except (OSError, ValueError, RuntimeError) as error:
+                result["appError"] = str(error)
         return result
 
 
@@ -150,7 +149,10 @@ def handle(action, args):
         return {"labels": settings.labels(), "values": meta["values"], "groups": meta["groups"],
                 "manual": meta["manual"],
                 "apps": {k: v["name"] for k, v in store.CATALOG.items()},
-                "mine": MINE.exists(), "undo": ROLLBACK.exists()}
+                "mine": MINE.exists(), "undo": settings.undo_backup(ROLLBACK)}
+    if action == "undo":
+        with _CHANGE:
+            return settings.undo_backup(ROLLBACK, args["expected"])
     if action == "read":
         if args.get("url"):
             return parse(gh_api(github_path(args["url"]), raw=True).encode("utf-8"))
@@ -161,7 +163,7 @@ def handle(action, args):
             if not presets.exists():
                 presets = resources.parent / "Source/Presets"
             return read_file(presets / preset)
-        return read_file({"mine": MINE, "undo": ROLLBACK}.get(args.get("preset"), args.get("path", "")))
+        return read_file(MINE if args.get("preset") == "mine" else args.get("path", ""))
     if action == "save":
         file = MINE if args.get("mine") else Path(args["path"])
         if file.suffix.lower() != ".json":

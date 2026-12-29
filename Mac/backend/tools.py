@@ -13,7 +13,7 @@ import unicodedata
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from backend.common import atomic_write, existing, reveal, run
+from backend.common import BUNDLES, atomic_write, existing, reveal, run
 from backend.profiles import gh_api
 
 _lock = threading.RLock()
@@ -115,7 +115,8 @@ def plan_moves(args):
     moves = []
     if args.get("extract"):
         folder = existing(args["path"])
-        if folder.is_symlink() or not folder.is_dir() or folder.resolve() in (Path.home(), Path("/")):
+        if (folder.is_symlink() or not folder.is_dir() or folder.resolve() in (Path.home(), Path("/"))
+                or any(name.casefold().endswith(BUNDLES) for name in folder.resolve().parts)):
             raise ValueError("Choose a subfolder")
         sources = list(folder.iterdir())
     else:
@@ -126,7 +127,8 @@ def plan_moves(args):
     if len(sources) > 1000 or len(set(sources)) != len(sources):
         raise ValueError("Choose up to 1000 different items")
     for src in sources:
-        if src.is_symlink() or not (src.is_file() or (args.get("extract") and src.is_dir())):
+        if (src.is_symlink() or any(p.name.casefold().endswith(BUNDLES) for p in src.resolve().parents)
+                or not (src.is_file() or (args.get("extract") and src.is_dir()))):
             raise ValueError(f"Cannot move: {src}")
         if args.get("extract"):
             dst = src.parent.parent / src.name
@@ -153,14 +155,16 @@ def commit_moves(token=None):
         if not moves:
             raise ValueError("No current preview")
         _verify(moves)
-        _undo.clear()
+        if token is not None:
+            _undo.clear()
         for src, dst, ident in moves:
             if _identity(src) != ident:
                 raise ValueError(f"Changed file: {src}")
             _move(src, dst)
-            _undo.insert(0, (dst, src, _identity(dst)))
-        if token is None:
-            _undo.clear()
+            if token is None:
+                _undo.pop(0)
+            else:
+                _undo.insert(0, (dst, src, _identity(dst)))
         return len(moves)
 
 

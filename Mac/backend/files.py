@@ -147,8 +147,7 @@ def _digest(path, stamp, check):
 
 
 _DAY = 86400
-_BUNDLES = (".app", ".framework", ".bundle", ".photoslibrary", ".backupbundle",
-            ".sparsebundle", ".plugin", ".kext", ".mailbundle", ".logicx")
+_BUNDLES = common.BUNDLES
 _TRASH = {".trash", ".trashes", ".spotlight-v100", ".fseventsd"}
 _PAGE = 100
 _lock = threading.RLock()

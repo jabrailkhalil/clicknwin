@@ -219,11 +219,12 @@
       const matches = kind==="app" || kind==="all" ? await call("search",{query}) : [];
       const applications = kind==="all" ? matches.slice(0,5) : matches;
       if (version!==revision || !root.isConnected) return;
-      const report = kind!=="app" && token ? await call("list",{...origin,token,view:"search",kind,query,sort:"rank",
+      const snapshot=token;
+      const report = kind!=="app" && snapshot ? await call("list",{...origin,token:snapshot,view:"search",kind,query,sort:"rank",
           offset:Math.max(0,offset-applications.length)}) : null;
       if (version!==revision || !root.isConnected) return;
       const listed = new Set(applications.map(a=>a.path));
-      const rows = (report?.items || []).filter(r=>!listed.has(r.path));
+      const rows = (report?.items || []).filter(r=>!listed.has(r.path)).map(r=>({...r,snapshot}));
       const showApps = applications.slice(offset,offset+100);
       const visible = [...showApps,...rows].slice(0,100);
       draw(visible, (report?.total || 0) + applications.length, version);
@@ -267,7 +268,9 @@
     async function activate(action="open") {
       const item = items[selected];
       if (!item) return;
-      await perform(action, item, {...origin,token});
+      // Row IDs are local to the index that displayed them. During a refresh
+      // the new index may already have reused the same ID for another path.
+      await perform(action, item, {...origin,token:item.snapshot});
       if (quick && action!=="copy") await api("native.hide");
     }
     input.oninput = () => {
@@ -314,6 +317,7 @@
         else if (data.action==="choose") {
           const picked = await pick("folder");
           if (picked) {
+            revision++;items=[];results.replaceChildren();clearTimeout(timer);
             path=picked;token="";offset=0;scope();
             await index(false);
           }
@@ -499,7 +503,7 @@
       $("#cf-ext").innerHTML=extension===null ? "" : btn("reset",esc(extension || "—")+" ×");
       const entries=report.items;
       const pageSelection=dup || (clean && !cacheRoots.find(r=>r.id===folder)?.personal);
-      const stats=`<div class="toolbar"><strong>${fmt(report.volume)}</strong><span class="muted small">${number(report.total)} / ${number(report.count)} ${files().toLowerCase()}</span>
+      const stats=`<div class="toolbar"><strong>${fmt(report.volume)}</strong><span class="muted small">${tr("Results","Результаты","Ergebnisse","Résultats","Resultados","结果")} · ${number(report.total)} &nbsp; ${files()} · ${number(report.count)}</span>
         <span class="grow"></span>
         ${pageSelection && entries.some(i=>i.removable)?`<label><input type="checkbox" id="cf-all">${tr("Select this page","Выбрать страницу","Seite auswählen","Sélectionner cette page","Seleccionar página","选择本页")}</label>`:""}</div>`;
       const graphic = space && ["tree","types","map"].includes(view) && offset===0 ? chart(report,disk,view==="map") : "";

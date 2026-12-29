@@ -116,7 +116,7 @@
     root.innerHTML=`<div class="card"><div class="row wrap">${use("file")}${use("folder")}${button("many",t("rename"))}</div>
       <pre class="selected"></pre>
       <p class="muted small">Finder → ${L("Services|Службы|Dienste|Services|Servicios|服务")} → Click’n’Win</p></div>
-      <div class="card"><div class="toolbar">${use("copy")}${use("reveal")}${button("terminal","Terminal")}${use("locks")}${use("search")}</div>
+      <div class="card"><div class="toolbar">${button("copy",L("Copy path|Копировать путь|Pfad kopieren|Copier le chemin|Copiar ruta|复制路径"))}${use("reveal")}${button("terminal","Terminal")}${use("locks")}${use("search")}</div>
       <div class="row wrap">${button("space","FreeSpace")}${button("duplicates",sectionName("duplicates"))}${button("folders",sectionName("folders"))}${use("merge")}${use("undo")}</div>
       <pre class="report" hidden></pre></div>
       <div class="card"><h2>${t("convert")}</h2><div class="toolbar">

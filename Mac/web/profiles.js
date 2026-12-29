@@ -31,7 +31,7 @@
     const meta=await api("profile.options");
     const keys=Object.keys(meta.values);
     const label=k=>settingTitle(k,meta.labels[k]);
-    const presetButtons=Object.keys(presetNames).filter(k=>!["mine","undo"].includes(k)||meta[k]);
+    const presetButtons=Object.keys(presetNames).filter(k=>k==="undo"?meta.undo.length:k!=="mine"||meta.mine);
     root.innerHTML=`<div class="toolbar"><button data-act="open">${w("load")}</button><button data-act="github">GitHub</button>
       ${presetButtons.map(k=>`<button data-act="${k}">${L(presetNames[k])}</button>`).join("")}</div>
       <div class="card row" hidden id="github"><input class="grow" placeholder="https://github.com/…/blob/main/profile.json"><button data-act="fetch">${w("load")}</button></div>
@@ -93,6 +93,19 @@
       count();
     };
     async function perform(mode) {
+      if(mode==="basic"||mode==="work"){
+        const values=mode==="work"
+          ? {extensions:true,hidden:true,"finder-path":true,"finder-first":true,"finder-status":true}
+          : {extensions:true,"finder-path":true,"finder-first":true};
+        load({values,ids:mode==="basic"?["translate","beam","firefox"]:[],skipped:[]});
+        return;
+      }
+      if(mode==="undo"){
+        if(await ask(L(presetNames.undo),meta.undo.map(label).join("\n"),applyText())){
+          await api("profile.undo",{expected:meta.undo});toast(done());go("profiles");
+        }
+        return;
+      }
       if(mode==="github"){get("#github").hidden=false;get("#github input").focus();return}
       if(mode==="installed"){
         const inventory=await api("store.list");
@@ -128,9 +141,11 @@
         const out=get("#outcome");
         out.hidden=false;
         out.innerHTML=`<p>${w("settings")} · ${result.settings?.changed?.length||0}</p>`;
+        if(result.appError)out.innerHTML+=`<p style="color:var(--red)">${esc(result.appError)}</p>`;
         if(result.settings?.restart?.length)out.innerHTML+=`<p class="muted small">${L("Some changes require signing out.|Для части настроек нужно выйти из системы и войти снова.|Abmeldung erforderlich.|Déconnexion requise.|Reinicia la sesión.|部分设置需重新登录。")}</p>`;
         for(const r of result.apps?.results||[])out.innerHTML+=`<p>${esc(meta.apps[r.id])} · ${esc(r.status)} ${esc(r.detail)}</p>`;
         if(result.settings?.changed?.length){
+          meta.undo=result.settings.changed;
           out.innerHTML+=`<button data-act="undo">${L(presetNames.undo)}</button>`;
           Object.assign(meta.values,payload.values);draw();
         }
