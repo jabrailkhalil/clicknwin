@@ -58,6 +58,8 @@ Die portable Version nutzt ZIP, die installierte Version MSI. Search wird mit Cl
 
 Wähle Browser, Messenger, Spiele und Tools nach Kategorie aus und installiere sie gemeinsam. Im Katalog siehst du die Quelle jeder App. Xynapse und Xynapse Light beziehen ihre Versionen getrennt von GitHub.
 
+In der Entwicklungsversion steht [Shifrus](https://github.com/jabrailkhalil/shifrus) an erster Stelle der Empfehlungen im Store. Wähle **Portable** und einen Ordner. Click’n’Win prüft das ZIP-Archiv der neuesten stabilen Windows-Version vor dem Entpacken. Firefox lässt sich optional verbinden.
+
 Auf der Startseite sichert „Einstellungen speichern“ unterstützte Windows-Einstellungen als JSON. Im vollständigen Profil kannst du Apps ergänzen. Vor dem Import siehst du alle Änderungen.
 
 ![Empfehlungen im Store nach Kategorie](docs/programs-de.png)

@@ -93,6 +93,23 @@ namespace Clicknwin {
                 if(waitingForPrograms&&IsLoaded&&!busy)ScheduleRender();
             }
         }
+        FrameworkElement ShifrusRow(bool compact,double left){
+            var item=PackageShelf.ById(PackageShelf.Shifrus);
+            var row=V.Grid(-1,108,44);row.Margin=new Thickness(0,0,7,0);
+            var label=V.Grid(compact?36:43,-1);V.At(label,CatalogLogo(item));
+            V.At(label,V.Stack(OneLine(item.Name,14,"Ink",true),OneLine(item.Hint,12,"Muted")),1);
+            label.Margin=new Thickness(left,9,0,9);label.ToolTip=item.Name+" · "+item.Hint;V.At(row,label);
+            bool installed=storeInventory!=null&&storeInventory.ContainsKey(item.Id);
+            var action=installed?V.Btn(L.T("Открыть"),()=>OpenCatalogProduct(item)):PortableButton(item);
+            if(installed){action.ToolTip=item.Name;V.Name(action,"tray-shifrus",L.T("Открыть")+" · "+item.Name);}
+            action.IsEnabled=storeRead==null&&programSnapshot!=null;
+            action.Height=32;action.Padding=new Thickness(5,4,5,4);V.At(row,action,1);
+            Button more=null;
+            more=V.IconButton("\uE712",item.Name,()=>ProductMenu(item,more));
+            more.Width=32;more.Height=32;V.Name(more,"program-info-shifrus",item.Name);V.At(row,more,2);
+            row.MouseRightButtonUp+=(s,e)=>{e.Handled=true;ProductMenu(item,more);};
+            return row;
+        }
         FrameworkElement SearchProgramRow(TrayInfo p,bool compact,double left){
             var app=p.App;
             var searchRow=V.Grid(-1,108,44);searchRow.Margin=new Thickness(0,0,7,0);
@@ -136,7 +153,7 @@ namespace Clicknwin {
                 bool compact=ActualWidth>0&&ActualWidth<950;
                 Subhead(L.T(matches==null?"Автор рекомендует":"Программы"));
                 var searchRow=SearchProgramRow(new TrayInfo{App=TrayApp.Find,Path=Platform.Exe},compact,compact?10:14);
-                body.Children.Add(V.Box(searchRow));
+                body.Children.Add(V.Box(matches==null?V.Stack(ShifrusRow(compact,compact?10:14),V.Rule(),searchRow):searchRow));
                 if(onlySearch)return;
             }
             if(programSnapshot!=null){DrawTray(programSnapshot,matches);return;}
@@ -313,6 +330,7 @@ namespace Clicknwin {
                 }
                 body.Children.Add(header);
                 var list=new StackPanel();
+                if(group.Key==0)list.Children.Add(ShifrusRow(compact,inset+(gutter?30:0)));
                 foreach(var info in group){
                     var p=info;var app=p.App;
                     if(app.Id=="find"){

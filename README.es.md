@@ -58,6 +58,8 @@ La versión portátil usa ZIP y la instalada usa MSI. Search se actualiza junto 
 
 Elige navegadores, aplicaciones de mensajería, juegos y utilidades por categoría e instálalos juntos. El catálogo indica la fuente de cada aplicación. Xynapse y Xynapse Light usan versiones independientes de GitHub.
 
+En la versión de desarrollo, [Shifrus](https://github.com/jabrailkhalil/shifrus) encabeza las recomendaciones de Store. Elige **Portable** y una carpeta. Click’n’Win verifica el ZIP de la última versión estable para Windows antes de extraerlo. La integración con Firefox es opcional.
+
 En Inicio, Guardar ajustes guarda los ajustes de Windows compatibles en JSON. En el perfil completo puedes añadir aplicaciones. Revisa los cambios antes de aplicarlos.
 
 ![Recomendaciones de Store por categoría](docs/programs-es.png)

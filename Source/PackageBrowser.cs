@@ -136,11 +136,11 @@ namespace Clicknwin {
             bool waiting=Packages.PendingRestart(item.Id);
             bool local=storeInventory!=null&&storeInventory.TryGetValue(item.Id,out version);
             bool selected=packageChoices.Contains(item.Id);
-            bool canPick=!detailsOnly&&!waiting&&!local&&storeRead==null&&!busy;
+            bool canPick=!detailsOnly&&!item.PortableOnly&&!waiting&&!local&&storeRead==null&&!busy;
             var details=new Sheet(this,item.Name,item.Hint);
             var identity=V.Grid(44,-1);
             V.At(identity,CatalogLogo(item));
-            string source=item.IsIde?"GitHub · jabrailkhalil/xynapse":
+            string source=item.PortableOnly?"GitHub · jabrailkhalil/"+item.PortableKey:item.IsIde?"GitHub · jabrailkhalil/xynapse":
                 item.Source+" · "+(item.Source=="Microsoft Store"?item.Id.Substring(8):item.Id);
             string label=L.S("Источник в каталоге","Catalog source","目录来源");
             var caption=V.Stack(V.Text(label,12,"Muted"),V.Text(source,14,"Ink",true));

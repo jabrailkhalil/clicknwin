@@ -58,6 +58,8 @@ La version portable utilise le ZIP et la version installée le MSI. Search est m
 
 Choisissez navigateurs, messageries, jeux et outils par catégorie, puis installez votre sélection en une fois. Le catalogue indique la source de chaque appli. Xynapse et Xynapse Light suivent des versions GitHub distinctes.
 
+Dans la version de développement, [Shifrus](https://github.com/jabrailkhalil/shifrus) arrive en tête des recommandations du Store. Choisissez **Portable** puis un dossier. Click’n’Win vérifie le ZIP de la dernière version stable pour Windows avant de l’extraire. L’intégration à Firefox est facultative.
+
 Sur la page d’accueil, « Enregistrer les réglages » crée un fichier JSON des réglages Windows pris en charge. Ajoutez des applis au profil complet et vérifiez les changements avant de les appliquer.
 
 ![Recommandations du Store par catégorie](docs/programs-fr.png)

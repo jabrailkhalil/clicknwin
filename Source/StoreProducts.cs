@@ -15,6 +15,7 @@ namespace Clicknwin {
         static FrameworkElement CatalogLogo(PackageShelf item){
             FrameworkElement glyph;
             switch(item.Id){
+                case PackageShelf.Shifrus:glyph=StoreIcon("shifrus");break;
                 case PackageShelf.Ide:glyph=StoreIcon("xynapse");break;
                 case PackageShelf.Light:
                     var school=new Grid{Width=32,Height=32};
@@ -53,8 +54,8 @@ namespace Clicknwin {
             try{
                 if(item.Id==PackageShelf.Host){OpenUpdates();return;}
                 if(item.Id==PackageShelf.Finder){OpenSearch();return;}
-                if(item.IsIde){
-                    string path=await Sta(()=>item.Id==PackageShelf.Light?PackageShelf.FindLight():PackageShelf.FindIde());
+                if(item.IsIde||item.PortableOnly){
+                    string path=await Sta(()=>ProductPath(item));
                     if(String.IsNullOrEmpty(path))throw new FileNotFoundException(item.Name);
                     Platform.EnsureNormal(path);Platform.Open(path);
                     return;
@@ -74,24 +75,34 @@ namespace Clicknwin {
             FindView.MenuItem(menu,automationId,"\uE8B7","Portable · "+L.T("Показать в папке"),()=>RevealProgram(path));
             return true;
         }
-        System.Windows.Controls.ContextMenu BuildIdeActions(PackageShelf item,Button target,string exe){
+        static string ProductPath(PackageShelf item){
+            if(item.PortableOnly)return PortableRelease.Find(item.PortableKey);
+            return item.Id==PackageShelf.Light?PackageShelf.FindLight():PackageShelf.FindIde();
+        }
+        Button PortableButton(PackageShelf item){
+            var install=V.Btn("Portable…",()=>PackageDetails(item,true));
+            install.ToolTip=PortableRelease.For(item.PortableKey).Hint;
+            V.Name(install,"program-install-"+item.PortableKey,item.Name+" Portable · "+L.T("Выбрать папку"));
+            return install;
+        }
+        System.Windows.Controls.ContextMenu BuildPortableActions(PackageShelf item,Button target,string exe){
             string key=item.PortableKey;
             var menu=SpaceView.Menu(target);
             bool portable=AddPortableAction(menu,key,key+"-portable");
             if(exe!=null&&!portable)FindView.MenuItem(menu,key+"-folder","\uE8B7",L.T("Показать в папке"),()=>RevealProgram(exe));
-            if(storeSearch!=null)FindView.MenuItem(menu,key+"-details","\uE946",L.S("Сведения о приложении","App details","应用详情"),()=>{
+            if(storeSearch!=null||item.PortableOnly)FindView.MenuItem(menu,key+"-details","\uE946",L.S("Сведения о приложении","App details","应用详情"),()=>{
                 if(PackageDetails(item)&&refreshStore!=null)refreshStore();
             });
             FindView.MenuItem(menu,key+"-about","\uE8A7","GitHub · "+item.Name,
-                ()=>Platform.Open("https://github.com/jabrailkhalil/xynapse/releases"));
+                ()=>Platform.Open("https://github.com/jabrailkhalil/"+(item.PortableOnly?key:"xynapse")+"/releases"));
             return menu;
         }
         async void ProductMenu(PackageShelf item,Button target){
-            if(item.IsIde){
+            if(item.IsIde||item.PortableOnly){
                 try{
-                    string exe=await Sta(()=>item.Id==PackageShelf.Light?PackageShelf.FindLight():PackageShelf.FindIde());
+                    string exe=await Sta(()=>ProductPath(item));
                     if(!target.IsLoaded||busy)return;
-                    var menu=BuildIdeActions(item,target,exe);
+                    var menu=BuildPortableActions(item,target,exe);
                     target.ContextMenu=menu;menu.IsOpen=true;
                 }catch(Exception error){Error(item.Name,error);}
                 return;

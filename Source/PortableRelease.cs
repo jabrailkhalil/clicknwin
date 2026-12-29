@@ -32,7 +32,9 @@ namespace Clicknwin {
         static readonly PortableRelease Translator=new PortableRelease("translate","Click’n’Translate","ClicknTranslate","ClicknTranslate/",
             "https://github.com/jabrailkhalil/clickntranslate/releases/download/v1.8.3/Click-n-Translate-1.8.3-windows-portable-x64.zip",
             307001116,"45AB8A1F088AA4B1BAF39405EC0910825ED9E90E76D610F63640C84217128EEF",@"app\ClicknTranslateApp.exe");
+        static readonly PortableRelease Shifrus=new PortableRelease("shifrus","Shifrus","Shifrus","",null,0,null,"version.txt");
         internal static PortableRelease For(string id){
+            if(id=="shifrus"||id==PackageShelf.Shifrus)return Shifrus;
             return id=="xynapse-light"||id==PackageShelf.Light?Light:id=="xynapse"||id==PackageShelf.Ide?Ide:id=="translate"||id==PackageShelf.Translate?Translator:null;
         }
         internal static string Text(string ru,string en,string zh,string de,string fr,string es){
@@ -104,6 +106,10 @@ namespace Clicknwin {
             string extra=Path.Combine(folder,required);
             Platform.EnsureNormal(extra);
             Version v;
+            if(Id=="shifrus"){
+                if(new FileInfo(extra).Length>50||!Version.TryParse(File.ReadAllText(extra).Trim(),out v))throw StoreRelease.BadData();
+                return v;
+            }
             if(Id!="translate"){
                 if(new FileInfo(extra).Length>(2<<20))throw StoreRelease.BadData();
                 object number,product;
@@ -345,7 +351,7 @@ namespace Clicknwin {
                         });
                         path=await Task.Run(()=>Packages.WithInstallLock(()=>product.Download(folder,cancel.Token,((IProgress<int>)status).Report)));
                     }finally{purchaseBar.Visibility=Visibility.Collapsed;}
-                    string key=id=="xynapse"?PackageShelf.Ide:id=="xynapse-light"?PackageShelf.Light:PackageShelf.Translate;
+                    string key=id=="xynapse"?PackageShelf.Ide:id=="xynapse-light"?PackageShelf.Light:"app:"+id;
                     packageChoices.Remove(key);storeFailed.Remove(key);
                     installed=null;availableUpdates=null;
                     string saved=product.Backup==null?"":"\n"+L.T("Резервная копия")+" · "+product.Backup;

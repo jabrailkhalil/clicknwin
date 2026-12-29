@@ -15,13 +15,14 @@ namespace Clicknwin {
         string previousGroup;
         // These are local catalog IDs, never WinGet arguments. Keep the same
         // names as the transfer profile for the two downloadable tray apps.
-        internal const string Translate="app:translate",Beam="app:beam",Finder="app:find",Host="app:clicknwin",Author="clickn.dev";
+        internal const string Shifrus="app:shifrus",Translate="app:translate",Beam="app:beam",Finder="app:find",Host="app:clicknwin",Author="clickn.dev";
         internal bool Included{get{return Id==Finder||Id==Host;}}
         internal bool IsIde{get{return Id==Ide||Id==Light;}}
-        internal string PortableKey{get{return Id==Ide?"xynapse":Id==Light?"xynapse-light":Id==Translate?"translate":null;}}
-        internal bool Ours{get{return IsIde||Id==Translate||Id==Beam||Included;}}
+        internal bool PortableOnly{get{return Id==Shifrus;}}
+        internal string PortableKey{get{return Id==Ide?"xynapse":Id==Light?"xynapse-light":Id==Translate?"translate":Id==Shifrus?"shifrus":null;}}
+        internal bool Ours{get{return PortableKey!=null||Id==Beam||Included;}}
         internal TrayApp Direct{get{return Id==Translate?TrayApp.ById("translate"):Id==Beam?TrayApp.ById("beam"):null;}}
-        internal string Source{get{return IsIde||Id==Translate||Id==Beam?"GitHub":Included?L.T("В комплекте"):Id.StartsWith("msstore:",StringComparison.Ordinal)?"Microsoft Store":"WinGet";}}
+        internal string Source{get{return Included?L.T("В комплекте"):Ours?"GitHub":Id.StartsWith("msstore:",StringComparison.Ordinal)?"Microsoft Store":"WinGet";}}
         internal const string Ide="Xynapse";
         internal const string Light="XynapseLight";
         internal const string LightDigest="5DADED5F08A694E763ECCCA5559EAFBEDE99705AB55EF13E7C469716527183B4";
@@ -72,6 +73,7 @@ namespace Clicknwin {
         }
         static PackageShelf[] Read(){
             var list=new List<PackageShelf>{
+                new PackageShelf{Id=Shifrus,Name="Shifrus",Group=Author},
                 new PackageShelf{Id=Ide,Name=Ide,Group="Development"},
                 new PackageShelf{Id=Light,Name="Xynapse Light",Group="Development"},
                 new PackageShelf{Id=Translate,Name=Brand.Translator,Group=Author},
@@ -243,6 +245,7 @@ namespace Clicknwin {
             var result=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
             if(FindIdeLocal(Ide)!=null)result[Ide]="";
             if(FindIdeLocal(Light)!=null)result[Light]="";
+            if(PortableRelease.Find(Shifrus)!=null)result[Shifrus]="";
             result[Host]=AppRelease.DisplayVersion;
             result[Finder]=AppRelease.DisplayVersion;
             foreach(var id in new[]{Translate,Beam}){
@@ -279,6 +282,7 @@ namespace Clicknwin {
         // Local search aliases are display words only and cannot become commands.
         static string SearchTerms(string id){
             switch(id){
+                case Shifrus:return "шифрус privacy приватность трекеры защита от слежки firefox windows";
                 case Ide:return Author+" xynapse ide synopsys xenops ксенопс синопс";
                 case Light:return Author+" xynapse light synopsys xenops ксенопс синопс школа школьник обучение python javascript typescript c++ sqlite html учеба school classroom école educación";
                 case Finder:return "clicknwin search поиск файлов и папок find files folders 电脑搜索";
@@ -392,6 +396,7 @@ namespace Clicknwin {
         internal string Hint{
             get{
                 switch(Id){
+                    case Shifrus:return StoreCopy.ShifrusHint;
                     case Translate:case Beam:return Direct.Description;
                     case Finder:return TrayApp.Find.Description;
                     case Host:return StoreCopy.HostHint;

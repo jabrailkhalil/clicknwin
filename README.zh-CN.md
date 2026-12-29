@@ -58,6 +58,8 @@
 
 按类别选择浏览器、聊天软件、游戏和实用工具，一次安装所选应用。目录列出每款应用的来源。Xynapse 和 Xynapse Light 分别从 GitHub 获取各自的版本。
 
+在开发版中，[Shifrus](https://github.com/jabrailkhalil/shifrus) 位于 Store 推荐列表的首位。选择 **Portable** 和目标文件夹，Click’n’Win 会先验证最新稳定版的 Windows ZIP 包，再将其解压。也可以单独连接 Firefox。
+
 在主页点击“保存设置”即可将支持的 Windows 设置写入 JSON 文件。“完整配置”还可添加应用，导入前可预览更改。
 
 ![Store 中按类别显示的推荐应用](docs/programs-zh.png)

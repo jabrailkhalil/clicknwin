@@ -1,6 +1,13 @@
 namespace Clicknwin {
     // Short, local use descriptions are searchable in the current UI language.
     internal static class StoreCopy {
+        internal static string ShifrusHint {get{
+            return PortableRelease.Text("Защита от слежки в Windows и Firefox",
+                "Tracking protection for Windows and Firefox","Windows 隐私设置和 Firefox 跟踪保护",
+                "Tracking-Schutz für Windows und Firefox",
+                "Protection anti-pistage pour Windows et Firefox",
+                "Protección antirrastreo en Windows y Firefox");
+        }}
         internal static string SchoolHint {get{
             switch(L.Code){
                 case "es":return "Entorno ligero para aprender a programar con Python integrado";

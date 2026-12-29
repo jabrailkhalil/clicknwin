@@ -173,7 +173,7 @@ namespace Clicknwin {
             if(uri.Host=="github.com"){
                 string[] path=uri.AbsolutePath.Split('/');
                 return hop==0&&path.Length==7&&path[1]=="jabrailkhalil"&&
-                    (path[2]=="xynapse"||path[2]=="clickntranslate"||path[2]=="Softbeam")&&
+                    (path[2]=="xynapse"||path[2]=="clickntranslate"||path[2]=="Softbeam"||path[2]=="shifrus")&&
                     path[3]=="releases"&&path[4]=="download"&&path[5].Length>0&&path[6].Length>0&&uri.Query=="";
             }
             return hop>0&&(uri.Host=="release-assets.githubusercontent.com"||uri.Host=="objects.githubusercontent.com"||

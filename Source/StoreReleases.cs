@@ -40,6 +40,7 @@ namespace Clicknwin {
         const string Owner="jabrailkhalil";
         internal static string KeyOf(string key){
             switch(key){
+                case PackageShelf.Shifrus:case "shifrus":return "shifrus";
                 case PackageShelf.Ide:case "xynapse":return "xynapse";
                 case PackageShelf.Light:case "xynapse-light":return "xynapse-light";
                 case PackageShelf.Translate:case "translate":return "translate";
@@ -48,6 +49,7 @@ namespace Clicknwin {
             }
         }
         static string Repo(string key){
+            if(key=="shifrus")return "shifrus";
             if(key=="xynapse"||key=="xynapse-light")return "xynapse";
             if(key=="translate")return "clickntranslate";
             if(key=="beam")return "Softbeam";
@@ -81,6 +83,7 @@ namespace Clicknwin {
             if(tag.Length>80)return null;
             string product;
             switch(key){
+                case "shifrus":product=@"(?:shifrus[-_])?";break;
                 case "xynapse-light":product=@"(?:xynapse[-_]?)?light[-_]";break;
                 case "xynapse":product=@"(?:xynapse[-_])?";break;
                 case "translate":product=@"(?:(?:click[-_]?n[-_]?)?translate[-_])?";break;
@@ -160,6 +163,12 @@ namespace Clicknwin {
             var files=((object[])raw).Select(x=>x as JsonMap).ToArray();
             if(files.Length>1000||files.Any(file=>String.IsNullOrEmpty(Str(file,"name"))))throw BadData();
             string folder=baseUrl+"download/"+tag+"/",v=version.ToString();
+            if(key=="shifrus"){
+                if(version<new Version(1,4,6))throw BadData();
+                Portable=ReadAsset(files,folder,"Shifrus-"+v+"-Windows.zip",128L<<20);
+                if(Portable==null)throw BadData();
+                return;
+            }
             if(key=="beam"){
                 Setup=PickAsset(files,folder,key,v,false,32L<<20,null);
                 if(Setup==null)throw BadData();
@@ -187,8 +196,8 @@ namespace Clicknwin {
         internal string Summary{
             get{
                 if(PreferBundle)return "GitHub "+Version+" · "+L.T("В комплекте")+" "+SoftbeamAdapter.Version;
-                var file=Need(false);
-                return "GitHub · "+Version+" · x64 · "+Platform.Size(file.Size)+" · SHA-256";
+                var file=Need(Key=="shifrus");
+                return "GitHub · "+Version+(Key=="shifrus"?" · ZIP":"")+" · x64 · "+Platform.Size(file.Size)+" · SHA-256";
             }
         }
         // Coalesce overlapping requests for the two Xynapse editions. Never

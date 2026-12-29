@@ -21,21 +21,22 @@ try{
 $catalog=$a.GetType('Clicknwin.PackageShelf')
 $all=$catalog.GetField('All',$flags).GetValue($null)
 $ids=@(foreach($row in $all){$catalog.GetField('Id',$inst).GetValue($row)})
-if($ids.Length -ne 261 -or ($ids|Sort-Object -Unique).Count -ne 261){throw 'catalog duplicates or missing'}
-foreach($id in 'app:translate','app:beam','app:find','app:clicknwin','XynapseLight','Xynapse','Microsoft.PowerToys','Ditto.Ditto','7zip.7zip','RandyRants.SharpKeys','Microsoft.Sysinternals.Autoruns',
+if($ids.Length -ne 262 -or ($ids|Sort-Object -Unique).Count -ne 262){throw 'catalog duplicates or missing'}
+foreach($id in 'app:shifrus','app:translate','app:beam','app:find','app:clicknwin','XynapseLight','Xynapse','Microsoft.PowerToys','Ditto.Ditto','7zip.7zip','RandyRants.SharpKeys','Microsoft.Sysinternals.Autoruns',
         'Anomaly.OpenCode.Desktop','Spotify.Spotify','OpenAI.ChatGPT','BluePointLilac.ContextMenuManager'){
     if($ids -cnotcontains $id){throw $id}
 }
 if(@($ids|Where-Object {$_ -like 'msstore:*'}).Count -ne 3){throw 'store'}
 # Every selectable item on the site uses one of these symbolic IDs.
 $fromSite=[string[]]@(foreach($id in $ids){
-    if($id -in 'app:find','app:clicknwin'){continue}
+    # Bundled apps and portable-only downloads with a folder picker have no silent route.
+    if($id -in 'app:find','app:clicknwin','app:shifrus'){continue}
     if($id -in 'Xynapse','XynapseLight'){"app:$id"}
     elseif($id.Contains(':')){$id}
     else{"package:$id"}
 })
 $roundTrip=$type.GetMethod('Check',$flags).Invoke($null,(,$fromSite))
-if($roundTrip.Length -ne $ids.Length-2){throw 'Store transfer catalog'}
+if($roundTrip.Length -ne $ids.Length-3){throw 'Store transfer catalog'}
 'PASS Store website profile, explicit Microsoft Store IDs and rejected unknown IDs'
 
 'PASS package IDs, Store sources, PowerToys suite and Xynapse'
@@ -43,8 +44,8 @@ $art=$a.GetType('Clicknwin.PackageArt')
 $readIcon=$art.GetMethod('Read',$flags)
 $logos=0
 foreach($id in $ids){
-    # The five new first-party entries use embedded ICOs or built-in vector art.
-    if($id -in 'app:translate','app:beam','app:find','app:clicknwin','XynapseLight'){continue}
+    # First-party entries with embedded ICOs or built-in vector art.
+    if($id -in 'app:shifrus','app:translate','app:beam','app:find','app:clicknwin','XynapseLight'){continue}
     $img=$readIcon.Invoke($null,@($id))
     if(!$img){
         if($id -notin 'Schniz.fnm','JesseDuffield.lazygit','Fleex255.PolicyPlus','BitSum.ProcessLasso','Spotify.Spotify','BluePointLilac.ContextMenuManager'){throw "Missing package icon for $id"}

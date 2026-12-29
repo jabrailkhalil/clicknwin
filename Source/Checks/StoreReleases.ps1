@@ -16,6 +16,7 @@ function New-StoreRelease([string]$Kind,[string]$Version){
         'xynapse-light' {$tag="light-v$Version";$files=@("XynapseLightSetup-x64-$Version.exe","Xynapse-Light-portable-win32-x64-$Version.zip")}
         'translate' {$repo='clickntranslate';$files=@("Click-n-Translate-$Version-windows-x64-installer.exe","Click-n-Translate-$Version-windows-portable-x64.zip")}
         'beam' {$repo='Softbeam';$files=@('Softbeam.exe','Softbeam.exe.sig')}
+        'shifrus' {$repo='shifrus';$files=@("Shifrus-$Version-Windows.zip","Shifrus-$Version-macOS.zip","checksums.txt")}
         default {throw 'fixture key'}
     }
     $base="https://github.com/jabrailkhalil/$repo/releases"
@@ -41,6 +42,27 @@ function Assert-ReleaseVersion($Record,[string]$Version){
     if($releaseType.GetField('Version',$ins).GetValue($Record).ToString() -cne $Version){throw "Wrong edition or version, expected $Version"}
 }
 $ide=New-StoreRelease xynapse 2.10.0
+$old=New-StoreRelease shifrus 1.4.7
+$next=New-StoreRelease shifrus 1.11.0
+$preview=New-StoreRelease shifrus 2.0.0
+$preview.prerelease=$true
+$release=Read-StoreRelease 'app:shifrus' @($old,$preview,$next)
+Assert-ReleaseVersion $release 1.11.0
+if($releaseType.GetField('Setup',$ins).GetValue($release) -or $releaseType.GetProperty('Summary',$ins).GetValue($release) -notmatch 'ZIP'){throw 'Shifrus must be portable only'}
+if(!$approved.Invoke($null,@([Uri]$next.assets[0].browser_download_url,0))){throw 'Shifrus source rejected'}
+Assert-ReleaseRejected shifrus @((New-StoreRelease shifrus 1.4.5))
+foreach($case in 'mac','wrong-version','bad-digest','duplicate','wrong-origin'){
+    $bad=New-StoreRelease shifrus 1.5.0
+    switch($case){
+        mac {$bad.assets=@($bad.assets[1])}
+        wrong-version {$bad.assets[0].name='Shifrus-1.4.8-Windows.zip'}
+        bad-digest {$bad.assets[0].digest=''}
+        duplicate {$bad.assets+=@($bad.assets[0])}
+        wrong-origin {$bad.assets[0].browser_download_url=$ide.assets[0].browser_download_url}
+    }
+    Assert-ReleaseRejected shifrus @($old,$bad)
+}
+'PASS Shifrus portable ZIP, future versions, exact asset and digest, no fallback'
 $light=New-StoreRelease xynapse-light 2.20.1
 $previous=New-StoreRelease xynapse 2.9.9
 $draft=New-StoreRelease xynapse 3.2.0

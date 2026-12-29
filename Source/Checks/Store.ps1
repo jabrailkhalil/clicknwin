@@ -15,7 +15,7 @@ $byId=$cat.GetMethod('ById',$flags)
 $validate=$pkg.GetMethod('ValidPackageId',$flags)
 $filter=$cat.GetMethod('Filter',$flags)
 $seen=[Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
-$direct=@('app:translate','app:beam','app:find','app:clicknwin')
+$direct=@('app:shifrus','app:translate','app:beam','app:find','app:clicknwin')
 foreach($p in $all){
     $id=$idField.GetValue($p)
     if(!$seen.Add($id)){throw "Duplicate ID $id"}
@@ -23,10 +23,10 @@ foreach($p in $all){
         if($validate.Invoke($null,@($id))){throw "Internal ID accepted as a WinGet argument: $id"}
     }elseif(!$validate.Invoke($null,@($id))){throw "Invalid ID $id"}
     if($byId.Invoke($null,@($id.ToLowerInvariant())) -ne $p){throw "Noncanonical lookup for $id"}
-    $expected=if($id -cin 'Xynapse','XynapseLight','app:translate','app:beam'){'GitHub'}elseif($id -cin $direct){'В комплекте'}elseif($id -clike 'msstore:*'){'Microsoft Store'}else{'WinGet'}
+    $expected=if($id -cin 'Xynapse','XynapseLight','app:translate','app:beam','app:shifrus'){'GitHub'}elseif($id -cin $direct){'В комплекте'}elseif($id -clike 'msstore:*'){'Microsoft Store'}else{'WinGet'}
     if($source.GetValue($p) -cne $expected){throw "Source for $id"}
 }
-if($seen.Count -ne 261){throw 'Catalog size'}
+if($seen.Count -ne 262){throw 'Catalog size'}
 foreach($p in $all){
     if($cat.GetField('Name',$inst).GetValue($p) -match ' \(.+\)$'){throw "Description leaked into title $($idField.GetValue($p))"}
 }
@@ -51,7 +51,7 @@ foreach($id in 'Xynapse','XynapseLight'){
 }
 'PASS clean app titles, EarTrumpet migration, exact featured IDs and sources'
 $author=$filter.Invoke($null,@('','clickn.dev'))
-if(@($author).Count -ne 6){throw 'Missing author products'}
+if(@($author).Count -ne 7 -or $idField.GetValue(@($author)[0]) -cne 'app:shifrus'){throw 'Missing or misplaced author products'}
 foreach($id in ($direct+@('Xynapse','XynapseLight'))){
     if($author -notcontains $byId.Invoke($null,@($id))){throw "Missing author entry $id"}
 }
@@ -74,7 +74,7 @@ foreach($entry in @(
     $package=$byId.Invoke($null,@($entry[0]))
     if(!$package -or @($filter.Invoke($null,@($entry[2],$entry[1]))) -notcontains $package){throw "Filter failed for $entry"}
 }
-'PASS 261 unique IDs, six first-party products, canonical favorites, editions and sources'
+'PASS 262 unique IDs, seven first-party products, canonical favorites, editions and sources'
 $desktop=$cat.GetMethod('MatchDesktop',$flags)
 function Assert-Identity([string]$Expected,[string]$Title,[string]$Publisher,[string]$Version='1.0',[string]$Key='Example',[string]$PackageId='',[string]$Feed=''){
     $p=$desktop.Invoke($null,@($PackageId,$Feed,$Key,$Title,$Publisher,$Version))
@@ -196,7 +196,7 @@ try{
         if(@($filter.Invoke($null,@($term,$null))) -notcontains $byId.Invoke($null,@('7zip.7zip'))){throw "Alias $term"}
     }
     foreach($entry in @(
-        @('Steam','Valve.Steam'),@('mozilla.firefox','Mozilla.Firefox'),@("'l;",'Microsoft.Edge'),
+        @('Steam','Valve.Steam'),@('mozilla.firefox','Mozilla.Firefox'),@("'l;",'Microsoft.Edge'),@('шифрус','app:shifrus'),
         @('Adobe.Acrobat.Reader.64-bit','Adobe.Acrobat.Reader.64-bit'),
         @('VS сode','Microsoft.VisualStudioCode'),@('7 зип','7zip.7zip'),
         @('браузеры ашкуащч esr','Mozilla.Firefox.ESR'),@('торрент','qBittorrent.qBittorrent'),
@@ -213,7 +213,7 @@ try{
         if(@($filter.Invoke($null,@($term,'Document'))).Count -ne 0){throw "Category leak $term"}
     }
 }finally{$language.SetValue($null,$prior)}
-'PASS 261 descriptions in 6 languages, search aliases, layout correction and category boundaries'
+'PASS 262 descriptions in 6 languages, search aliases, layout correction and category boundaries'
 
 $hit=$a.GetType('Clicknwin.FindIndex+Hit')
 $resolve=$a.GetType('Clicknwin.StoreLaunch').GetMethod('Match',$flags)
@@ -292,7 +292,7 @@ function Test-StoreDisk {
         }
         $ids=[string[]]@($all|ForEach-Object {$idField.GetValue($_)})
         $null=$save.Invoke($null,(,$ids))
-        if(!$load.Invoke($null,$null).SetEquals($ids)){throw 'Did not retain all 261 favorite IDs'}
+        if(!$load.Invoke($null,$null).SetEquals($ids)){throw 'Did not retain all favorite IDs'}
         $null=$save.Invoke($null,(,[string[]]@()))
         if($load.Invoke($null,$null).Count -ne 0){throw 'Empty favorites were not retained'}
         foreach($sample in @([byte[]](0xff,0xff),[byte[]](65,0,66),[byte[]]::new(131073))){

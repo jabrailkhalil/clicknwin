@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Reflection;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Collections.Generic;
@@ -15,27 +16,47 @@ namespace Clicknwin {
             var value=Registry.GetValue(@"HKEY_CURRENT_USER\"+Platform.Explorer+@"\StartupApproved\"+type,name,null) as byte[];
             return value==null || value.Length==0 || (value[0]&1)==0;
         }
+        // Invoke IDispatch directly. The dynamic binder can reuse Task Scheduler
+        // type information from a worker STA that has already gone away.
+        static object TaskMember(object target,string name,BindingFlags action,params object[] args){
+            try{
+                return target.GetType().InvokeMember(name,action|BindingFlags.Public|BindingFlags.Instance,null,target,args);
+            }catch(TargetInvocationException ex){
+                if(ex.InnerException is COMException)throw ex.InnerException;
+                throw;
+            }
+        }
+        static object TaskProperty(object target,string name,params object[] args){
+            return TaskMember(target,name,BindingFlags.GetProperty,args);
+        }
         static bool RegisteredTask(TrayInfo info,bool? change=null){
-            dynamic scheduler=null,folder=null,task=null;
+            object scheduler=null,folder=null,task=null;
             try{
                 scheduler=Activator.CreateInstance(Type.GetTypeFromProgID("Schedule.Service"));
-                scheduler.Connect();folder=scheduler.GetFolder("\\");task=folder.GetTask("MiniBin");
-                dynamic definition=task.Definition;
-                if(definition.Actions.Count!=1 || definition.Triggers.Count!=1 || definition.Triggers[1].Type!=9 ||
-                    !definition.Triggers[1].Enabled || definition.Actions[1].Type!=0)return false;
-                string path=Environment.ExpandEnvironmentVariables(((string)definition.Actions[1].Path).Trim('"'));
+                TaskMember(scheduler,"Connect",BindingFlags.InvokeMethod);
+                folder=TaskMember(scheduler,"GetFolder",BindingFlags.InvokeMethod,"\\");
+                task=TaskMember(folder,"GetTask",BindingFlags.InvokeMethod,"MiniBin");
+                var definition=TaskProperty(task,"Definition");
+                var actions=TaskProperty(definition,"Actions");
+                var triggers=TaskProperty(definition,"Triggers");
+                if((int)TaskProperty(actions,"Count")!=1||(int)TaskProperty(triggers,"Count")!=1)return false;
+                var trigger=TaskProperty(triggers,"Item",1);
+                var action=TaskProperty(actions,"Item",1);
+                if((int)TaskProperty(trigger,"Type")!=9||!(bool)TaskProperty(trigger,"Enabled")||
+                    (int)TaskProperty(action,"Type")!=0)return false;
+                string path=Environment.ExpandEnvironmentVariables(((string)TaskProperty(action,"Path")).Trim('"'));
                 if(!info.App.Accepts(path))return false;
                 if(info.Path!=null && !String.Equals(info.Path,path,StringComparison.OrdinalIgnoreCase))return false;
                 info.Path=path;info.TaskPresent=true;
-                if(change.HasValue)task.Enabled=change.Value;
-                info.TaskEnabled=(bool)task.Enabled;
+                if(change.HasValue)TaskMember(task,"Enabled",BindingFlags.SetProperty,change.Value);
+                info.TaskEnabled=(bool)TaskProperty(task,"Enabled");
                 if(info.TaskEnabled)info.Startup=Scheduled;
                 return true;
             }catch(COMException){if(change.HasValue)throw;return false;}
             finally{
-                if((object)task!=null)Marshal.ReleaseComObject((object)task);
-                if((object)folder!=null)Marshal.ReleaseComObject((object)folder);
-                if((object)scheduler!=null)Marshal.ReleaseComObject((object)scheduler);
+                if(task!=null)Marshal.ReleaseComObject(task);
+                if(folder!=null)Marshal.ReleaseComObject(folder);
+                if(scheduler!=null)Marshal.ReleaseComObject(scheduler);
             }
         }
         static void ScanPrograms(Action action){

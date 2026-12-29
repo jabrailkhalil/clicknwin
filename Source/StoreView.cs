@@ -248,7 +248,7 @@ namespace Clicknwin {
                     empty.Margin=new Thickness(18,23,18,24);body.Children.Add(V.Box(empty));return;
                 }
                 if(storeFilter==StoreFilter.Favorites){
-                    var choices=matches.Where(p=>storeInventory!=null&&!storeInventory.ContainsKey(p.Id)&&!Packages.PendingRestart(p.Id)).ToList();
+                    var choices=matches.Where(p=>!p.PortableOnly&&storeInventory!=null&&!storeInventory.ContainsKey(p.Id)&&!Packages.PendingRestart(p.Id)).ToList();
                     // Keep the action's height while a refresh is pending to prevent a layout jump.
                     storeBulkCount=storeInventory==null&&storeRead!=null?priorCount:choices.Count;
                     if(storeBulkCount>1){
@@ -306,7 +306,7 @@ namespace Clicknwin {
             bool present=storeInventory!=null&&storeInventory.TryGetValue(item.Id,out version)||reboot||item.Included;
             bool conflict=present&&!reboot&&storeFailed.Contains(item.Id);
             string tone=!present?"Muted":reboot||conflict?"Alert":"Good";
-            string source=item.IsIde?"GitHub · Windows x64":item.Source;
+            string source=item.IsIde||item.PortableOnly?"GitHub · Windows x64":item.Source;
             string detail=present?L.T("Установлено")+(String.IsNullOrWhiteSpace(version)?"":" · "+version):
                 (item.Hint??PackageShelf.GroupName(item.Group))+(item.Ours?"":"   ·   "+source);
             if(reboot)detail=Packages.AwaitingRestart;
@@ -334,6 +334,12 @@ namespace Clicknwin {
                     };
                     if(!item.Ours&&storeLaunchers==null)refreshLaunchButtons+=available;else available();
                 }
+            }else if(item.PortableOnly){
+                // This ZIP needs an explicit destination outside the batch installer.
+                row.Margin=new Thickness(32,9,5,9);row.ToolTip=full;V.At(line,row);
+                var button=PortableButton(item);
+                button.MinWidth=84;button.Height=31;button.Margin=new Thickness(0,0,6,0);
+                button.IsEnabled=storeRead==null;V.At(line,button,1);
             }else{
                 var box=Choice("",packageChoices.Contains(item.Id));V.Name(box,"package-"+item.Id,item.Name);
                 row.Margin=new Thickness(4,0,0,0);
