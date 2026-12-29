@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'; object-src 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Click’n’Win</title>
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <aside>
+    <div class="brand"><img src="assets/brand.png" width="32" height="32" alt="">Click’n’Win</div>
+    <button id="find"><span></span><kbd>⌘ K</kbd></button>
+    <nav></nav>
+  </aside>
+  <main>
+    <header>
+      <h1 class="grow"></h1>
+      <button id="quick"></button>
+      <button id="refresh"></button>
+      <button id="theme"></button>
+      <select id="lang" aria-label="Language"></select>
+    </header>
+    <div id="view"></div>
+  </main>
+  <dialog id="palette"><div class="row"><input type="search" class="grow" autocomplete="off" spellcheck="false"><kbd>esc</kbd></div><div class="matches"></div></dialog>
+  <dialog id="confirm"><h2></h2><p></p><div class="row"><button></button><button class="primary"></button></div></dialog>
+  <output id="message" role="status" hidden></output>
+  <script src="core.js"></script>
+  <script src="files.js"></script>
+  <script src="settings.js"></script>
+  <script src="store.js"></script>
+  <script src="profiles.js"></script>
+  <script src="tools.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

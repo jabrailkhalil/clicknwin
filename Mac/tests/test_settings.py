@@ -1,0 +1,177 @@
+import json
+import plistlib
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from backend import settings as s
+
+
+class SettingsTest(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        for key in ("_undo_file", "_dns_file", "_disabled_file"):
+            p = patch.object(s, key, self.root / key)
+            p.start()
+            self.addCleanup(p.stop)
+        self.defaults = {s._finder: {}, s._global: {}, s._dock: {"tilesize": 58}}
+        self.dns = []
+        self.items = []
+        p = patch.object(s, "run", side_effect=self.execute)
+        self.command = p.start()
+        self.addCleanup(p.stop)
+
+    def execute(self, args, **kwargs):
+        if args[0] == s._defaults:
+            domain = self.defaults[args[2]]
+            if args[1] == "export":
+                return plistlib.dumps(domain).decode()
+            if args[1] == "delete":
+                del domain[args[3]]
+            else:
+                self.assertEqual(args[1], "write")
+                kind = {"-int": int, "-string": str, "-bool": lambda value: value == "true"}[args[4]]
+                domain[args[3]] = kind(args[5])
+            return ""
+        if args[0] == s._networksetup:
+            if args[1] == "-listallnetworkservices":
+                return "Disabled services have stars\nWi-Fi\n*Offline\nUSB 10/100 LAN"
+            if args[1] == "-getdnsservers":
+                return "\n".join(self.dns) or "There aren't any DNS Servers set on Wi-Fi."
+            if args[1] == "-setdnsservers":
+                self.dns = [] if args[3] == "Empty" else args[3:]
+                return ""
+        if args[0] == "/usr/bin/osascript":
+            if s._list_logins in args:
+                return json.dumps(self.items)
+            if s._set_login in args:
+                if args[4] == "add":
+                    self.items.append({"name": "Demo", "path": args[3], "hidden": args[5] == "hide"})
+                else:
+                    self.items.clear()
+                return ""
+            if "dark mode" in args[2]:
+                if args[2].endswith("true"):
+                    self.defaults[s._global]["AppleInterfaceStyle"] = "Dark"
+                else:
+                    self.defaults[s._global].pop("AppleInterfaceStyle", None)
+                return ""
+        self.fail(f"Unexpected command: {args}")
+
+    def test_exact_restore(self):
+        self.defaults[s._finder]["AppleShowAllFiles"] = "NO"
+        initial = s.handle("options", {})
+        self.assertEqual(set(initial["values"]), set(s.labels()))
+        self.assertFalse(initial["values"]["hidden"])
+        self.assertTrue(initial["values"]["desktop-icons"])
+        chosen = {"extensions": True, "hidden": True, "taskbar-small": True, "app-theme": True}
+        s.apply(chosen)
+        self.assertEqual(self.defaults[s._dock]["tilesize"], 32)
+        self.assertTrue(all(s.snapshot()[k] for k in chosen))
+        undo = s.handle("options", {})["undo"]
+        s.handle("undo", {"expected": undo})
+        self.assertEqual(self.defaults[s._dock]["tilesize"], 58)
+        self.assertEqual(self.defaults[s._finder]["AppleShowAllFiles"], "NO")
+        self.assertEqual(self.defaults[s._global], {})
+        self.assertFalse(s.handle("options", {})["undo"])
+
+    def test_external_change_blocks_restore(self):
+        s.apply({"taskbar-small": True})
+        self.defaults[s._dock]["tilesize"] = 64
+        with self.assertRaises(ValueError):
+            s.handle("undo", {"expected": ["taskbar-small"]})
+        self.assertEqual(self.defaults[s._dock]["tilesize"], 64)
+
+    def test_rollback_on_failure(self):
+        s.apply({"extensions": True})
+        def commands(args):
+            if args[1] == "write" and args[3] == "tilesize":
+                raise RuntimeError("managed")
+            return self.execute(args)
+        self.command.side_effect = commands
+        with self.assertRaisesRegex(RuntimeError, "managed"):
+            s.apply({"hidden": True, "taskbar-small": True})
+        self.assertNotIn("AppleShowAllFiles", self.defaults[s._finder])
+        self.assertEqual(s._undo(True)["changed"], ["extensions"])
+        s.handle("undo", {"expected": ["extensions"]})
+        self.assertFalse(s.snapshot()["extensions"])
+
+    def test_time_machine_requires_a_new_snapshot(self):
+        first = "com.apple.TimeMachine.2026-12-30-010203.local"
+        second = "com.apple.TimeMachine.2026-12-30-010304.local"
+        self.command.side_effect = [first, "created", first + "\n" + second]
+        self.assertEqual(s.handle("time_machine_snapshot", {}), [second])
+        self.command.side_effect = [first, "created", first, first, first]
+        with patch.object(s.time, "sleep"), self.assertRaises(RuntimeError):
+            s.handle("time_machine_snapshot", {})
+
+    def test_theme_automatic(self):
+        self.defaults[s._global]["AppleInterfaceStyleSwitchesAutomatically"] = True
+        with self.assertRaises(ValueError):
+            s.apply({"app-theme": True})
+
+    def test_no_arbitrary_actions(self):
+        for action,args in [("apply", {"values":{"unknown":True}}), ("apply",{"values":{"hidden":1}}),
+                            ("open", {"id":"file:///tmp"}), ("report",{"id":"echo"}), ("bogus",{})]:
+            with self.assertRaises(ValueError):
+                s.handle(action,args)
+        self.command.assert_not_called()
+
+    def test_dns_change_requires_valid_addresses_and_exact_snapshot(self):
+        self.assertEqual(s._services(), ["Wi-Fi","USB 10/100 LAN"])
+        self.assertEqual(s._change_dns("Wi-Fi", [], ["1.1.1.1","::1"])["undo"], [])
+        for service, previous, current in [("Wi-Fi", [], []), ("Wi-Fi",self.dns,["Empty"]),
+                                           ("Wi-Fi",self.dns,["--foo"]), ("Offline",self.dns,[])]:
+            with self.assertRaises(ValueError):
+                s._change_dns(service, previous, current)
+        self.assertEqual(self.dns, ["1.1.1.1","::1"])
+        self.assertFalse(s._change_dns("Wi-Fi", self.dns, [])["current"])
+
+    def app(self, name):
+        app = self.root / name
+        (app / "Contents/MacOS").mkdir(parents=True)
+        (app / "Contents/MacOS/Demo").touch()
+        (app / "Contents/Info.plist").write_bytes(plistlib.dumps({
+            "CFBundlePackageType":"APPL", "CFBundleIdentifier":"org.demo.App", "CFBundleExecutable":"Demo"}))
+        return str(app)
+
+    def test_login_item_roundtrip(self):
+        path = self.app("Demo &'s.app")
+        profile = self.root / "startup.xml"
+        s.handle("startup_add", {"path":path})
+        self.items[0]["hidden"] = True
+        self.assertEqual(s._save_login_profile(profile)["saved"], 1)
+        self.assertNotIn(path, profile.read_text())
+        s._login_toggle(path, "org.demo.App", False)
+        self.assertEqual(self.items, [])
+        self.assertFalse(s._login_rows()[0]["enabled"])
+        row, = s._login_preview(profile)["changes"]
+        s._login_toggle(row["path"], row["id"], row["enabled"])
+        self.assertTrue(self.items[0]["hidden"])
+        self.assertFalse(s._login_preview(profile)["changes"])
+        with self.assertRaises(ValueError):
+            s._login_toggle(path, "different.id", False)
+
+    def test_profile_only_matches_unique_installed_bundles(self):
+        profile = self.root / "startup.xml"
+        profile.write_text('<clicknwin version="1"><app id="org.demo.App" enabled="1"/></clicknwin>')
+        with patch.object(s, "_app_folders", (self.root,)):
+            self.assertEqual(s._login_preview(profile)["skipped"], ["org.demo.App"])
+            path = self.app("Demo.app")
+            self.assertEqual(s._login_preview(profile)["changes"][0]["path"], path)
+            self.app("Double.app")
+            self.assertEqual(s._login_preview(profile)["changes"], [])
+        self.assertFalse(self.items)
+
+    def test_untrusted_login_xml(self):
+        profile = self.root / "startup.xml"
+        item = '<app id="demo" enabled="1"/>'
+        for bad in ["<!DOCTYPE app>", item + item, '<app id="/tmp/a" enabled="1"/>',
+                    '<app id="demo" enabled="true"/>', '<app id="demo" path="/a" enabled="1"/>', "x"*32768]:
+            profile.write_text('<clicknwin version="1">' + bad + '</clicknwin>')
+            with self.assertRaises(ValueError):
+                s._read_login_profile(profile)
+        self.command.assert_not_called()

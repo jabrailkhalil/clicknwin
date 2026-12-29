@@ -1,0 +1,47 @@
+name: ClickNWin macOS
+on:
+  push:
+    branches: [macos]
+    paths: ['Mac/**', 'Source/Assets/**', 'Source/Presets/**', '.github/workflows/macos.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            arch: arm64
+          - runner: macos-15-intel
+            arch: x86_64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 18
+    defaults:
+      run:
+        working-directory: Mac
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Fetch verified CPython for this architecture
+        run: bash tools/runtime.sh
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Test modules and JavaScript
+        run: |
+          build/python/bin/python3 -B -m unittest discover -s tests -v
+          for file in web/*.js; do node --check "$file"; done
+      - name: Package native app
+        run: bash build.sh "$PWD/build/python"
+      - name: Test the packaged WebKit view and backend
+        run: build/ClickNWin.app/Contents/MacOS/ClickNWin --smoke
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ClickNWin-macOS-${{ matrix.arch }}
+          path: Mac/build/ClickNWin-macOS-*.zip
+          if-no-files-found: error
+          compression-level: 0

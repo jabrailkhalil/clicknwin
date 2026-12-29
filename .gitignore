@@ -6,6 +6,12 @@
 !/README.*.md
 !/Source/
 !/docs/
+!/Mac/
+!/.github/
+/Mac/build/
+**/__pycache__/
+**/*.pyc
+**/.DS_Store
 **/bin/
 **/obj/
 **/.vs/

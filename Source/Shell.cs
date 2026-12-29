@@ -218,21 +218,23 @@ namespace Clicknwin {
             crumb=V.Text(L.T("Главная"),22,"Ink",true);crumb.FontFamily=new FontFamily("Segoe UI Variable Display, Segoe UI");crumb.Margin=new Thickness(0,0,8,0);
             var titleBox=new Viewbox{Child=crumb,Stretch=Stretch.Uniform,StretchDirection=StretchDirection.DownOnly,HorizontalAlignment=HorizontalAlignment.Left,MaxHeight=42};V.At(header,titleBox);
             var searchName=L.S("Поиск настроек","Find a setting","搜索设置");
-            searchArea=V.Grid(28,-1,0);
-            var glass=V.Icon("\uE721",14);glass.IsHitTestVisible=false;V.At(searchArea,glass);
-            search=new TextBox{Background=Brushes.Transparent,BorderThickness=new Thickness(0),Padding=new Thickness(0,1,0,1),FontSize=13,MaxLength=160};
+            searchArea=V.Grid(31,-1,0);
+            var glass=V.Icon("\uE721",16,"Accent");glass.IsHitTestVisible=false;V.At(searchArea,glass);
+            search=new TextBox{Background=Brushes.Transparent,BorderThickness=new Thickness(0),Padding=new Thickness(0,1,0,1),FontSize=14,MaxLength=160};
             V.Name(search,"Search",searchName);search.ToolTip=searchName+" · Ctrl+K";V.At(searchArea,search,1);
-            searchHint=V.Text(searchName,12,"Muted");searchHint.Margin=new Thickness(6,0,3,0);searchHint.IsHitTestVisible=false;searchHint.TextWrapping=TextWrapping.NoWrap;searchHint.TextTrimming=TextTrimming.CharacterEllipsis;V.At(searchArea,searchHint,1);
-            var keys=V.Text("Ctrl K",10,"Muted");keys.Width=35;keys.HorizontalAlignment=HorizontalAlignment.Center;keys.IsHitTestVisible=false;V.At(searchArea,keys,2);
+            searchHint=V.Text(searchName,13,"Muted");searchHint.Margin=new Thickness(2,0,3,0);searchHint.IsHitTestVisible=false;searchHint.TextWrapping=TextWrapping.NoWrap;searchHint.TextTrimming=TextTrimming.CharacterEllipsis;V.At(searchArea,searchHint,1);
+            var shortcut=V.Text("Ctrl+K",10,"Muted",true);shortcut.TextAlignment=TextAlignment.Center;
+            var keys=V.Box(shortcut,"Canvas",4);keys.Width=39;keys.Height=21;keys.Margin=new Thickness(0,0,6,0);keys.VerticalAlignment=VerticalAlignment.Center;
+            keys.IsHitTestVisible=false;V.At(searchArea,keys,2);
             var clear=V.IconButton("\uE711",L.T("Очистить поиск"),()=>{search.Clear();search.Focus();});
             clear.Height=30;clear.Width=30;clear.Visibility=Visibility.Collapsed;V.At(searchArea,clear,2);
-            searchBox=V.Box(searchArea,"Card",8);searchBox.Height=33;searchBox.Margin=new Thickness(10,0,10,9);V.At(side,searchBox,0,1);
+            searchBox=V.Box(searchArea,"Card",8);searchBox.Height=37;searchBox.Margin=new Thickness(10,0,10,9);V.At(side,searchBox,0,1);
             searchBox.MouseLeftButtonDown+=(s,e)=>{if(!e.Handled)search.Focus();};
             search.GotKeyboardFocus+=(s,e)=>searchBox.SetResourceReference(Border.BorderBrushProperty,"Accent");
             search.LostKeyboardFocus+=(s,e)=>searchBox.SetResourceReference(Border.BorderBrushProperty,"Line");
             searchHint.Measure(new Size(Double.PositiveInfinity,Double.PositiveInfinity));
             double promptWidth=searchHint.DesiredSize.Width;
-            Action showShortcut=()=>keys.Visibility=search.Text.Length==0&&searchArea.ActualWidth>=28+promptWidth+keys.Width+2?
+            Action showShortcut=()=>keys.Visibility=search.Text.Length==0&&searchArea.ActualWidth>=31+promptWidth+keys.Width+keys.Margin.Right+2?
                 Visibility.Visible:Visibility.Collapsed;
             searchArea.SizeChanged+=(s,e)=>showShortcut();
             search.TextChanged+=(s,e)=>{
