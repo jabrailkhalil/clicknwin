@@ -66,6 +66,17 @@ struct SettingsTests {
     }
 
     static func profiles(_ root: URL) throws {
+        let classic = try SettingsProfile.decode(Data(#"{"clicknwin":3,"choices":["on:finder-path","off:taskbar-small","on:app-theme","mac:finder-view.list","mac:dock-position.left","mac:accent.green","mac:highlight.blue","off:dock-magnify","on:finder-quit","brew:tree"]}"#.utf8))
+        precondition(classic.values["path"] == "on" && classic.values["dock-size"] == "48")
+        precondition(classic.values["view"] == "Nlsv" && classic.values["dock-side"] == "left")
+        precondition(classic.values["accent"] == "3" && classic.values["dock-zoom"] == "off")
+        precondition(classic.values["system-theme"] == "Dark" && classic.values["local-theme"] == nil)
+        precondition(classic.skipped == ["on:finder-quit"] && classic.programs == ["mac:formula:tree"])
+        let migrated = try SettingsProfile.decode(classic.encode())
+        precondition(migrated.values == classic.values && migrated.programs == classic.programs)
+        try rejects { _ = try SettingsProfile.decode(Data(#"{"clicknwin":3,"choices":["on:dock-hide","off:dock-hide"]}"#.utf8)) }
+        try rejects { _ = try SettingsProfile.decode(Data(#"{"clicknwin":3,"choices":["brew:tree","remove:app"]}"#.utf8)) }
+        print("PASS Classic preferences, selection, skipped settings, conflicts and v4 round trip")
         let profile = SettingsProfile(values: ["extensions": "off", "hidden": "on", "dock-size": "42", "path": "default"],
                                       programs: ["mac:cask:dotnet-sdk@10", "firefox"])
         let data = try profile.encode()

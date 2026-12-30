@@ -54,7 +54,7 @@ jobs:
       - name: Check the Swift toolchain
         run: |
           uname -m
-          xcrun swiftc --version
+          bash ci-xcode.sh
       - name: Launch all three editions in isolated bundles
         run: ./build.sh --check-launch
       - name: Test core, Windows compatibility and integration
@@ -76,6 +76,8 @@ jobs:
         with:
           name: Shifrus-companion
           path: companions
+      - name: Select Xcode for the SwiftUI editions
+        run: bash ci-xcode.sh
       - name: Build SwiftUI for Apple Silicon and Intel
         run: SHIFRUS_ARCHIVE="$GITHUB_WORKSPACE/companions/Shifrus-macos-universal.zip" ./build.sh
       - name: Verify the three archives and both architectures

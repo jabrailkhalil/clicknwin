@@ -52,7 +52,13 @@ final class WindowPreview: NSObject, NSWindowDelegate {
         panel?.delegate = nil
         panel?.close()
         panel = nil
-        outgoing?.stopCapture(completionHandler: nil)
+        if let outgoing { Self.endStream(outgoing) }
+    }
+
+    // Both window dismissal and a delayed start callback can request a stop.
+    // Neither path has work to do after the asynchronous completion.
+    private static func endStream(_ stream: SCStream) {
+        stream.stopCapture(completionHandler: nil)
     }
 
     func windowWillClose(_ notification: Notification) {
@@ -113,7 +119,7 @@ final class WindowPreview: NSObject, NSWindowDelegate {
                     else { reply.resume() }
                 }
             }
-            guard phase == id else { stream.stopCapture(completionHandler: nil); return }
+            guard phase == id else { Self.endStream(stream); return }
             let factor = min(1.0, 620 / size.width, 420 / size.height)
             let frame = NSRect(x: 0, y: 0, width: max(200, size.width * factor), height: max(100, size.height * factor))
             let window = NSPanel(contentRect: frame, styleMask: [.titled, .closable, .resizable, .utilityWindow],

@@ -162,6 +162,11 @@ struct SettingsProfile: Sendable {
         let count = choices.count + result.programs.count
         guard count > 0, count <= 1_000 else { throw SettingsError.invalid }
         try result.programs.forEach(checkSymbol)
+        // Both platforms exported v3. Disambiguate by Classic-only IDs, keeping
+        // the Windows meaning of ambiguous tokens in existing Windows profiles.
+        if doc.clicknwin == 3 && choices.contains(where: ClassicSettings.recognizes) {
+            return try ClassicSettings.decode(choices, check: checkSymbol)
+        }
         var used = Set<String>()
         for choice in choices {
             try checkSymbol(choice)
@@ -170,15 +175,6 @@ struct SettingsProfile: Sendable {
             let kind = String(parts[0]), id = String(parts[1])
             let slot: String
             switch kind {
-            case "brew":
-                slot = choice
-                if let known = Product.canonical(choice) { result.programs.append(known) }
-                else { result.skipped.append(choice) }
-            case "mac":
-                // Classic uses different preference IDs and value semantics.
-                // Keep them visible in the review, never write them as native settings.
-                slot = choice
-                result.skipped.append(choice)
             case "on", "off":
                 guard switches.contains(id) else { throw SettingsError.invalid }
                 slot = "value:" + id

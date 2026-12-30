@@ -61,6 +61,13 @@ final class DiskCleanupState {
         }
     }
 
+    func selectAllCaches() {
+        guard review?.partial == false, !downloads, !busy else { return }
+        for group in groups where !group.manual && group.available && !excluded.contains(group.id) {
+            choose(group, on: true)
+        }
+    }
+
     func clear() {
         selected.removeAll()
         choices.removeAll()
@@ -275,6 +282,10 @@ struct DiskCleanup: View {
                     Button(tr("Рекомендуемые", "Recommended")) { state.recommend() }
                         .help(tr("Без архивов пакетов, дополнительных кэшей и загрузок.",
                                  "Excludes package caches, additional caches and downloads."))
+                    Button(tr("Выбрать все кэши", "Select all caches")) { state.selectAllCaches() }
+                        .disabled(review.partial || state.busy)
+                        .help(tr("Включая кэш пакетов. Папки с ручным выбором останутся без изменений.",
+                                 "Includes package caches. Folders that require manual review stay unchanged."))
                 }
                 Button(tr("Снять отметки", "Clear selection")) { state.clear() }
                     .disabled(state.selected.isEmpty)
@@ -346,8 +357,8 @@ private struct DiskCacheReview: View {
                 Button(tr("Выбрать видимые", "Select visible")) {
                     ids.formUnion(matches.dropFirst(page * 100).prefix(100).map(\.id))
                 }
-                Button(tr("Старше 30 дней", "Older than 30 days")) {
-                    ids = Set(matches.filter { $0.stamp.modified.timeIntervalSinceNow < -30 * 86400 }.map(\.id))
+                Button(tr("Выбрать все", "Select all") + " · \(matches.count)") {
+                    ids.formUnion(matches.map(\.id))
                 }
                 Button(tr("Сбросить", "Reset")) { ids.removeAll() }
                 Spacer()

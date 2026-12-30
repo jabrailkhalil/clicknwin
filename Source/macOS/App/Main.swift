@@ -239,6 +239,7 @@ struct MainView: View {
             .padding(22).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .navigationTitle(model.page.title)
             .toolbar {
+                MusicToolbar(model: model)
                 DiskCleanupReviewLink(model: model)
                 if model.installing || model.scanning {
                     ProgressView().controlSize(.small)

@@ -10,6 +10,12 @@
 
 </div>
 
+## Native preview for macOS 14+
+
+[**cliknwin, Search and Portable built with SwiftUI**](Source/macOS/README.md)
+
+These universal preview builds on the macos branch support Apple Silicon and Intel, Classic profile import and 429 Homebrew packages. Version 0.23.0 keeps its own preferences and update channel.
+
 ## Install version 0.23.0
 
 **Earlier versions will not automatically install these packages.** Choose the file for your system under **Assets** on the release page once it is published.
@@ -42,8 +48,6 @@ On Mac, cliknwin includes Finder and Dock preferences, profiles, Store, FreeSpac
 **MSI** · Quit cliknwin from the tray and close Search. To upgrade an installed copy, run the new MSI as the current user. The installer adds cliknwin and Search to Start and registers the uninstaller.
 
 **Portable** · Back up `Data`, extract the full ZIP into a separate writable folder and copy `Data` there. Keep `portable.txt` beside `cliknwin.exe` and open the EXE. **Ctrl+K** searches settings in the title bar.
-
-[**macOS 14+ · Native cliknwin, Search and Portable · build instructions**](Source/macOS/README.md)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/home-dark-en.png">

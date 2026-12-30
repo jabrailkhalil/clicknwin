@@ -328,6 +328,33 @@ private struct MiniWindowStyle: NSViewRepresentable {
     }
 }
 
+/// A shortcut until a source is connected. No player discovery or Apple
+/// Events happen when the toolbar appears.
+struct MusicToolbar: View {
+    let model: Workspace
+    private var session: MusicSession { model.music }
+
+    var body: some View {
+        HStack(spacing: 8) {
+            if session.connected {
+                control("backward.fill", tr("Назад", "Previous"), .previous)
+                control(session.playing ? "pause.fill" : "play.fill",
+                        session.playing ? tr("Пауза", "Pause") : tr("Воспроизвести", "Play"), .toggle)
+                control("forward.fill", tr("Вперёд", "Next"), .next)
+            }
+            Button { model.page = .player } label: { Image(systemName: "music.note.list") }
+                .accessibilityLabel(Page.player.title)
+                .help(session.connected && !session.title.isEmpty ? session.title : Page.player.title)
+        }.buttonStyle(.borderless)
+    }
+
+    private func control(_ symbol: String, _ label: String, _ operation: MusicSource.Control) -> some View {
+        Button { session.control(operation) } label: {
+            Image(systemName: symbol).frame(width: 20, height: 22).contentShape(Rectangle())
+        }.accessibilityLabel(label).help(label).disabled(session.busy)
+    }
+}
+
 struct TransportBar: View {
     let session: MusicSession
     @ViewState private var seeking: Double?

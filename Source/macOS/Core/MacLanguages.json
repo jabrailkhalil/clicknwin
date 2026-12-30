@@ -1,4 +1,6 @@
 {
+  "Select all caches": ["Alle Caches auswählen", "Sélectionner tous les caches", "Seleccionar todas las cachés", "选择所有缓存"],
+  "Includes package caches. Folders that require manual review stay unchanged.": ["Einschließlich Paket-Caches. Manuell zu prüfende Ordner bleiben unverändert.", "Inclut les caches des paquets. Les dossiers à examiner manuellement restent inchangés.", "Incluye cachés de paquetes. Las carpetas de revisión manual no cambian.", "包括软件包缓存。需手动检查的文件夹将保持不变。"],
   "Save the bundled Shifrus archive": ["Mitgeliefertes Shifrus-Archiv sichern", "Enregistrer l’archive Shifrus incluse", "Guardar el archivo de Shifrus incluido", "保存随附的 Shifrus 压缩包"],
   "Required to install and update packages": ["Zum Installieren und Aktualisieren von Paketen erforderlich", "Requis pour installer et mettre à jour les paquets", "Necesario para instalar y actualizar paquetes", "安装和更新软件包需要 Homebrew"],
   "Set up…": ["Einrichten…", "Configurer…", "Configurar…", "设置…"],

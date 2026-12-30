@@ -72,6 +72,7 @@ struct Integration {
         precondition(WindowPreview.dimensions(CGSize(width: 100, height: 200), scale: .nan) == nil)
         let current = MusicSession()
         precondition(!current.connected && current.source == .local)
+        try cleanupSelection()
         current.load([URL(string: "https://example.invalid/audio.mp3")!])
         precondition(!current.connected && current.files.isEmpty)
         let fm = FileManager.default
@@ -85,6 +86,32 @@ struct Integration {
         if CommandLine.arguments.contains("--player") { try await player() }
         if CommandLine.arguments.contains("--services") { try await services() }
         if CommandLine.arguments.contains("--archives") { try archives() }
+    }
+
+    @MainActor private static func cleanupSelection() throws {
+        let fm = FileManager.default
+        let folder = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try fm.createDirectory(at: folder, withIntermediateDirectories: false)
+        defer { try? fm.removeItem(at: folder) }
+        try Data([1]).write(to: folder.appendingPathComponent("file"))
+        let disk = try DiskIndex.scan(folder)
+        func group(_ id: String, _ kind: Cache.Category.Kind, busy: Bool = false) -> Cache.Category {
+            Cache.Category(id: id, name: id, scope: .caches, kind: kind, tokens: [],
+                           files: [disk.entries[1]], bytes: 1, busy: busy)
+        }
+        let state = DiskCleanupState()
+        state.excluded = ["skip"]
+        state.extra = true
+        state.review = Cache.Review(groups: [group("safe", .standard), group("package", .package),
+            group("running", .standard, busy: true), group("skip", .standard), group("extra", .additional),
+            group("downloads", .downloads), group("diagnostics", .diagnostics)])
+        state.selectAllCaches()
+        precondition(state.selected == ["safe", "package"] && state.planned.count == 2)
+        state.clear()
+        state.review?.partial = true
+        state.selectAllCaches()
+        precondition(state.selected.isEmpty)
+        print("PASS cache selection excludes running, protected, manual and incomplete groups")
     }
 
     @MainActor private static func edition() throws {
