@@ -1,0 +1,202 @@
+endtask	native	Команда «Завершить задачу»
+blue	partial	Цвет значков папок
+folder	full	Значок отдельной папки
+blue-view	full	Проверка значка папки
+extensions	full	Расширения файлов
+hidden	full	Скрытые файлы
+pc	native	Начинать с «Этот компьютер»
+icons-only	native	Значки вместо эскизов
+hide-arrows	windows	Скрыть стрелки ярлыков
+folder-options	native	Параметры папок
+hide-onedrive	windows	Скрыть OneDrive в Проводнике
+onedrive-login	native	Не запускать OneDrive при входе
+hide-home	windows	Скрыть «Главную»
+hide-gallery	windows	Скрыть «Галерею»
+hide-network	windows	Скрыть «Сеть»
+recent-folders	partial	Скрыть недавние файлы и частые папки
+classic-bar	windows	Классическая лента Проводника
+cache-size	windows	Кэш значков Проводника
+fast-folder	native	Общий шаблон папок
+app-theme	native	Тёмная тема приложений
+shell-theme	native	Тёмная тема Windows
+wallpaper	full	Обои рабочего стола
+quality	windows	Полное качество JPEG-обоев
+shadow	windows	Тени подписей рабочего стола
+lockscreen	native	Экран блокировки
+hide-lock	windows	Сразу показывать экран входа
+taskbar-separate	native	Отдельная кнопка для каждого окна
+taskbar-small	native	Мелкие значки на панели задач
+seconds	full	Секунды на часах
+taskview	native	Представление задач
+taskbar-left	windows	Кнопки панели задач слева
+day	full	День недели в дате
+hide-search	partial	Скрыть поиск
+hide-widgets	partial	Отключить мини-приложения
+hide-lang	partial	Скрыть индикатор языка
+settings-icon	windows	Кнопка «Параметры» в «Пуске»
+hide-recommended	windows	Скрыть раздел «Рекомендуем»
+start-suggestions	windows	Скрыть советы в меню «Пуск»
+taskbar	native	Элементы панели задач
+clock	native	Дата и время
+start	windows	Меню «Пуск»
+start-folders	windows	Папки рядом с кнопкой питания
+context-folder	full	Изменить значок папки…
+context-path	full	Скопировать полный путь
+classic-menu	windows	Классическое контекстное меню
+files-media	full	Видео и звук
+files-picture	full	Обработка изображений
+files-youtube	full	Скачать с YouTube
+files-lens	full	Поиск по картинке
+files-locked	native	Закрыть программу или удалить файл
+locks	native	Кто использует файл
+pin	partial	Окно поверх других
+shell-shift	windows	Показывать команды только с Shift
+shell-top	windows	Поместить команды вверху
+open-with	partial	Меню «Открыть с помощью»
+context-manager	windows	Context Menu Manager
+disk-space	native	Анализ диска
+cache-sweep	native	Кэш и временные файлы
+native-clean	partial	Системные файлы
+ram-clean	partial	Оперативная память
+files-dupes	full	Поиск дубликатов
+files-pack	native	Сжатие папки программы
+temp	native	Временные файлы
+edge-cache	native	Загрузки обновлений Edge
+windows-cache	windows	Загрузки Центра обновления
+clean-settings	native	Параметры расширенной очистки
+clean-profile	native	Запуск расширенной очистки
+disk-clean	native	Очистка диска
+storage	native	Рекомендации по очистке
+storage-auto	partial	Контроль памяти
+refresh	native	Кэш значков Проводника
+store-cache	windows	Кэш Microsoft Store
+analyze	windows	Размер хранилища WinSxS
+component-clean	windows	Очистка WinSxS
+compact-query	windows	Состояние CompactOS
+compact-on	windows	Сжатие системных файлов
+compact-off	windows	Распаковка CompactOS
+power	native	Схема электропитания
+ultimate	windows	Максимальная производительность
+power-status	native	Режимы сна
+hibernate-on	windows	Включить гибернацию
+hibernate-off	windows	Отключить гибернацию
+reserve-query	windows	Зарезервированное хранилище
+reserve-on	windows	Включить резерв хранилища
+reserve-off	windows	Отключить резерв хранилища
+screen-ac	native	Не выключать экран при простое
+disk-ac	native	Не отключать диски при простое
+web-search	partial	Убрать Bing из поиска Windows
+diagnostics-basic	partial	Только обязательная диагностика
+ad-id	partial	Отключить рекламный идентификатор
+recall-off	windows	Отключить снимки Recall
+copilot-legacy	windows	Отключить встроенный Copilot
+finish-setup	windows	Скрыть предложение завершить настройку Windows
+audio-ducking	windows	Не снижать громкость во время звонка
+gamedvr	windows	Запись игрового процесса
+gamer	windows	Игровой режим
+resume-off	windows	Отключить «Возобновить»
+pagefile	partial	Виртуальная память
+notifications	native	Уведомления и рекомендации
+sticky	native	Залипание клавиш
+sticky-hotkey	partial	Отключить вызов залипания клавиш
+hide-tips	partial	Отключить подсказки и предложения
+auto-end	windows	Автозакрытие приложений при выходе
+reports-limit	windows	Ограничить число отчётов об ошибках
+service-split	windows	Группировка служб Windows
+delayed	windows	Отложенный запуск служб
+services	native	Службы
+scheduler	native	Планировщик заданий
+update	native	Центр обновления
+update-opt	native	Параметры обновлений
+dns	native	Сеть и DNS
+ethernet	native	Подключение Ethernet
+dns-set	native	DNS для сетевого адаптера
+hosts	full	Открыть файл hosts
+remote	native	Удалённый помощник
+region	native	Язык и регион
+drivers-list	native	Установленные драйверы
+drivers-export	native	Экспорт драйверов
+drivers-install	native	Установить пакет INF
+drivers-folder	native	Установка из папки
+old-drivers	partial	Устаревшие драйверы
+driver-remove	partial	Удаление пакета OEM
+devices-scan	native	Поиск оборудования
+devices	native	Диспетчер устройств
+driver-store	partial	Driver Store Explorer
+drivers-manual	partial	Ручное обновление драйверов
+optional-updates	native	Необязательные обновления
+startup-list	native	Автозагрузка программ
+packaged-apps	partial	Встроенные приложения Windows
+inventory	full	Список установленных программ
+remove-app	native	Удаление приложения
+apps	full	Управление приложениями
+defaults	full	Приложения по умолчанию
+startup-save	native	Сохранить профиль автозапуска
+startup-load	native	Загрузить профиль автозапуска
+autorun	native	Автозагрузка
+windows-features	windows	Компоненты Windows
+optional	windows	Дополнительные возможности
+store-restore	windows	Восстановить Microsoft Store
+vc-install	windows	Microsoft Visual C++ v14
+vc-update	windows	Обновить Visual C++ v14
+vc-visibility	windows	Видимость пакетов Visual C++
+vc-legacy	windows	Visual C++ 2005–2013
+dx-install	windows	DirectX для старых игр
+packages-cache	native	Подготовить офлайн-пакеты
+vs-install	windows	Visual Studio Community
+icaros	native	Эскизы Icaros
+net481	windows	.NET Framework 4.8.1
+net-repair	windows	Восстановление .NET Framework
+webview	windows	Microsoft Edge WebView2 Runtime
+chrome	full	Google Chrome
+firefox	full	Mozilla Firefox
+edge	full	Microsoft Edge
+ffmpeg	full	FFmpeg
+yt-dlp	full	yt-dlp
+powertoys	partial	Microsoft PowerToys
+dns-jumper	native	DNS Jumper · выбор DNS-сервера
+awake	native	Не переходить в спящий режим
+batch-rename	full	Групповое переименование
+clip-history	native	История буфера обмена
+clipboard-text	native	Текст без форматирования
+mouse	native	Настройки мыши
+pc-summary	native	Системная информация
+desktop-watch	native	Автообновление рабочего стола
+power-timer	full	Таймер выключения и перезагрузки
+security	native	Безопасность Windows
+device-issues	partial	Устройства с ошибками
+reliability	native	История сбоев
+update-history	native	История обновлений
+image-check	windows	Проверить файлы образа Windows
+dxdiag	native	Диагностика DirectX
+resmon	native	Монитор ресурсов
+taskmgr	native	Диспетчер задач
+check-disk	partial	Проверить и исправить диски
+optimize-disks	partial	Оптимизация дисков
+power-panel	native	Настройки электропитания
+properties	native	Свойства системы
+sounds	native	Системные звуки
+connections	native	Сетевые адаптеры
+desktop-icons	native	Значки рабочего стола
+accounts	native	Тип учётной записи
+restore-create	native	Создать точку восстановления
+restorepoint	native	Точки восстановления
+firmware	windows	Войти в UEFI при перезагрузке
+recovery-boot	windows	Безопасный режим
+uefi	windows	Особые варианты загрузки
+restore	partial	Восстановление системы
+menu-sizes	full	Размеры папок · FreeSpace
+menu-jpg	full	Конвертировать в JPG
+menu-ico	full	Конвертировать в ICO
+menu-clear	native	Очистить буфер обмена
+menu-restart	native	Перезапустить Проводник
+menu-cmd	native	Командная строка
+menu-regedit	windows	Редактор реестра
+menu-extract	full	Извлечь содержимое
+menu-media	full	Обработать видео или звук
+menu-picture	full	Изменить размер и формат
+menu-youtube	full	Скачать с YouTube в эту папку
+menu-lens	full	Поиск по изображению в Google
+menu-dupes	full	Найти дубликаты
+menu-locked	native	Проверить занятый файл
+menu-pack	native	Сжать или распаковать
