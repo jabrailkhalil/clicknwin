@@ -20,3 +20,4 @@
 **/*.pvk
 **/*.key
 **/*.pem
+**/.DS_Store

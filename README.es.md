@@ -9,6 +9,8 @@
 
 [**Descargar MSI ↓**](https://github.com/jabrailkhalil/clicknwin/releases/latest/download/clicknwin-setup.msi) &nbsp; · &nbsp; [**Portable ZIP ↓**](https://github.com/jabrailkhalil/clicknwin/releases/latest/download/clicknwin-portable.zip) &nbsp; · &nbsp; [Notas de la versión](https://github.com/jabrailkhalil/clicknwin/releases/latest) &nbsp; · &nbsp; [clickn.dev](https://clickn.dev/es/clicknwin/)
 
+[**macOS 14+ · Aplicaciones nativas y compilación**](Source/macOS/README.md)
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/home-dark-es.png">
   <img alt="Click’n’Win · Una sola aplicación para Windows 10 y 11" src="docs/home-light-es.png" width="100%">
