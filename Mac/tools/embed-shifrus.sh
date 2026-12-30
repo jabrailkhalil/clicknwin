@@ -9,7 +9,7 @@ archive="$res/Extras/Shifrus-macos-universal.zip"
 cp "$3" "$archive"
 ditto -x -k "$archive" "$stage/verify"
 companion="$stage/verify/Shifrus.app"
-codesign --verify --strict --all-architectures "$companion"
+codesign --verify --deep --strict --all-architectures "$companion"
 test "$(plutil -extract CFBundleIdentifier raw "$companion/Contents/Info.plist")" = dev.clickn.shifrus
 test "$(plutil -extract CFBundleShortVersionString raw "$companion/Contents/Info.plist")" = 1.4.8
 lipo "$companion/Contents/MacOS/shifrus" -verify_arch x86_64 arm64

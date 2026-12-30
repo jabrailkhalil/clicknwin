@@ -19,7 +19,7 @@ jobs:
           cache: false
       - name: Build the universal Mac companion from a fixed revision
         env:
-          SHIFRUS_REF: a4288e5ab9fd16490c5f1329af4c81a934a91ef2
+          SHIFRUS_REF: 47e6d2092d9735432e7bddfad91e302b9e16b8b0
           GOTOOLCHAIN: local
           GOPROXY: 'off'
         run: |
@@ -29,7 +29,13 @@ jobs:
           git checkout --detach FETCH_HEAD
           test "$(git rev-parse HEAD)" = "$SHIFRUS_REF"
           bash build.sh --mac-only
-          codesign --verify --strict dist/Shifrus.app
+          codesign --verify --deep --strict --all-architectures dist/Shifrus.app
+          for name in easy ru; do
+            plugin="dist/Shifrus.app/Contents/PlugIns/Shifrus-$name.appex/Contents"
+            test "$(plutil -extract CFBundleIdentifier raw "$plugin/Info.plist")" = "dev.clickn.shifrus.$name"
+            test -s "$plugin/Resources/blockerList.json"
+            lipo "$plugin/MacOS/ShifrusBlocker" -verify_arch x86_64 arm64
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: Shifrus-companion
