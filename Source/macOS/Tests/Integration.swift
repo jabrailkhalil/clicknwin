@@ -102,9 +102,14 @@ struct Integration {
             print("PASS standalone Search bundle role, first scene and local data paths")
             return
         }
+        // Foundation can spell the same parent as /tmp or /private/tmp.
+        // Resolve only the parents so a link at the data folder is still rejected.
+        let parent = try DiskStamp.canonical(Bundle.main.bundleURL.deletingLastPathComponent())
         guard role == "portable", AppData.portable, !AppRole.isSearch,
-              AppData.directory.deletingLastPathComponent().path == Bundle.main.bundleURL.deletingLastPathComponent().path,
-              AppPreferences.standard.problem == nil else { throw ToolError("Unexpected portable data folder") }
+              AppData.directory.lastPathComponent == "ClicknWin Portable Data",
+              try DiskStamp.canonical(AppData.directory.deletingLastPathComponent()) == parent
+        else { throw ToolError("Unexpected portable data folder") }
+        if let problem = AppPreferences.standard.problem { throw ToolError(problem) }
         let journal = ActivityStore()
         let packages = PackageCenter()
         let option = AppOption(wrappedValue: "system", "language")
