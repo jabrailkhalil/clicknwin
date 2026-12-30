@@ -1,5 +1,6 @@
 """Explicit, verified Homebrew bootstrap. Never handle passwords or run a shell."""
 import hashlib
+import json
 import os
 from pathlib import Path
 import platform
@@ -11,8 +12,9 @@ from backend.author import _quarantine
 from backend.common import run
 
 # Releases are pinned. The newer package is Apple silicon only, macOS 15+.
-_MODERN = ("7.0.24", 166854170, "db76c6a829d564b5cb6bcb3e75d0692f7d5c45080f508526be39ecf43c7a259c")
-_COMPAT = ("6.0.22", 147108167, "9d15f67a9478019754efd9c62ef206a6b802caad8be321db553baabd3394454d")
+_PINS = json.loads(Path(__file__).with_name("brew_packages.json").read_text(encoding="utf-8"))
+_MODERN = tuple(_PINS["modern"])
+_COMPAT = tuple(_PINS["compat"])
 _CLT = Path("/Library/Developer/CommandLineTools/usr/bin/git")
 _LOCK = Lock()
 

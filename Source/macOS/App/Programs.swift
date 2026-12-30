@@ -16,7 +16,7 @@ struct Store: View {
         return CatalogSearch.products(scope, packages.section == 0 ? "" : packages.query).filter { product in
             if let category, category != product.group { return false }
             switch filter {
-            case 1: return !packages.present(product)
+            case 1: return product.restriction == nil && !packages.present(product)
             case 2: return packages.present(product)
             case 3: return packages.favorites.contains(product.id)
             case 4: return model.selection.contains(product.id)
@@ -56,6 +56,9 @@ struct Store: View {
             filter = 0
             category = nil
         }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            if !model.installing && !packages.checking { model.refresh() }
+        }
         .onChange(of: packages.focusSearch) {
             packages.section = 1
             focused = true
@@ -74,6 +77,9 @@ struct Store: View {
         }
         .sheet(item: $cachePlan) { plan in PackageCacheView(model: model, plan: plan) }
 
+        if Homebrew.executable == nil || packages.setupJob != nil {
+            BrewSetupView(model: model)
+        }
         if packages.section == 2 {
             PackageUpdates(model: model)
         } else {
@@ -85,7 +91,11 @@ struct Store: View {
                     Button(tr("Открыть Search", "Open Search")) { openWindow(id: "search") }
                     Button("OCR") { model.showTool(.ocr) }.help(Utility.ocr.title)
                     Button(Utility.light.title) { model.showTool(.light) }
-                    Link("Softbeam ↗", destination: URL(string: "https://github.com/jabrailkhalil/Softbeam/releases")!)
+                    ShifrusButton(model: model)
+                    Menu("clickn.dev") {
+                        Link("Softbeam ↗", destination: URL(string: "https://github.com/jabrailkhalil/Softbeam/releases")!)
+                        Link("Click’n’Translate ↗", destination: URL(string: "https://github.com/jabrailkhalil/clickntranslate/releases")!)
+                    }.fixedSize()
                 }.panel()
             } else {
                 HStack {
@@ -109,7 +119,7 @@ struct Store: View {
                 }
                 if filter == 3 {
                     Button(tr("Выбрать доступные", "Select available")) {
-                        model.selection.formUnion(products.filter { !packages.present($0) }.map(\.id))
+                        model.selection.formUnion(products.filter { $0.restriction == nil && !packages.present($0) }.map(\.id))
                     }
                 }
             }
@@ -128,7 +138,9 @@ struct Store: View {
             }.overlay {
                 if products.isEmpty {
                     VStack {
-                        if let entry = WindowsStore.exact(packages.query), entry.product == nil {
+                        if let entry = WindowsStore.exact(packages.query), entry.id == "app:shifrus" {
+                            ShifrusButton(model: model)
+                        } else if let entry = WindowsStore.exact(packages.query), entry.product == nil {
                             Text(entry.name).font(.headline)
                             Text(tr("Для этой позиции Windows нет пакета в каталоге Mac.",
                                     "This Windows item has no mapping in the Mac catalog."))
@@ -152,9 +164,6 @@ struct Store: View {
                     Button(tr("Выбрано", "Selected") + " · \(model.selection.count)") { reviewing = true }
                         .disabled(model.selection.isEmpty)
                     Spacer()
-                    if Homebrew.executable == nil {
-                        Link(tr("Нужен Homebrew", "Get Homebrew"), destination: URL(string: "https://brew.sh")!)
-                    }
                     Button(tr("Загрузить в кэш…", "Download to cache…")) {
                         cachePlan = PackageCachePlan(items: Product.selected(model.selection).map(BrewPackage.init))
                     }
@@ -193,7 +202,7 @@ private struct ProductTile: View {
         HStack(spacing: 8) {
             Toggle(product.name, isOn: Binding(get: { model.selection.contains(product.id) }, set: { on in
                 if on { model.selection.insert(product.id) } else { model.selection.remove(product.id) }
-            })).labelsHidden()
+            })).labelsHidden().disabled(product.restriction != nil && !model.selection.contains(product.id))
             if let name = product.artwork, Bundle.main.url(forResource: name, withExtension: "png") != nil {
                 art(name).resizable().scaledToFit().frame(width: 26, height: 26)
             } else {
@@ -201,7 +210,11 @@ private struct ProductTile: View {
             }
             VStack(alignment: .leading, spacing: 4) {
                 Text(product.name).bold().lineLimit(1).help(product.name)
-                Text(product.control?.title ?? product.group.title).font(.caption).lineLimit(1).foregroundStyle(.secondary)
+                if let restriction = product.restriction {
+                    Label(restriction, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(.orange)
+                } else {
+                    Text(product.control?.title ?? product.group.title).font(.caption).lineLimit(1).foregroundStyle(.secondary)
+                }
             }
             Spacer(minLength: 0)
             if let url = center.location(product) {
@@ -269,6 +282,7 @@ private struct SelectionReview: View {
                     Text(product.name)
                     Spacer()
                     if model.packages.present(product) { Text(tr("Уже есть", "Installed")).foregroundStyle(.secondary) }
+                    else if let restriction = product.restriction { Text(restriction).foregroundStyle(.orange) }
                     Button { model.selection.remove(product.id) } label: { Image(systemName: "minus.circle") }
                 }
             }

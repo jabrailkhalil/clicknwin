@@ -170,6 +170,15 @@ struct SettingsProfile: Sendable {
             let kind = String(parts[0]), id = String(parts[1])
             let slot: String
             switch kind {
+            case "brew":
+                slot = choice
+                if let known = Product.canonical(choice) { result.programs.append(known) }
+                else { result.skipped.append(choice) }
+            case "mac":
+                // Classic uses different preference IDs and value semantics.
+                // Keep them visible in the review, never write them as native settings.
+                slot = choice
+                result.skipped.append(choice)
             case "on", "off":
                 guard switches.contains(id) else { throw SettingsError.invalid }
                 slot = "value:" + id

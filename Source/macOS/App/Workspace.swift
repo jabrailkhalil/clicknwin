@@ -112,7 +112,7 @@ final class Workspace {
     }
 
     func location(_ product: Product) -> URL? { packages.location(product) }
-    var missing: [Product] { Product.selected(selection).filter { !packages.present($0) } }
+    var missing: [Product] { Product.selected(selection).filter { $0.restriction == nil && !packages.present($0) } }
 
     func save() {
         let dialog = NSSavePanel()

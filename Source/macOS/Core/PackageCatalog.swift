@@ -4,7 +4,14 @@ import Foundation
 // A missing Windows ID means that this entry is specific to the Mac catalog.
 // Keep package names compiled in. Never construct commands from imported IDs.
 extension Product {
-    static let all: [Product] = [
+    // Prefer native metadata and keep one Windows mapping per product.
+    // A CLI formula and a GUI cask (e.g. CMake) remain separate choices.
+    static let all: [Product] = {
+        let keys = Set(native.map(\.key))
+        return native + ClassicCatalog.products.filter { !keys.contains($0.key) }
+    }()
+
+    private static let native: [Product] = [
         Product(.security, "1Password", "1password", windows: "AgileBits.1Password"),
         Product(.files, "7-Zip CLI", "sevenzip", formula: true, bundle: "", windows: "7zip.7zip"),
         Product(.docs, "Adobe Acrobat Reader", "adobe-acrobat-reader", installer: true, windows: "Adobe.Acrobat.Reader.64-bit"),

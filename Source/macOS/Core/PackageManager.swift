@@ -133,6 +133,9 @@ enum Homebrew {
     }
 
     static func validate(_ action: BrewAction, _ item: BrewPackage, expected: BrewReceipt?, prefix: URL) throws {
+        if action != .uninstall, let requirement = item.product?.restriction {
+            throw Failure(message: "\(item.name) · \(requirement)")
+        }
         let receipt = BrewReceipt.read(item, prefix: prefix)
         // An existing directory without a valid receipt can belong to another tap.
         // Do not let an install silently adopt it or follow a dangling link.

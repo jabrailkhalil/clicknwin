@@ -11,6 +11,7 @@ mkdir -p dist/tests
 work=$(mktemp -d "$PWD/dist/test.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 cp -R Core Tests "$work/"
+python3 catalog.py "$work/Core/ClassicCatalog.swift"
 for suite in "$work"/Tests/*Tests.swift; do
     name=$(basename "$suite" .swift)
     echo "== $name =="

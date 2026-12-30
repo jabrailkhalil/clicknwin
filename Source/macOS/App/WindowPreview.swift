@@ -52,7 +52,7 @@ final class WindowPreview: NSObject, NSWindowDelegate {
         panel?.delegate = nil
         panel?.close()
         panel = nil
-        if let outgoing { Task { try? await outgoing.stopCapture() } }
+        outgoing?.stopCapture(completionHandler: nil)
     }
 
     func windowWillClose(_ notification: Notification) {
@@ -89,7 +89,14 @@ final class WindowPreview: NSObject, NSWindowDelegate {
             // the source view has been closed or a newer selection has begun.
             pendingImage = true
             do {
-                let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
+                // Older SDKs do not mark SCContentFilter or SCStream Sendable.
+                // Start requests here on the main actor and return only the result.
+                let image: CGImage = try await withCheckedThrowingContinuation { continuation in
+                    SCScreenshotManager.captureImage(contentFilter: filter, configuration: config) { image, error in
+                        if let image { continuation.resume(returning: image) }
+                        else { continuation.resume(throwing: error ?? CocoaError(.fileReadUnknown)) }
+                    }
+                }
                 guard phase == id, let receive = onImage else { return }
                 stop(id: id)
                 receive(image)
@@ -100,8 +107,13 @@ final class WindowPreview: NSObject, NSWindowDelegate {
         capture = stream
         do {
             try stream.addStreamOutput(driver, type: .screen, sampleHandlerQueue: .main)
-            try await stream.startCapture()
-            guard phase == id else { try? await stream.stopCapture(); return }
+            try await withCheckedThrowingContinuation { (reply: CheckedContinuation<Void, Error>) in
+                stream.startCapture { error in
+                    if let error { reply.resume(throwing: error) }
+                    else { reply.resume() }
+                }
+            }
+            guard phase == id else { stream.stopCapture(completionHandler: nil); return }
             let factor = min(1.0, 620 / size.width, 420 / size.height)
             let frame = NSRect(x: 0, y: 0, width: max(200, size.width * factor), height: max(100, size.height * factor))
             let window = NSPanel(contentRect: frame, styleMask: [.titled, .closable, .resizable, .utilityWindow],

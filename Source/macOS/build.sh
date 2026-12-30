@@ -29,6 +29,7 @@ bin="$app/Contents/MacOS/ClicknWin"
 mkdir -p "$resources" "$app/Contents/MacOS"
 # Use one source snapshot for both architectures.
 cp -R App Core "$work/"
+python3 catalog.py "$work/Core/ClassicCatalog.swift"
 if "$checkLaunch"; then cp Tests/LaunchCheck.swift "$work/App/"; fi
 plutil -lint Info.plist
 plist="$app/Contents/Info.plist"
@@ -84,6 +85,10 @@ make_edition() {
     plutil -lint "$metadata"
 }
 make_edition "$searchName" search Search
+# Search stays lightweight. The dashboard and Portable can export the verified ZIP.
+if [[ -n "${SHIFRUS_ARCHIVE:-}" ]]; then
+    bash ../../Mac/tools/embed-shifrus.sh "$work" "$resources" "$SHIFRUS_ARCHIVE"
+fi
 make_edition "$portableName" portable Portable
 for bundle in "$app" "$work/$searchName" "$work/$portableName"; do
     codesign --force --sign - "$bundle"

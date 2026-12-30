@@ -1,4 +1,9 @@
 {
+  "Save the bundled Shifrus archive": ["Mitgeliefertes Shifrus-Archiv sichern", "Enregistrer l’archive Shifrus incluse", "Guardar el archivo de Shifrus incluido", "保存随附的 Shifrus 压缩包"],
+  "Required to install and update packages": ["Zum Installieren und Aktualisieren von Paketen erforderlich", "Requis pour installer et mettre à jour les paquets", "Necesario para instalar y actualizar paquetes", "安装和更新软件包需要 Homebrew"],
+  "Set up…": ["Einrichten…", "Configurer…", "Configurar…", "设置…"],
+  "Download from GitHub, verify the signature and open the system installer?": ["Von GitHub laden, die Signatur prüfen und das Installationsprogramm öffnen?", "Télécharger depuis GitHub, vérifier la signature et ouvrir le programme d’installation du système ?", "¿Descargar desde GitHub, verificar la firma y abrir el instalador del sistema?", "从 GitHub 下载、验证签名并打开系统安装器？"],
+  "Install Apple’s command line tools first. Return to Store when installation finishes.": ["Installiere zunächst Apples Befehlszeilenwerkzeuge. Kehre danach zum Store zurück.", "Installe d’abord les outils en ligne de commande d’Apple, puis retourne dans le Store.", "Instala primero las herramientas de línea de comandos de Apple. Luego vuelve a la tienda.", "请先安装 Apple 命令行工具，再返回商店。"],
   "\nRestore the current wallpaper using System Settings.": ["\nDas aktuelle Hintergrundbild kannst du in den Systemeinstellungen wiederherstellen.", "\nRétablissez le fond d’écran actuel dans Réglages Système.", "\nRestaura el fondo actual en Ajustes del Sistema.", "\n请在系统设置中恢复当前墙纸。"],
   "   Skipped": ["   Übersprungen", "   Ignorés", "   Omitidos", "   已跳过"],
   " alias": [" Alias", " alias", " alias", " 替身"],

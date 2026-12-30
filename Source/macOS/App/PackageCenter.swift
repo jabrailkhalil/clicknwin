@@ -37,6 +37,7 @@ final class PackageCenter {
     var updates: [BrewUpdate] = []
     var checked: Date?
     var checking = false
+    var setupJob: Task<Void, Never>?
     var pending: PackagePlan?
     var removing: PackageRemoval?
     var progress = ""

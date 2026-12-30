@@ -153,6 +153,11 @@ struct Product: Identifiable, Sendable {
                 if !windows.hasPrefix("msstore:") { result["package:" + windows] = item.id }
             }
         }
+        // The macOS 13 client exports brew:<token> in v3. Resolve only its
+        // compiled entries, by both token and kind, without executing the ID.
+        for item in ClassicCatalog.products {
+            if let product = indexed[item.key] { result["brew:" + item.token] = product.id }
+        }
         return result
     }()
 
@@ -303,7 +308,8 @@ struct Profile: Codable {
                 ids = names
             case 3:
                 guard let choices = doc.choices, choices.count <= 1000 else { throw Issue.invalid }
-                ids = choices.filter { $0.hasPrefix("app:") || $0.hasPrefix("package:") || $0.hasPrefix("msstore:") }
+                ids = choices.filter { $0.hasPrefix("app:") || $0.hasPrefix("package:") || $0.hasPrefix("msstore:") ||
+                                       $0.hasPrefix("brew:") || $0.hasPrefix("catalog:") }
             case 4:
                 guard doc.platform == "macOS", let names = doc.programs, names.count <= 1000 else { throw Issue.invalid }
                 ids = names

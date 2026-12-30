@@ -116,13 +116,24 @@ struct MacReleaseDownload: Sendable {
     /// Keep a user-chosen archive, never launch or replace an app. Set quarantine before
     /// publishing the ZIP at the chosen path, and never overwrite an existing destination.
     func save(to destination: URL) async throws {
+        try await Self.publish(data, source: source, to: destination)
+    }
+
+    static func publish(_ data: Data, source: URL, to destination: URL) async throws {
         try Task.checkCancellation()
         guard destination.isFileURL, destination.pathExtension.lowercased() == "zip" else { throw Problem.destination }
-        var temp = destination.deletingLastPathComponent().appendingPathComponent(".clicknwin-" + UUID().uuidString + ".part")
+        let temp = destination.deletingLastPathComponent().appendingPathComponent(".clicknwin-" + UUID().uuidString + ".part")
         try data.write(to: temp, options: .withoutOverwriting)
         var saved = false
         defer { if !saved { try? FileManager.default.removeItem(at: temp) } }
         try Task.checkCancellation()
+        try quarantine(temp, source: source)
+        guard renamex_np(temp.path, destination.path, UInt32(RENAME_EXCL)) == 0 else { throw Problem.destination }
+        saved = true
+    }
+
+    static func quarantine(_ file: URL, source: URL) throws {
+        var temp = file
         var attributes = URLResourceValues()
         attributes.quarantineProperties = [
             kLSQuarantineTypeKey as String: kLSQuarantineTypeWebDownload as String,
@@ -131,8 +142,8 @@ struct MacReleaseDownload: Sendable {
         ]
         try temp.setResourceValues(attributes)
         temp.removeAllCachedResourceValues()
-        guard try temp.resourceValues(forKeys: [.quarantinePropertiesKey]).quarantineProperties != nil,
-              renamex_np(temp.path, destination.path, UInt32(RENAME_EXCL)) == 0 else { throw Problem.destination }
-        saved = true
+        guard try temp.resourceValues(forKeys: [.quarantinePropertiesKey]).quarantineProperties != nil else {
+            throw Problem.destination
+        }
     }
 }

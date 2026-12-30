@@ -4,7 +4,7 @@ import Foundation
 /// imported ID into a selection. An alternative must be chosen by the user.
 enum WindowsStore {
     enum Native: String, Sendable {
-        case home, search, light, ocr, quickLook, startup, storage, applications, clipboard
+        case home, search, light, ocr, quickLook, startup, storage, applications, clipboard, shifrus
         case device, graphics, locks, tools, context, desktop, player, media, appearance, cleanup
     }
 
@@ -13,7 +13,10 @@ enum WindowsStore {
         let name: String
         var product: Product? { matches[id] }
         var alternative: Product? { suggestions[id].flatMap { Product.indexed["cask:" + $0] } }
-        var native: Native? { features[id] }
+        var native: Native? {
+            if id == "app:shifrus", ShifrusArchive.bundled != nil { return .shifrus }
+            return features[id]
+        }
         var available: Bool { product != nil || alternative != nil || native != nil }
 
         func matchesQuery(_ query: String) -> Bool {

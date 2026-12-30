@@ -233,6 +233,15 @@ struct Integration {
         let version = MacVersion(info["CFBundleShortVersionString"] as! String)!
         for target in MacReleaseTarget.allCases {
             let filename = target.filename(version)
+            let companion = URL(fileURLWithPath: "dist").appendingPathComponent(target.bundle)
+                .appendingPathComponent("Contents/Resources/Extras").appendingPathComponent(ShifrusArchive.filename)
+            if target == .search {
+                precondition(!FileManager.default.fileExists(atPath: companion.path))
+            } else if ProcessInfo.processInfo.environment["SHIFRUS_ARCHIVE"] != nil ||
+                        FileManager.default.fileExists(atPath: companion.path) {
+                let bytes = try ShifrusArchive.verified(companion)
+                print("PASS", target.title, "Shifrus ZIP", bytes.count)
+            }
             let path = URL(fileURLWithPath: "dist").appendingPathComponent(filename)
             let archive = try Data(contentsOf: path)
             let digest = MacReleaseDownload.hash(archive)

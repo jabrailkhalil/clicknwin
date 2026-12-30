@@ -5,6 +5,7 @@ mkdir -p dist/tests
 work=$(mktemp -d "$PWD/dist/integration.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 cp -R App Core "$work/"
+python3 catalog.py "$work/Core/ClassicCatalog.swift"
 cp ../messages.json ../europe.json ../Libraries/WinUtilApps.tsv "$work/Core/MacLanguages.json" "$work/"
 cp "$work/Core/WindowsCommands.tsv" "$work/"
 xcrun swiftc -swift-version 6 -Onone -whole-module-optimization -warnings-as-errors \

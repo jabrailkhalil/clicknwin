@@ -38,6 +38,13 @@ struct MacReleaseArchive {
         let path = directory ? String(name.dropLast()) : name
         let parts = path.split(separator: "/", omittingEmptySubsequences: false)
         guard parts.count <= 6, parts.allSatisfy({ !$0.isEmpty && !$0.hasPrefix(".") && !$0.hasSuffix(" ") }) else { return false }
+        let extras = contents + "Resources/Extras/"
+        if name.hasPrefix(extras) {
+            guard target != .search else { return false }
+            if directory { return name == extras }
+            let companion = extras + ShifrusArchive.filename
+            return name == companion || name == companion + ".sha256"
+        }
         if directory {
             return [app + "/", contents, contents + "MacOS/", contents + "_CodeSignature/", contents + "Resources/"].contains(name)
                 || (name.hasPrefix(contents + "Resources/") && name.hasSuffix(".lproj/"))

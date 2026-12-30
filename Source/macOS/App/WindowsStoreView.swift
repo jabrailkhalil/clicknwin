@@ -8,6 +8,7 @@ extension WindowsStore.Entry {
         if let item = product ?? alternative { return .store(item.windows ?? item.id) }
         guard let native else { return nil }
         switch native {
+        case .shifrus: return .page(.store)
         case .home: return .page(.home)
         case .search, .quickLook: return .page(.file)
         case .light: return .tool(.light)
@@ -84,6 +85,7 @@ struct WindowsStoreView: View {
                         Toggle(entry.name, isOn: Binding(get: { model.selection.contains(product.id) }, set: { on in
                             if on { model.selection.insert(product.id) } else { model.selection.remove(product.id) }
                         })).labelsHidden().frame(width: 18)
+                            .disabled(product.restriction != nil && !model.selection.contains(product.id))
                     } else {
                         Image(systemName: entry.native != nil ? "square.grid.2x2" :
                                 entry.alternative != nil ? "arrow.triangle.branch" : "minus.circle")
@@ -93,12 +95,14 @@ struct WindowsStoreView: View {
                         Text(entry.name).bold().lineLimit(1)
                         Text(entry.id).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                     }.frame(maxWidth: .infinity, alignment: .leading).help(entry.name + "\n" + entry.id)
-                    if let destination = entry.destination {
+                    if entry.id == "app:shifrus" {
+                        ShifrusButton(model: model)
+                    } else if let destination = entry.destination {
                         VStack(alignment: .trailing, spacing: 4) {
                             Button(entry.macTitle) { dismiss(); destination.open(model) }
                                 .buttonStyle(.link).lineLimit(1).help(entry.macTitle)
-                            Text(entry.product != nil ? "Homebrew" :
-                                 entry.native != nil ? tr("Встроено", "Built in") : tr("Другая программа", "Alternative app"))
+                            Text(entry.product?.restriction ?? (entry.product != nil ? "Homebrew" :
+                                 entry.native != nil ? tr("Встроено", "Built in") : tr("Другая программа", "Alternative app")))
                                 .font(.caption).foregroundStyle(.secondary)
                         }.frame(maxWidth: 305, alignment: .trailing)
                     } else {

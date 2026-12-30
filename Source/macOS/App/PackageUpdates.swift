@@ -29,10 +29,11 @@ struct PackageUpdates: View {
                 HStack {
                     Toggle(update.package.name, isOn: Binding(get: { packages.selectedUpdates.contains(update.id) }, set: {
                         if $0 { packages.selectedUpdates.insert(update.id) } else { packages.selectedUpdates.remove(update.id) }
-                    })).labelsHidden().disabled(!packages.canManage(update.package))
+                    })).labelsHidden().disabled(!packages.canManage(update.package) || update.package.product?.restriction != nil)
                     VStack(alignment: .leading) {
                         Text(update.package.name).bold()
                         Text("\(update.id) · \(update.installed) → \(update.latest)").foregroundStyle(.secondary)
+                        if let reason = update.package.product?.restriction { Text(reason).foregroundStyle(.orange) }
                     }
                     Spacer()
                     Button(tr("Игнорировать", "Ignore")) {
@@ -54,7 +55,9 @@ struct PackageUpdates: View {
             }
             HStack {
                 Button(tr("Выбрать все", "Select all")) {
-                    packages.selectedUpdates = Set(visible.filter { packages.canManage($0.package) }.map(\.id))
+                    packages.selectedUpdates = Set(visible.filter {
+                        packages.canManage($0.package) && $0.package.product?.restriction == nil
+                    }.map(\.id))
                 }
                     .disabled(visible.isEmpty)
                 Button(tr("Снять все отметки", "Clear selection")) { packages.selectedUpdates = [] }
