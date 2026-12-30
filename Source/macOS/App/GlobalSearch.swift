@@ -132,7 +132,7 @@ struct SearchShortcutPicker: View {
     var body: some View {
         HStack {
             Picker(tr("Поиск из любой программы", "Search from any app"),
-                   selection: Binding(get: { shortcut.choice }, set: shortcut.set)) {
+                   selection: Binding(get: { shortcut.choice }, set: { shortcut.set($0) })) {
                 ForEach(SearchKey.allCases) { Text($0.title).tag($0) }
             }.fixedSize()
             if !shortcut.error.isEmpty { Text(shortcut.error).foregroundStyle(.orange) }

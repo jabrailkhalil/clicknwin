@@ -10,7 +10,7 @@ struct DesktopPanel: View {
         WindowPreviewControls(preview: model.windowPreview)
         VStack(alignment: .leading, spacing: 10) {
             Toggle(tr("Обновлять рабочий стол при изменениях", "Refresh Desktop on changes"),
-                   isOn: Binding(get: { model.desktop.active }, set: watch))
+                   isOn: Binding(get: { model.desktop.active }, set: { watch($0) }))
             Text(tr("Пока cliknwin запущен, Finder обновляет значки после добавления, удаления и переименования файлов. macOS может запросить доступ к рабочему столу и Finder.",
                     "While cliknwin runs, Finder refreshes icons when files are added, removed or renamed. macOS may request Desktop and Finder access."))
                 .foregroundStyle(.secondary)

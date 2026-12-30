@@ -210,7 +210,7 @@ struct PlayerPanel: View {
     var body: some View {
         let session = model.music
         HStack {
-            Picker(tr("Источник", "Source"), selection: Binding(get: { session.source }, set: session.choose)) {
+            Picker(tr("Источник", "Source"), selection: Binding(get: { session.source }, set: { session.choose($0) })) {
                 ForEach(MusicSource.allCases.filter { $0 == .local || !session.excluded.contains($0.id) }) {
                     Text($0.title).tag($0)
                 }
@@ -430,7 +430,7 @@ struct TrayMenu: View {
         }
         Button(tr("Мини-плеер", "Mini player")) { openWindow(id: "mini"); NSApp.activate(ignoringOtherApps: true) }
         Divider()
-        Toggle(tr("Не давать Mac уснуть", "Prevent idle sleep"), isOn: Binding(get: { model.awake }, set: model.setAwake))
+        Toggle(tr("Не давать Mac уснуть", "Prevent idle sleep"), isOn: Binding(get: { model.awake }, set: { model.setAwake($0) }))
         if let date = model.power.deadline {
             Button(tr("Отменить таймер", "Cancel timer") + " · " + date.formatted()) { model.power.cancel() }
         } else { Button(Utility.power.title) { model.showTool(.power) } }

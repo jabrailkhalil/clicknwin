@@ -12,12 +12,18 @@ work=$(mktemp -d "$PWD/dist/test.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 cp -R Core Tests "$work/"
 python3 catalog.py "$work/Core/ClassicCatalog.swift"
+# Build the shared core once per run. Keep each suite in its own executable
+# and process so defaults, actor state and temporary test fixtures stay isolated.
+flags=(-swift-version 6 -Onone -whole-module-optimization -warnings-as-errors
+       -target "$(uname -m)-apple-macos14.0" -parse-as-library)
+xcrun swiftc "${flags[@]}" -enable-testing -module-name CliknwinCore \
+    -emit-module -emit-module-path "$work/CliknwinCore.swiftmodule" \
+    -emit-object "$work"/Core/*.swift -o "$work/CliknwinCore.o"
 for suite in "$work"/Tests/*Tests.swift; do
     name=$(basename "$suite" .swift)
     echo "== $name =="
-    xcrun swiftc -swift-version 6 -Onone -whole-module-optimization -warnings-as-errors \
-        -target "$(uname -m)-apple-macos14.0" -parse-as-library \
-        "$work"/Core/*.swift "$suite" -o "$work/$name"
+    { echo "@testable import CliknwinCore"; cat "$suite"; } > "$work/$name.swift"
+    xcrun swiftc "${flags[@]}" -I "$work" "$work/CliknwinCore.o" "$work/$name.swift" -o "$work/$name"
     mv "$work/$name" "dist/tests/$name"
     if [[ "$name" == SystemTests && "$native" == true ]]; then
         "dist/tests/$name" --recognition --reports --compile-apple-events

@@ -44,8 +44,8 @@ struct SettingsPowerView: View {
                 }
             }
             HStack(spacing: 18) {
-                Toggle("Mac", isOn: Binding(get: { model.awake }, set: model.setAwake))
-                Toggle(tr("Экран", "Display"), isOn: Binding(get: { model.power.preventDisplaySleep }, set: model.power.setDisplay))
+                Toggle("Mac", isOn: Binding(get: { model.awake }, set: { model.setAwake($0) }))
+                Toggle(tr("Экран", "Display"), isOn: Binding(get: { model.power.preventDisplaySleep }, set: { model.power.setDisplay($0) }))
                 Toggle(tr("Диски", "Disks"), isOn: Binding(get: { power.disk != 0 }, set: { power.setDisk($0, model: model) }))
             }.toggleStyle(.switch)
             Text(tr("До выхода из приложения. Режимы могут ускорить расход заряда.",

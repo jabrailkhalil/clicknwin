@@ -271,7 +271,7 @@ struct TextTools: View {
                     "Up to 50 new copies in memory. Unmarked secrets may be captured. Turning this off clears history."))
                 .foregroundStyle(.secondary)
             HStack {
-                Toggle(tr("Записывать до выхода", "Record until quit"), isOn: Binding(get: { session.recording }, set: session.observe))
+                Toggle(tr("Записывать до выхода", "Record until quit"), isOn: Binding(get: { session.recording }, set: { session.observe($0) }))
                 Spacer()
                 Button(tr("Очистить буфер…", "Clear clipboard…")) { session.clearClipboard(model) }
                 Button(tr("Очистить историю", "Clear history")) { session.history = [] }

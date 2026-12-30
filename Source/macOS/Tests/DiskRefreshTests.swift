@@ -52,15 +52,21 @@ struct DiskRefreshTests {
             return NSObject()
         }
         precondition(observer.signals.isEmpty && !live.active)
+        let started = ContinuousClock.now
         try live.start(source) { observer.idle }
         try await waitUntil { live.index != nil }
         precondition(live.active && observer.signals.count == 1)
         let initial = live.index?.id
         try Data(count: 12).write(to: root.appendingPathComponent("first.txt"))
+        // A loaded runner can take longer than the entire scan interval to
+        // schedule us again. Hold the scan until the event queue is observable.
+        observer.idle = false
         for _ in 0..<100 { observer.signals[0]() }
-        try await Task.sleep(for: .milliseconds(50))
-        precondition(live.queued && live.index?.id == initial)
+        try await waitUntil { live.queued }
+        precondition(!live.scanning && live.index?.id == initial)
+        observer.idle = true
         try await waitUntil { live.index?.root.files == 1 }
+        precondition(ContinuousClock.now >= started.advanced(by: .milliseconds(250)))
         precondition(source.root.files == 0 && live.searchIndex(for: source)?.root.size == 12)
         precondition(live.searchIndex(for: unrelated)?.id == unrelated.id)
         let published = live.index?.id
@@ -71,7 +77,7 @@ struct DiskRefreshTests {
         observer.idle = false
         try Data(count: 15).write(to: root.appendingPathComponent("second.txt"))
         observer.signals[0]()
-        try await Task.sleep(for: .milliseconds(65))
+        try await waitUntil { live.queued }
         precondition(live.queued && !live.scanning && live.index?.id == published)
         observer.idle = true
         try await waitUntil { live.index?.root.files == 2 }

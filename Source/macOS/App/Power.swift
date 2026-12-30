@@ -108,9 +108,9 @@ struct PowerView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 Toggle(tr("Не давать Mac уснуть при простое", "Prevent idle system sleep"),
-                       isOn: Binding(get: { model.awake }, set: model.setAwake))
+                       isOn: Binding(get: { model.awake }, set: { model.setAwake($0) }))
                 Toggle(tr("Не выключать экран при простое", "Prevent idle display sleep"),
-                       isOn: Binding(get: { model.power.preventDisplaySleep }, set: model.power.setDisplay))
+                       isOn: Binding(get: { model.power.preventDisplaySleep }, set: { model.power.setDisplay($0) }))
                 Text(tr("Оба режима действуют до выхода из приложения.", "Both modes last until quit.")).foregroundStyle(.secondary)
                 Divider()
                 if let date = model.power.deadline {

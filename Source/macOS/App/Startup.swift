@@ -27,7 +27,7 @@ struct Startup: View {
             HStack {
                 VStack(alignment: .leading, spacing: 6) {
                     Toggle(tr("cliknwin при входе", "Start cliknwin at login"),
-                           isOn: Binding(get: { status == .enabled || status == .requiresApproval }, set: setLogin))
+                           isOn: Binding(get: { status == .enabled || status == .requiresApproval }, set: { setLogin($0) }))
                         .disabled(AppData.portable)
                     if AppData.portable {
                         Text(tr("В Portable автозапуск cliknwin отключён.", "cliknwin login is disabled in Portable."))
