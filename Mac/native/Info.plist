@@ -23,7 +23,7 @@
   <key>NSAppleEventsUsageDescription</key><string>cliknwin controls your selected music player, Finder, login items and power timers when you request these actions.</string>
   <key>NSDesktopFolderUsageDescription</key><string>Search and inspect the files on your desktop.</string>
   <key>NSDocumentsFolderUsageDescription</key><string>Find documents and review disk usage.</string>
-  <key>NSDownloadsFolderUsageDescription</key><string>Search and review downloads before moving selected files to Trash.</string>
+  <key>NSDownloadsFolderUsageDescription</key><string>Save app archives you choose in Store, search Downloads and review files before moving selected items to Trash.</string>
   <key>NSServices</key>
   <array>
     <dict>

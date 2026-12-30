@@ -127,6 +127,16 @@ namespace Clicknwin {
             ScheduleRender();
         }
         void KeyDownHandler(object sender,KeyEventArgs e){
+            // Cleanup keeps the window busy. Escape requests the same cooperative
+            // stop as its button without interrupting an in-progress file operation.
+            if(e.Key==Key.Escape&&cleanup!=null){
+                if(!cleanup.IsCancellationRequested){
+                    cleanup.Cancel();
+                    SetStatus(L.T("Завершаем текущую операцию…"));
+                }
+                e.Handled=true;
+                return;
+            }
             if(busy)return;
             if(e.Key==Key.F&&Keyboard.Modifiers==(ModifierKeys.Control|ModifierKeys.Shift)){OpenQuickSearch();e.Handled=true;}
             else if(e.Key==Key.K && Keyboard.Modifiers==ModifierKeys.Control){SettingsFocus();e.Handled=true;}

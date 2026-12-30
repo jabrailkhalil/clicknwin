@@ -13,7 +13,7 @@ import unittest
 from unittest.mock import patch
 import zipfile
 
-from backend import author, store
+from backend import author, store, worker
 
 
 class StoreTests(unittest.TestCase):
@@ -130,6 +130,38 @@ class StoreTests(unittest.TestCase):
         self.assertTrue(result["stopped"])
         self.assertEqual(store.handle("progress", {}), {})
         self.assertEqual(self.run.call_count, 1)
+
+    def test_a_delayed_stop_cannot_cancel_a_different_batch_or_profile(self):
+        old, current = {"operation":"100-1"}, {"operation":"110-2"}
+        def delayed(args, timeout):
+            self.assertEqual(store.handle("progress", old), {})
+            self.assertEqual(store.handle("stop", old), {})
+            self.assertEqual(store.handle("stop", {}), {})
+            self.assertFalse(store.handle("progress", current)["stop"])
+            self.assertTrue(store.handle("stop", current)["stop"])
+
+        self.run.side_effect = delayed
+        result = store.handle("fetch", {**current, "ids":["gh","node"]})
+        self.assertTrue(result["stopped"])
+        self.assertFalse(worker.succeeded(result))
+        self.run.assert_called_once()
+
+        def profile(args, timeout):
+            self.assertEqual(store.handle("stop", current), {})
+            self.assertFalse(store.handle("progress", {})["stop"])
+
+        self.run.side_effect = profile
+        self.assertFalse(store.handle("fetch", {"ids":["gh","node"]})["stopped"])
+
+    def test_stop_during_inventory_does_not_start_a_network_check(self):
+        def cancel(args, timeout):
+            self.assertEqual(args[1], "list")
+            store.handle("stop", {"operation":"42-1"})
+            return ""
+        self.run.side_effect = cancel
+        result = store.handle("upgrade", {"ids":["gh","node"],"operation":"42-1"})
+        self.assertEqual(result, {"stopped":True,"results":[]})
+        self.assertFalse(worker.succeeded(result))
 
     def test_upgrade_exact_catalog_and_kind(self):
         self.bundle("Firefox", "org.mozilla.firefox")

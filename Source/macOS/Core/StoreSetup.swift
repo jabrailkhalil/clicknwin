@@ -3,9 +3,23 @@ import Foundation
 enum ShifrusArchive {
     static let filename = "Shifrus-macos-universal.zip"
     static let releases = URL(string: "https://github.com/jabrailkhalil/shifrus/releases")!
+    static let modules = [(key: "easy", name: "EasyList"), (key: "ru", name: "RU AdList"),
+                          (key: "privacy", name: "EasyPrivacy"), (key: "away", name: "AdAway")]
+
+    static func safariFilters(in metadata: [String: Any]) -> [String] {
+        modules.compactMap { metadata["ShifrusSafari_" + $0.key] as? Bool == true ? $0.name : nil }
+    }
 
     static var bundled: URL? {
         Bundle.main.url(forResource: filename, withExtension: nil, subdirectory: "Extras")
+    }
+
+    // Export only. Finder handles copying or replacing the app after the
+    // user has reviewed it. Never touch an installed bundle or its profile.
+    static func export(_ archive: URL, to destination: URL) async throws {
+        try Task.checkCancellation()
+        let data = try await Task.detached { try verified(archive) }.value
+        try await MacReleaseDownload.publish(data, source: releases, to: destination)
     }
 
     static func verified(_ archive: URL) throws -> Data {

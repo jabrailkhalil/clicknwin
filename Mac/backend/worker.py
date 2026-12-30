@@ -34,7 +34,7 @@ def succeeded(result):
         return all(succeeded(item) for item in result)
     if not isinstance(result, dict):
         return result is not False
-    if result.get("status") in {"failed", "error", "cancelled"}:
+    if result.get("status") in {"failed", "error", "cancelled"} or result.get("stopped") is True:
         return False
     return (not any(result.get(key) for key in ("errors", "error", "failed", "appError"))
             and all(succeeded(result[key]) for key in ("results", "apps", "settings") if key in result))

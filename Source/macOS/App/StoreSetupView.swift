@@ -16,19 +16,59 @@ struct ShifrusButton: View {
     }
 
     private func save(_ source: URL) {
+        guard !saving else { return }
+        model.packages.shifrusSaved = false
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.zip]
         panel.nameFieldStringValue = ShifrusArchive.filename
-        guard !saving, panel.runModal() == .OK, let url = panel.url else { return }
+        panel.message = tr("Выбери новое имя ZIP. Существующие файлы не заменяются.",
+                           "Choose an unused ZIP filename. Existing files will not be replaced.")
+        guard panel.runModal() == .OK, let url = panel.url else { return }
         saving = true
         Task {
             defer { saving = false }
             do {
-                let data = try await Task.detached { try ShifrusArchive.verified(source) }.value
-                try await MacReleaseDownload.publish(data, source: ShifrusArchive.releases, to: url)
+                try await ShifrusArchive.export(source, to: url)
+                model.packages.shifrusSaved = true
                 model.log("Shifrus · " + tr("ZIP сохранён", "ZIP saved"))
                 reveal(url)
             } catch { model.report(error.localizedDescription) }
+        }
+    }
+}
+
+struct ShifrusGuide: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text(tr("Распакуй ZIP. До первого запуска перенеси Shifrus.app в «Программы» или ~/Applications.",
+                    "Unzip the archive. Move Shifrus.app to Applications or ~/Applications before opening it."))
+            Text(tr("Для обновления выйди из Shifrus и замени в Finder только прежний Shifrus.app. Если нет доступа, отмени замену.",
+                    "To update, quit Shifrus and replace only the old Shifrus.app in Finder. Cancel if you lack access."))
+            let filters = ShifrusArchive.safariFilters(in: Bundle.main.infoDictionary ?? [:])
+            if !filters.isEmpty {
+                Text(tr("Safari → Настройки → Расширения. Выбери нужные фильтры. Safari может не показать их в тестовой сборке.",
+                        "Choose filters in Safari → Settings → Extensions. Safari may omit them for test builds."))
+                Text(filters.joined(separator: " · ")).foregroundStyle(.secondary)
+            }
+        }.font(.callout).fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+struct ShifrusExportNotice: View {
+    let model: Workspace
+
+    var body: some View {
+        if model.packages.shifrusSaved {
+            HStack(alignment: .top) {
+                Image(systemName: "checkmark.circle").foregroundStyle(.green)
+                VStack(alignment: .leading, spacing: 5) {
+                    Text("Shifrus · " + tr("ZIP сохранён", "ZIP saved")).bold()
+                    ShifrusGuide()
+                }
+                Spacer()
+                Button { model.packages.shifrusSaved = false } label: { Image(systemName: "xmark") }
+                    .buttonStyle(.plain).help(tr("Закрыть", "Close"))
+            }.panel()
         }
     }
 }

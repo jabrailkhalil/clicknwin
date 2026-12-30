@@ -36,6 +36,7 @@ struct PackageTests {
         try installer.verifyContents(sample)
         let checked = try ShifrusArchive.verified(sample)
         precondition(checked == fixture)
+        try await shifrusExport(sample, bytes: fixture, root: root)
         try Data("changed".utf8).write(to: sample)
         precondition((try? ShifrusArchive.verified(sample)) == nil)
         precondition((try? installer.verifyContents(sample)) == nil)
@@ -228,6 +229,50 @@ struct PackageTests {
         precondition(!traces[0].unchanged())
         print("PASS app subfolders, protected locations, exact leftovers, symlinks and changed file identity")
         try releaseTests()
+    }
+
+    private static func shifrusExport(_ source: URL, bytes: Data, root: URL) async throws {
+        var metadata = ["ShifrusSafari_easy": true, "ShifrusSafari_ru": true]
+        precondition(ShifrusArchive.safariFilters(in: [:]).isEmpty)
+        precondition(ShifrusArchive.safariFilters(in: metadata) == ["EasyList", "RU AdList"])
+        metadata["ShifrusSafari_privacy"] = true
+        metadata["ShifrusSafari_away"] = true
+        precondition(ShifrusArchive.safariFilters(in: metadata) == ["EasyList", "RU AdList", "EasyPrivacy", "AdAway"])
+        let fm = FileManager.default
+        let folder = root.appendingPathComponent("Shifrus fixture", isDirectory: true)
+        let existing = folder.appendingPathComponent("Applications/Shifrus.app/Contents/Info.plist")
+        try fm.createDirectory(at: existing.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let keep = Data("previous copy".utf8)
+        try keep.write(to: existing)
+        let target = folder.appendingPathComponent(ShifrusArchive.filename)
+        let cancelled = Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            try await ShifrusArchive.export(source, to: target)
+        }
+        do { try await cancelled.value; preconditionFailure("Cancelled export completed") }
+        catch is CancellationError {}
+        precondition(!fm.fileExists(atPath: target.path))
+        try await ShifrusArchive.export(source, to: target)
+        let written = try Data(contentsOf: target)
+        let flags = try target.resourceValues(forKeys: [.quarantinePropertiesKey])
+        precondition(written == bytes && flags.quarantineProperties != nil)
+        let link = folder.appendingPathComponent("link.zip")
+        try fm.createSymbolicLink(at: link, withDestinationURL: existing)
+        let other = folder.appendingPathComponent("personal.zip")
+        try keep.write(to: other)
+        for destination in [target, link, other] {
+            do {
+                try await ShifrusArchive.export(source, to: destination)
+                preconditionFailure("Replaced an existing path")
+            } catch MacReleaseDownload.Problem.destination {}
+        }
+        for file in [existing, other, link] {
+            let original = try Data(contentsOf: file)
+            precondition(original == keep)
+        }
+        let entries = try fm.contentsOfDirectory(atPath: folder.path)
+        precondition(!entries.contains { $0.hasSuffix(".part") })
+        print("PASS Shifrus export, quarantine, cancellation, existing ZIPs, links and installed copy preserved")
     }
 
     private static func releaseTests() throws {

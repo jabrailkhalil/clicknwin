@@ -88,6 +88,16 @@ make_edition "$searchName" search Search
 # Search stays lightweight. The dashboard and Portable can export the verified ZIP.
 if [[ -n "${SHIFRUS_ARCHIVE:-}" ]]; then
     bash ../../Mac/tools/embed-shifrus.sh "$work" "$resources" "$SHIFRUS_ARCHIVE"
+    # Different 1.4.8 builds ship different Safari lists. Record only the
+    # modules present in the verified app, before signing both editions.
+    for key in easy ru privacy away; do
+        blocker="$work/verify/Shifrus.app/Contents/PlugIns/Shifrus-$key.appex/Contents"
+        [[ -d "$blocker" ]] || continue
+        test "$(plutil -extract CFBundleIdentifier raw "$blocker/Info.plist")" = "dev.clickn.shifrus.$key"
+        test -s "$blocker/Resources/blockerList.json"
+        test -x "$blocker/MacOS/ShifrusBlocker"
+        plutil -insert "ShifrusSafari_$key" -bool YES "$plist"
+    done
 fi
 make_edition "$portableName" portable Portable
 for bundle in "$app" "$work/$searchName" "$work/$portableName"; do

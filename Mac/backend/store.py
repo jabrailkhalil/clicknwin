@@ -257,7 +257,6 @@ def _bundle(path):
     version = props.get("CFBundleShortVersionString") or props.get("CFBundleVersion") or ""
     if stamp != _identity(path) or metadata != _identity(info):
         raise ValueError("App changed during inspection")
-    token = hashlib.sha256(repr((path, stamp, metadata, bundle)).encode()).hexdigest()
     protected = (bundle.lower().startswith("com.apple.") or any(s in bundle.lower() for s in ("cliknwin", "clicknwin"))
                  or re.sub(r"\W", "", path.stem.lower()) in ("cliknwin", "clicknwin"))
     # A quit target in a cask can be shared by multiple releases or apps.
@@ -267,6 +266,17 @@ def _bundle(path):
     key = by_name
     if protected or (by_id and by_id != by_name) or (by_name and "bundle" in CATALOG[by_name] and by_name != by_id):
         key = None
+    executable = None
+    if key == "shifrus":
+        binary = path / "Contents/MacOS/shifrus"
+        try:
+            executable = _identity(binary)
+            if (props.get("CFBundleExecutable") != "shifrus" or props.get("CFBundlePackageType") != "APPL"
+                    or not binary.is_file() or executable[-1] <= 0):
+                key = None
+        except (ValueError, OSError):
+            key = None
+    token = hashlib.sha256(repr((path, stamp, metadata, bundle, executable)).encode()).hexdigest()
     conflicts = [] if key else [k for k in (by_id, by_name) if k]
     return {"id": token, "path": str(path), "name": path.stem, "bundle": bundle,
             "version": str(version)[:96], "catalog": key, "protected": protected, "conflicts": conflicts}
@@ -454,7 +464,9 @@ def _verified_receipt(brew, key, expected=None):
     return expected or versions[-1]
 
 
-def _packages(action, ids, expected=None):
+def _packages(action, ids, expected=None, operation=None):
+    if operation is not None and (not isinstance(operation, str) or not re.fullmatch("[0-9-]{1,48}", operation)):
+        raise ValueError("Invalid Store operation")
     if (not isinstance(ids, list) or not 1 <= len(ids) <= len(CATALOG)
             or any(not isinstance(key, str) or key not in CATALOG for key in ids)
             or len(set(ids)) != len(ids)):
@@ -475,7 +487,12 @@ def _packages(action, ids, expected=None):
     try:
         with _STATE:
             _PROGRESS.update(action=action, current="", total=len(ids), completed=0, stop=False)
+            if operation is not None:
+                _PROGRESS["operation"] = operation
         inventory = _inventory(brew, strict=not archives) if action not in ("fetch", "download") else {}
+        with _STATE:
+            if _PROGRESS["stop"]:
+                return {"results": [], "stopped": True}
         if action == "upgrade":
             _ignored()  # Fail before a network check if exclusions are unreadable.
         available = _outdated(brew) if action == "upgrade" else {}
@@ -485,7 +502,7 @@ def _packages(action, ids, expected=None):
                     break
                 _PROGRESS.update(current=key, completed=len(results))
             item = CATALOG[key]
-            status, detail = "ok", ""
+            status, detail, reason = "ok", "", ""
             before = inventory.get("installed", {}).get(key, "")
             if key in archives:
                 if action == "install" and key in inventory["installed"]:
@@ -495,6 +512,8 @@ def _packages(action, ids, expected=None):
                         detail = (author.export_shifrus(item["size"], item["sha256"])
                                   if item["kind"] == "bundled" else author.download(key))
                         status = "downloaded"
+                    except author.DownloadsDenied as exc:
+                        status, detail, reason = "failed", str(exc), "downloadsDenied"
                     except _ERRORS as exc:
                         status, detail = "failed", str(exc)[-1600:]
             elif not brew or inventory.get("issue"):
@@ -529,6 +548,8 @@ def _packages(action, ids, expected=None):
                 except _ERRORS as exc:
                     status, detail = "failed", str(exc)[-1600:]
             results.append({"id": key, "status": status, "detail": detail})
+            if reason:
+                results[-1]["reason"] = reason
             after = detail if status == "ok" else ""
             _record("download" if key in archives else action, key, status, before, after)
         return {"results": results, "stopped": len(results) != len(ids)}
@@ -676,13 +697,17 @@ def handle(action, args):
         return {key: {"current": installed[key], "latest": latest}
                 for key, latest in _outdated(brew).items() if key in installed and key not in ignored}
     if action in ("install", "upgrade", "fetch"):
-        return _packages(action, args["ids"], args.get("expected"))
+        return _packages(action, args["ids"], args.get("expected"), args.get("operation"))
     if action == "download" and args.get("confirmed") is True:
-        return _packages(action, args["ids"])
+        return _packages(action, args["ids"], operation=args.get("operation"))
     if action == "reinstall" and args.get("confirmed") is True and len(args["ids"]) == 1:
         return _packages(action, args["ids"])
     if action in ("progress", "stop"):
         with _STATE:
+            # A late stop or poll from a previous view must not target a new
+            # Store queue or an import started through Profiles.
+            if args.get("operation") != _PROGRESS.get("operation"):
+                return {}
             if action == "stop" and _PROGRESS:
                 _PROGRESS["stop"] = True
             return dict(_PROGRESS)
@@ -693,7 +718,12 @@ def handle(action, args):
     if action in ("formula_remove", "formula_reinstall"):
         return _formula_change(action, args.get("review"), args.get("confirmed"))
     if action in ("open", "reveal"):
-        target = _find(_apps(), args["id"])
+        apps = _apps()
+        target = _find(apps, args["id"])
+        if action == "open" and (target["catalog"] == "shifrus" or "shifrus" in target["conflicts"]):
+            if target["catalog"] != "shifrus" or _related(apps, target) or any(
+                    "shifrus" in item["conflicts"] for item in apps):
+                raise ValueError("Ambiguous Shifrus installation. Refresh the list.")
         (open_path if action == "open" else reveal)(Path(target["path"]))
         return True
     if action == "inspect":

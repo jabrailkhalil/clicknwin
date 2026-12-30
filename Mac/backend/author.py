@@ -9,6 +9,7 @@ import plistlib
 import re
 import stat
 import struct
+import subprocess
 import tempfile
 import time
 import uuid
@@ -50,6 +51,10 @@ _Q = "com.apple.quarantine"
 _EXTRAS = Path(__file__).resolve().parents[1] / "Extras"
 _SHIFRUS = "Shifrus-macos-universal.zip"
 _ZIP_LIMIT = 96 * 1024 * 1024
+
+
+class DownloadsDenied(PermissionError):
+    """The selected archive cannot be saved in the user's Downloads folder."""
 
 
 def _regular_size(path, limit):
@@ -224,9 +229,9 @@ def download(key):
     os_version = platform.mac_ver()[0]
     if key == "translate" and os_version and tuple(map(int, os_version.split(".")[:2])) < (13, 4):
         raise RuntimeError("Click’n’Translate requires macOS 13.4 or newer")
-    _metadata(gh, spec)
-
     def fetch(path):
+        # Check the destination before asking GitHub for release metadata.
+        _metadata(gh, spec)
         run([gh, "release", "download", "v" + spec.version, "--repo", "github.com/" + spec.repo,
              "--pattern", spec.file, "--output", path], timeout=1800)
 
@@ -257,8 +262,12 @@ def export_shifrus(expected_size, expected_sha256):
 
 
 def _publish(spec, arch, acquire):
-    folder = _folder()
-    with tempfile.TemporaryDirectory(prefix=".cliknwin-", dir=_DOWNLOADS) as tmp:
+    try:
+        folder = _folder()
+        temporary = tempfile.TemporaryDirectory(prefix=".cliknwin-", dir=_DOWNLOADS)
+    except PermissionError as exc:
+        raise DownloadsDenied("Cannot write to Downloads") from exc
+    with temporary as tmp:
         path = Path(tmp) / "download.zip"
         acquire(path)
         identity = _verify(path, spec, arch)
@@ -274,6 +283,8 @@ def _publish(spec, arch, acquire):
                 break
             except FileExistsError:
                 continue
+            except PermissionError as exc:
+                raise DownloadsDenied("Cannot publish ZIP in Downloads") from exc
         else:
             raise FileExistsError("Too many copies in Downloads")
         s = target.lstat()
@@ -281,6 +292,6 @@ def _publish(spec, arch, acquire):
             raise ValueError("File changed during download")
     try:
         reveal(target)
-    except (RuntimeError, OSError):
+    except (RuntimeError, OSError, subprocess.SubprocessError):
         pass  # The ZIP still exists if Finder could not reveal it.
     return str(target)

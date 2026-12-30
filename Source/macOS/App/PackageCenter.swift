@@ -38,6 +38,7 @@ final class PackageCenter {
     var checked: Date?
     var checking = false
     var setupJob: Task<Void, Never>?
+    var shifrusSaved = false
     var pending: PackagePlan?
     var removing: PackageRemoval?
     var progress = ""

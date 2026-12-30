@@ -74,6 +74,10 @@ struct PageGuide: View {
                     .help(tr("Закрыть", "Close"))
             }
             Text(model.page.tip).fixedSize(horizontal: false, vertical: true)
+            if model.page == .store, ShifrusArchive.bundled != nil {
+                Text("Shifrus").bold()
+                ShifrusGuide()
+            }
             Divider()
             Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 7) {
                 GridRow { Text("⌘K").bold(); Text(tr("Поиск настроек", "Search settings")) }

@@ -87,6 +87,15 @@
       "cliknwin 将验证内置的测试版并将 ZIP 保存到下载目录。如需安装，请打开 ZIP 并将 Shifrus 移入应用程序文件夹。"
     ],
     downloaded: ["ZIP saved", "ZIP сохранён", "ZIP gespeichert", "ZIP enregistré", "ZIP guardado", "ZIP 已保存"],
+    filesFolders: ["Files and Folders", "Файлы и папки", "Dateien und Ordner", "Fichiers et dossiers", "Archivos y carpetas", "文件与文件夹"],
+    downloadsDenied: [
+      "Cannot save the ZIP. Check Privacy & Security → Files and Folders → cliknwin → Downloads, then try again.",
+      "Не удалось сохранить ZIP. Проверьте доступ в разделе «Конфиденциальность и защита» → «Файлы и папки» → cliknwin → «Загрузки» и повторите попытку.",
+      "ZIP konnte nicht gesichert werden. Prüfe Datenschutz & Sicherheit → Dateien und Ordner → cliknwin → Downloads und versuche es erneut.",
+      "Impossible d’enregistrer le ZIP. Vérifiez Confidentialité et sécurité → Fichiers et dossiers → cliknwin → Téléchargements, puis réessayez.",
+      "No se pudo guardar el ZIP. Revisa Privacidad y seguridad → Archivos y carpetas → cliknwin → Descargas e inténtalo de nuevo.",
+      "无法保存 ZIP。请检查「隐私与安全性」→「文件与文件夹」→ cliknwin →「下载」的访问权限，然后重试。"
+    ],
     author: ["Author’s picks", "Программы автора", "Apps des Autors", "Apps de l’auteur", "Apps del autor", "作者推荐"],
     github: ["Requires GitHub CLI (gh)", "Нужен GitHub CLI (gh)", "GitHub CLI (gh) erforderlich", "GitHub CLI (gh) requis", "Requiere GitHub CLI (gh)", "需要 GitHub CLI (gh)"],
     archive: [
@@ -373,16 +382,19 @@
     return `<span aria-hidden="true" class="store-icon" style="background:hsla(${hue},70%,55%,.16)">${esc(text)}</span>`;
   }
   function report(rows, data) {
-    return rows.map(({id, status, action, detail, time, before, after}) => `
+    return rows.map(({id, status, action, detail, time, before, after, reason}) => `
       <div class="store-path small">
         ${time ? esc(new Date(time).toLocaleString()) + " · " : ""}
         ${action ? esc(t(action)) + " · " : ""}
         <b>${esc(data.get(id)?.name || t(id))}</b>
         ${esc([before, after].filter(Boolean).join(" → "))} · <span class="${["failed", "partial"].includes(status) ? 'store-note' : ''}">${esc(t(status))}</span>
-        ${detail ? `<pre>${esc(detail)}</pre>` : ""}
+        ${reason==="downloadsDenied" ? `<p role="alert">${t("downloadsDenied")}</p>
+          <button class="link store-privacy">${t("filesFolders")} ↗</button>` :
+          detail ? `<pre>${esc(detail)}</pre>` : ""}
       </div>`).join("");
   }
 
+  let queueNumber = 0;
   async function queue(root, action, ids, data, refresh, expected) {
     if (!ids.length) return;
     const local=action==="download"&&ids.length===1&&data.get(ids[0])?.kind==="bundled";
@@ -402,14 +414,21 @@
     controls.forEach(el => el.disabled = true);
     strip.innerHTML = `<div class="row"><b class="grow">${actionLabel}…</b><button ${ids.length===1?"hidden":""}>${t("stop")}</button></div><progress></progress>`;
     const stop = strip.querySelector("button");
-    stop.onclick = async () => { stop.disabled = true; await call("stop"); };
-    let waiting = false;
+    const scope = ids.length > 1 ? {operation:Date.now()+"-"+(++queueNumber)} : {};
+    let waiting = false, stopping = false;
+    stop.disabled = true;
+    stop.onclick = async () => {
+      stopping = stop.disabled = true;
+      try { await call("stop",scope); }
+      catch(error) { stopping = false; toast(error); }
+    };
     const timer = setInterval(async () => {
       if (waiting || !strip.isConnected) return;
       waiting = true;
       try {
-        const p = await call("progress");
+        const p = await call("progress",scope);
         if (p.total && strip.isConnected && strip.querySelector("progress")) {
+          stop.disabled = stopping || p.stop || p.completed + 1 >= p.total;
           const bar = strip.querySelector("progress");
           bar.max = p.total;
           bar.value = p.completed;
@@ -419,7 +438,7 @@
     }, 850);
     let response;
     try {
-      response = await call(action, {ids, confirmed:true, ...(expected ? {expected} : {})});
+      response = await call(action, {ids, confirmed:true, ...scope, ...(expected ? {expected} : {})});
     } finally {
       clearInterval(timer);
       strip.replaceChildren();
@@ -430,7 +449,7 @@
     if (response.stopped) summary.push(t("stopped"));
     toast(summary.join(" · "));
     if (action === "install") response.results.filter(x => x.status !== "failed").forEach(x => selected.delete(x.id));
-    if (root.isConnected) await refresh(response.results);
+    if (root.isConnected) await refresh(response.results, response.stopped);
   }
 
   const storeIcon = path => `<svg aria-hidden="true" viewBox="0 0 24 24"><path d="${path}"/></svg>`;
@@ -579,7 +598,17 @@
       const kind = $(".store-kind");
       const list = $(".store-list"), order = $(".store-sort"), install = $(".store-install"), cache = $(".store-cache");
       const bulk = $(".store-select"), clear = $(".store-clear");
-      let visible = [];
+      $(".store-log").onclick = async event => {
+        const button = event.target.closest(".store-privacy");
+        if (!button || button.disabled || !root.isConnected) return;
+        button.disabled = true;
+        try {
+          await api("settings.open", {id:"files-folders"});
+        } catch {
+          await api("settings.open", {id:"privacy"});
+        } finally { button.disabled = false; }
+      };
+      let visible = [], deferredDraw = false;
       const actionable = () => pending || issue || !brew ? [] : visible.filter(x => ["formula","cask"].includes(x.kind) && !own(installed, x.id) && !own(missing, x.id) && !blocked.has(x.id));
       const allSelected = () => actionable().every(x => selected.has(x.id));
       function sync() {
@@ -619,8 +648,11 @@
                 <p>${t("privacy")}</p>
                 <span class="muted small">cliknwin · Universal · macOS 13+ · ${fmt(x.size)}</span>
                 ${present?`<div class="muted small">${t("installed")} · ${esc(installed[x.id])}</div>`:""}
+                ${blocked.has(x.id)?`<div class="muted small">${t("conflict")}</div>`:""}
               </div>
-              <div class="row"><button class="primary store-download" ${pending?"disabled":""}>${t("bundled")}</button>
+              <div class="row wrap">
+              ${launchers[x.id]?`<button class="primary store-open">${t("open")}</button>`:""}
+              <button class="${launchers[x.id]?"":"primary "}store-download">${t("bundled")}</button>
               <button class="link store-star" aria-label="${t("stars")} · ${esc(x.name)}" aria-pressed="${star}">${star?"★":"☆"}</button></div>
             </article>`;
           }
@@ -675,7 +707,16 @@
           return;
         }
         const id = button.closest("[data-id]").dataset.id;
-        if (button.matches(".store-download")) return queue(root, "download", [id], data, refresh);
+        if (button.matches(".store-download")) {
+          try { await queue(root, "download", [id], data, refresh); }
+          finally {
+            if (deferredDraw && list.isConnected && version === generation) {
+              deferredDraw = false;
+              draw();
+            }
+          }
+          return;
+        }
         if (button.matches(".store-open")) return call("open", {id:launchers[id]});
         if (button.matches(".store-manage")) return go("uninstall", {tab:"formula", id});
         if (button.matches(".store-repair")) return queue(root, "reinstall", [id], data, refresh);
@@ -743,7 +784,10 @@
       pending = false;
       $(".store-loading").textContent = "";
       $(".store-issue").textContent = issue;
-      draw();
+      // Saving the bundled ZIP is independent of brew. A late inventory
+      // must not rebuild and enable controls while that save is in flight.
+      if ($(".store-strip progress")) deferredDraw = true;
+      else draw();
     }
     await refresh();
   });
@@ -821,12 +865,18 @@
       return;
     }
     showIgnored(ignored);
-    async function refresh(results = []) {
+    async function refresh(results = [], stopped = false) {
       check.disabled = upgrade.disabled = true;
       selection.clear();
       upgrade.textContent = t("upgrade");
-      box.innerHTML = "<progress></progress>";
       root.querySelector(".store-log").innerHTML = report(results, data);
+      if (stopped) {
+        updates = {};
+        box.replaceChildren();
+        check.disabled = false;
+        return;
+      }
+      box.innerHTML = "<progress></progress>";
       try {
         updates = await call("updates");
         recheck.hidden = true;

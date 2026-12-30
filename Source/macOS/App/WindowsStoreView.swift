@@ -72,6 +72,7 @@ struct WindowsStoreView: View {
                 .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             TextField(tr("Программа, назначение или ID", "App, use or ID"), text: $query)
                 .textFieldStyle(.roundedBorder).focused($focused)
+            ShifrusExportNotice(model: model)
             Picker(tr("Фильтр", "Filter"), selection: $filter) {
                 Text(tr("Все", "All")).tag(0)
                 Text("Homebrew").tag(1)

@@ -88,6 +88,34 @@ function Get-WindowField([string]$Name) {
     $shell.GetField($Name,$instance).GetValue($window)
 }
 
+function Test-CleanupEscape {
+    # Route a local WPF event through the window. No cache scan, deletion or
+    # system keyboard input. Other operations must retain their busy guard.
+    $cancel=[Threading.CancellationTokenSource]::new()
+    $busy=$shell.GetField('busy',$instance)
+    $field=$shell.GetField('cleanup',$instance)
+    if ($busy.GetValue($window) -or $field.GetValue($window)) { throw 'Expected an idle window' }
+    try {
+        $busy.SetValue($window,$true)
+        $source=[Windows.PresentationSource]::FromVisual($window)
+        foreach ($active in $false,$true) {
+            if ($active) { $field.SetValue($window,$cancel) }
+            $key=[Windows.Input.KeyEventArgs]::new([Windows.Input.Keyboard]::PrimaryDevice,
+                $source,[Environment]::TickCount,[Windows.Input.Key]::Escape)
+            $key.RoutedEvent=[Windows.Input.Keyboard]::PreviewKeyDownEvent
+            $window.RaiseEvent($key)
+            if ($key.Handled -ne $active -or $cancel.IsCancellationRequested -ne $active) {
+                throw "Unexpected Escape handling during cleanup (active=$active)"
+            }
+        }
+    } finally {
+        $field.SetValue($window,$null)
+        $busy.SetValue($window,$false)
+        $cancel.Dispose()
+    }
+    'PASS Escape cancels only the active cleanup'
+}
+
 function Sync-WindowLayout {
     # TextChanged schedules a background render. Drain two complete turns to
     # include its deferred layout and the WindowChrome non-client adjustment.
@@ -389,6 +417,7 @@ function Invoke-WindowCase([string]$Name,[string]$Locale,[string]$Mode,[int]$Wid
         }
         Test-WindowControls (Get-WindowControls) $Query
         Save-WindowPng $Name $Width $Height
+        if ($Name -eq 'home-ru-dark-compact') { Test-CleanupEscape }
         if ($RequireChrome -and $Name -eq 'search-ru-dark') {
             Test-LanguageChanges $Query
             if ($TestWindowState) { Test-CaptionActions }

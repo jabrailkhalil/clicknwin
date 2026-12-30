@@ -128,6 +128,7 @@ struct MacReleaseDownload: Sendable {
         defer { if !saved { try? FileManager.default.removeItem(at: temp) } }
         try Task.checkCancellation()
         try quarantine(temp, source: source)
+        try Task.checkCancellation()
         guard renamex_np(temp.path, destination.path, UInt32(RENAME_EXCL)) == 0 else { throw Problem.destination }
         saved = true
     }

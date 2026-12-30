@@ -4,12 +4,13 @@ import json
 from pathlib import Path
 import plistlib
 import struct
+import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
 import zipfile
 
-from backend import author, profiles, store
+from backend import author, profiles, settings, store
 
 
 def universal():
@@ -92,6 +93,60 @@ class ShifrusPreview(unittest.TestCase):
         self.quarantine.assert_called_once()
         self.reveal.assert_called_once_with(target)
         self.assertEqual(json.loads(store._HISTORY.read_text())[0]["id"], "shifrus")
+
+    def test_denied_downloads_returns_guidance_without_disclosing_a_private_path(self):
+        catalog = self.fixture()
+        request = {"ids":["shifrus"], "confirmed":True}
+        denied = PermissionError(13, "Denied", str(self.downloads))
+        with patch.object(store, "CATALOG", catalog), patch.object(settings, "run") as command, \
+                patch.object(author, "_folder", side_effect=denied):
+            row, = store.handle("download", request)["results"]
+            self.assertEqual((row["status"],row["reason"]), ("failed","downloadsDenied"))
+            self.assertNotIn(str(self.downloads), str(row))
+            self.assertEqual(list(self.downloads.iterdir()), [])
+            command.assert_not_called()
+            settings.handle("open", {"id":"files-folders"})
+            command.assert_called_once_with(["/usr/bin/open",
+                "x-apple.systempreferences:com.apple.preference.security?Privacy_FilesAndFolders"])
+        self.quarantine.assert_not_called()
+        self.reveal.assert_not_called()
+
+    def test_finder_timeout_after_publish_does_not_suggest_downloading_again(self):
+        self.reveal.side_effect = subprocess.TimeoutExpired("Finder", 30)
+        with patch.object(store, "CATALOG", self.fixture()):
+            row, = store.handle("download", {"ids":["shifrus"], "confirmed":True})["results"]
+        self.assertEqual(row["status"], "downloaded")
+        self.assertEqual(Path(row["detail"]).read_bytes(), self.archive.read_bytes())
+
+    def test_installed_app_is_opened_only_by_its_current_unique_launcher(self):
+        catalog = self.fixture()
+        apps, other = self.root / "Applications", self.root / "Other"
+        app = apps / "Shifrus.app"
+        binary = app / "Contents/MacOS/shifrus"
+        with zipfile.ZipFile(self.archive) as source:
+            info = source.read("Shifrus.app/Contents/Info.plist")
+
+        def install(folder):
+            contents = folder / "Shifrus.app/Contents"
+            (contents / "MacOS").mkdir(parents=True)
+            (contents / "Info.plist").write_bytes(info)
+            (contents / "MacOS/shifrus").write_bytes(universal())
+
+        install(apps)
+        with patch.multiple(store, CATALOG=catalog, _ROOTS=(apps,other),
+                            _APP_NAMES={"shifrus.app":"shifrus"}, _BUNDLES={"dev.clickn.shifrus":"shifrus"}), \
+                patch.object(store, "open_path") as launch:
+            request = {"id":store._inventory(None)["launchers"]["shifrus"]}
+            launch.assert_not_called()
+            store.handle("open", request)
+            launch.assert_called_once_with(app)
+            binary.write_bytes(b"changed")
+            self.assertRaises(ValueError, store.handle, "open", request)
+            request = {"id":store._inventory(None)["launchers"]["shifrus"]}
+            install(other)
+            self.assertNotIn("shifrus", store._inventory(None)["launchers"])
+            self.assertRaises(ValueError, store.handle, "open", request)
+            launch.assert_called_once()
 
     def test_block_bulk_and_profile_operations_before_processing_other_items(self):
         catalog = self.fixture()

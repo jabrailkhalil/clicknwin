@@ -86,7 +86,7 @@ struct Integration {
         print("PASS", SystemLinks.links.count - missing.count, "system links found on this Mac, unavailable", missing.map(\.1))
         if CommandLine.arguments.contains("--player") { try await player() }
         if CommandLine.arguments.contains("--services") { try await services() }
-        if CommandLine.arguments.contains("--archives") { try archives() }
+        if CommandLine.arguments.contains("--archives") { try await archives() }
     }
 
     @MainActor private static func privateSession() async throws {
@@ -301,7 +301,7 @@ struct Integration {
         print("PASS AVAudioPlayer silent WAV, seek, progress, pause, next, previous, wheel, repeat and shuffle")
     }
 
-    static func archives() throws {
+    static func archives() async throws {
         let plist = try Data(contentsOf: URL(fileURLWithPath: "Info.plist"))
         let info = try PropertyListSerialization.propertyList(from: plist, format: nil) as! [String:Any]
         let version = MacVersion(info["CFBundleShortVersionString"] as! String)!
@@ -314,7 +314,25 @@ struct Integration {
             } else if ProcessInfo.processInfo.environment["SHIFRUS_ARCHIVE"] != nil ||
                         FileManager.default.fileExists(atPath: companion.path) {
                 let bytes = try ShifrusArchive.verified(companion)
-                print("PASS", target.title, "Shifrus ZIP", bytes.count)
+                let fm = FileManager.default
+                let temp = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+                try fm.createDirectory(at: temp, withIntermediateDirectories: false)
+                defer { try? fm.removeItem(at: temp) }
+                let saved = temp.appendingPathComponent(ShifrusArchive.filename)
+                try await ShifrusArchive.export(companion, to: saved)
+                let written = try Data(contentsOf: saved)
+                precondition(bytes == written)
+                let list = try await MacCommand.run("/usr/bin/unzip", ["-Z1", saved.path]).checked()
+                let paths = Set(list.split(whereSeparator: \.isNewline).map(String.init))
+                let prefix = "Shifrus.app/Contents/PlugIns/Shifrus-"
+                let names = ShifrusArchive.modules.filter {
+                    paths.contains(prefix + $0.key + ".appex/Contents/Resources/blockerList.json")
+                }.map(\.name)
+                let metadata = try Data(contentsOf: URL(fileURLWithPath: "dist").appendingPathComponent(target.bundle)
+                    .appendingPathComponent("Contents/Info.plist"))
+                let fields = try PropertyListSerialization.propertyList(from: metadata, format: nil) as! [String: Any]
+                precondition(ShifrusArchive.safariFilters(in: fields) == names)
+                print("PASS", target.title, "Shifrus ZIP export", bytes.count, "Safari", names)
             }
             let path = URL(fileURLWithPath: "dist").appendingPathComponent(filename)
             let archive = try Data(contentsOf: path)

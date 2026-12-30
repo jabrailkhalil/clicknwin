@@ -375,6 +375,7 @@ _panes = {
     "sharing": "com.apple.Sharing-Settings.extension",
     "bluetooth": "com.apple.BluetoothSettings",
     "privacy": "com.apple.settings.PrivacySecurity.extension",
+    "files-folders": "com.apple.preference.security?Privacy_FilesAndFolders",
     "automation": "com.apple.preference.security?Privacy_Automation",
     "sound": "com.apple.Sound-Settings.extension",
     "accounts": "com.apple.Users-Groups-Settings.extension",

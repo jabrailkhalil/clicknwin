@@ -83,6 +83,7 @@ struct Store: View {
         if packages.section == 2 {
             PackageUpdates(model: model)
         } else {
+            ShifrusExportNotice(model: model)
             let products = catalog
             if packages.section == 0 {
                 HStack {
