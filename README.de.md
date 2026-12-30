@@ -39,6 +39,8 @@ Unter **Einstellungen → Nach Updates suchen** prüft cliknwin GitHub auf eine 
 
 **Portable** · Sichere `Data`, entpacke das gesamte ZIP in einen separaten beschreibbaren Ordner und kopiere `Data` dorthin. Lass `portable.txt` neben `cliknwin.exe` liegen und starte die EXE. **Strg+K** öffnet die Einstellungssuche in der Titelleiste.
 
+[**macOS 14+ · Native Apps und Build-Anleitung**](Source/macOS/README.md)
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/home-dark-de.png">
   <img alt="cliknwin · Eine App für Windows 10 und 11" src="docs/home-light-de.png" width="100%">

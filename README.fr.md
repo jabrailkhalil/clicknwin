@@ -39,6 +39,8 @@ Dans **Préférences → Rechercher des mises à jour**, cliknwin consulte GitHu
 
 **Portable** · Sauvegardez `Data`, décompressez tout le ZIP dans un autre dossier accessible en écriture et copiez-y `Data`. Gardez `portable.txt` à côté de `cliknwin.exe` et lancez l’exécutable. **Ctrl+K** ouvre la recherche de réglages dans la barre de titre.
 
+[**macOS 14+ · Applications natives et compilation**](Source/macOS/README.md)
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/home-dark-fr.png">
   <img alt="cliknwin · Une seule application pour Windows 10 et 11" src="docs/home-light-fr.png" width="100%">

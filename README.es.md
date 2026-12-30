@@ -39,6 +39,8 @@ En **Preferencias → Buscar actualizaciones**, cliknwin consulta GitHub para en
 
 **Portable** · Haz una copia de seguridad de `Data`, extrae todo el ZIP en otra carpeta con permisos de escritura y copia `Data` allí. Conserva `portable.txt` junto a `cliknwin.exe` y abre el ejecutable. **Ctrl+K** busca ajustes en la barra de título.
 
+[**macOS 14+ · Aplicaciones nativas y compilación**](Source/macOS/README.md)
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/home-dark-es.png">
   <img alt="cliknwin · Una sola aplicación para Windows 10 y 11" src="docs/home-light-es.png" width="100%">

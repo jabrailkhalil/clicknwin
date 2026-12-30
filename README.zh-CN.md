@@ -39,6 +39,8 @@
 
 **Portable** · 备份 `Data`，将整个 ZIP 解压到单独的可写文件夹，再将 `Data` 的副本复制到该文件夹。保留与 `cliknwin.exe` 同目录的 `portable.txt`，然后启动应用。按 **Ctrl+K** 可在标题栏搜索设置。
 
+[**macOS 14+ · 原生应用与构建说明**](Source/macOS/README.md)
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/home-dark-zh.png">
   <img alt="cliknwin · 一款应用，适用于 Windows 10 和 11" src="docs/home-light-zh.png" width="100%">

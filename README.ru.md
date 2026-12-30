@@ -43,6 +43,8 @@
 
 **Portable** · Сделай резервную копию `Data`, распакуй весь ZIP в отдельную папку с правом записи и перенеси туда копию `Data`. Оставь `portable.txt` рядом с `cliknwin.exe` и запусти программу. **Ctrl+K** открывает поиск настроек в заголовке окна.
 
+[**macOS 14+ · Нативные cliknwin, Search и Portable**](Source/macOS/README.md#русский) · [Сравнение с Windows](Source/macOS/PARITY.ru.md)
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/home-dark.png">
   <img alt="cliknwin · Windows 10 и 11 в одном приложении" src="docs/home-light.png" width="100%">

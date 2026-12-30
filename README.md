@@ -43,6 +43,8 @@ On Mac, cliknwin includes Finder and Dock preferences, profiles, Store, FreeSpac
 
 **Portable** · Back up `Data`, extract the full ZIP into a separate writable folder and copy `Data` there. Keep `portable.txt` beside `cliknwin.exe` and open the EXE. **Ctrl+K** searches settings in the title bar.
 
+[**macOS 14+ · Native cliknwin, Search and Portable · build instructions**](Source/macOS/README.md)
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/home-dark-en.png">
   <img alt="cliknwin · One app for Windows 10 and 11" src="docs/home-light-en.png" width="100%">

@@ -2,7 +2,7 @@ name: cliknwin macOS
 on:
   push:
     branches: [macos]
-    paths: ['Mac/**', 'Source/Assets/**', 'Source/Presets/**', '.github/workflows/macos.yml']
+    paths: ['Mac/**', 'Source/**', '.github/workflows/macos.yml']
   workflow_dispatch:
 
 permissions:
@@ -34,6 +34,56 @@ jobs:
         with:
           name: Shifrus-companion
           path: companion/dist/Shifrus-macos-universal.zip
+          if-no-files-found: error
+          compression-level: 0
+
+  swiftui:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 35
+    defaults:
+      run:
+        working-directory: Source/macOS
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check the Swift toolchain
+        run: |
+          uname -m
+          xcrun swiftc --version
+      - name: Launch all three editions in isolated bundles
+        run: ./build.sh --check-launch
+      - name: Test core, Windows compatibility and integration
+        if: "!cancelled()"
+        run: ./test.sh
+
+  universal:
+    needs: shifrus
+    runs-on: macos-15
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: Source/macOS
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build SwiftUI for Apple Silicon and Intel
+        run: ./build.sh
+      - name: Verify the three archives and both architectures
+        run: |
+          ./package.sh
+          ./integration.sh --archives
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cliknwin-SwiftUI-universal
+          path: |
+            Source/macOS/dist/*.zip
+            Source/macOS/dist/*.zip.sha256
           if-no-files-found: error
           compression-level: 0
 
