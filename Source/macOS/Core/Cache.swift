@@ -156,6 +156,13 @@ enum Cache {
         "pages", "numbers", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "pdf", "rtf", "psd", "prproj", "blend"
     ]
 
+    // SQLite can keep the only committed copy of a page in the WAL. Companion
+    // files also occur beside databases with no extension, e.g. Chromium History.
+    private static func protectedData(_ file: DiskIndex.Entry) -> Bool {
+        protectedSuffixes.contains(file.suffix) || file.folded.hasSuffix("-wal") ||
+            file.folded.hasSuffix("-shm") || file.folded.hasSuffix("-journal")
+    }
+
     private static func category(scope: Scope, name: String) -> Category {
         switch scope {
         case .caches, .namedCache:
@@ -238,7 +245,7 @@ enum Cache {
                 continue
             }
             if scope != .downloads {
-                guard !protectedSuffixes.contains(file.suffix), !intersects(file.path, protected) else {
+                guard !protectedData(file), !intersects(file.path, protected) else {
                     groups[key]?.omitted += 1
                     continue
                 }
@@ -315,7 +322,7 @@ enum Cache {
         guard expected.id == category.id, expected.kind == category.kind, !expected.active(running),
               accepts(file, in: scope, root: root, name: name) else { throw DiskIssue.protected }
         if scope != .downloads {
-            guard !intersects(file.path, protected), !protectedSuffixes.contains(file.suffix),
+            guard !intersects(file.path, protected), !protectedData(file),
                   file.stamp.modified < category.age.cutoff(Date()) else { throw DiskIssue.protected }
         }
         // Verify identity and check for a conflicting advisory lock without changing the file.

@@ -126,7 +126,9 @@ struct ClicknWin: App {
                 } else {
                     MainView(model: model)
                         .frame(minWidth: 940, minHeight: 650)
-                        .onAppear { model.refresh() }
+                        .onChange(of: model.page, initial: true) {
+                            if model.page == .store || model.page == .apps { model.refresh() }
+                        }
                 }
             }
             .id(language).environment(\.locale, MacLanguage.locale(language))

@@ -45,6 +45,23 @@
     ],
     ignore: ["Ignore updates", "Игнорировать обновления", "Updates ignorieren", "Ignorer les mises à jour", "Ignorar actualizaciones", "忽略更新"],
     ignored: ["Ignored", "Исключения", "Ignoriert", "Exclusions", "Excluidos", "已忽略"],
+    resetIgnored: ["Reset exclusions", "Сбросить исключения", "Ausschlüsse zurücksetzen", "Réinitialiser les exclusions", "Restablecer exclusiones", "重置排除列表"],
+    ignoredIssue: [
+      "The exclusions list is unreadable. Update checks are paused. Resetting the list removes all exclusions.",
+      "Не удалось прочитать список исключений. Проверка обновлений приостановлена. При сбросе все исключения будут удалены.",
+      "Die Ausschlüsse sind nicht lesbar. Die Updateprüfung ist pausiert. Das Zurücksetzen löscht alle Ausschlüsse.",
+      "La liste des exclusions est illisible. La recherche de mises à jour est suspendue. La réinitialisation supprime toutes les exclusions.",
+      "La lista de exclusiones no se puede leer. La búsqueda de actualizaciones está en pausa. Al restablecer se eliminarán todas las exclusiones.",
+      "无法读取排除列表，已暂停检查更新。重置会清空所有排除项。"
+    ],
+    restored: [
+      "Check again to include restored packages.",
+      "Проверьте обновления ещё раз, чтобы учесть возвращённые пакеты.",
+      "Erneut prüfen, um wieder aufgenommene Pakete einzubeziehen.",
+      "Relancez la recherche pour inclure les paquets rétablis.",
+      "Vuelve a buscar para incluir los paquetes restaurados.",
+      "请重新检查更新以包括已恢复的软件包。"
+    ],
     restore: ["Restore", "Вернуть", "Wieder aufnehmen", "Rétablir", "Restaurar", "恢复"],
     clearLog: ["Clear package history", "Очистить историю пакетов", "Paketverlauf leeren", "Effacer l’historique des paquets", "Borrar historial de paquetes", "清空软件包历史"],
     partial: ["Partially completed", "Выполнено частично", "Teilweise erledigt", "En partie terminé", "Parcialmente completado", "部分完成"],
@@ -54,6 +71,8 @@
     installed: ["Installed", "Установлены", "Installiert", "Installées", "Instaladas", "已安装"],
     stars: ["Favorites", "Избранное", "Favoriten", "Favoris", "Favoritas", "收藏"],
     chosen: ["Selected", "Выбрано", "Ausgewählt", "Sélection", "Selección", "已选择"],
+    outside: ["Hidden by filters", "Скрыто фильтрами", "Ausgefiltert", "Masqués par les filtres", "Ocultos por filtros", "已被筛选条件隐藏"],
+    reviewChosen: ["Show all selected packages", "Показать все выбранные пакеты", "Alle ausgewählten Pakete anzeigen", "Afficher toute la sélection", "Mostrar todos los paquetes seleccionados", "显示所有已选软件包"],
     install: ["Install", "Установить", "Installieren", "Installer", "Instalar", "安装"],
     download: ["Download ZIP", "Скачать ZIP", "ZIP laden", "Télécharger le ZIP", "Descargar ZIP", "下载 ZIP"],
     bundled: ["Save ZIP", "Сохранить ZIP", "ZIP sichern", "Enregistrer le ZIP", "Guardar ZIP", "保存 ZIP"],
@@ -155,6 +174,7 @@
       "请在 macOS 安装器中完成 Homebrew 安装，然后再次检查。"
     ],
     setupRetry: ["Check again", "Проверить ещё раз", "Erneut prüfen", "Vérifier à nouveau", "Volver a comprobar", "重新检查"],
+    setupRestart: ["Restart setup…", "Запустить установку снова…", "Installation erneut starten…", "Relancer l’installation…", "Reiniciar la instalación…", "重新启动安装…"],
     setupMissing: ["Homebrew not detected yet", "Homebrew пока не найден", "Homebrew noch nicht erkannt", "Homebrew pas encore détecté", "Homebrew aún no se ha detectado", "暂未检测到 Homebrew"],
     refresh: ["Refresh", "Обновить список", "Neu laden", "Actualiser", "Recargar", "刷新"],
     clear: ["Clear selection", "Снять выбор", "Auswahl aufheben", "Désélectionner", "Desmarcar", "清空选择"],
@@ -302,7 +322,8 @@
     .store-setup .grow {flex-basis:230px}
     .store-setup .small {display:block;margin-top:3px}
     .store-setup .store-icon {background:var(--soft);color:var(--accent)}
-    .store-setup button {margin-left:auto;font-size:13px}
+    .store-setup button {font-size:13px}
+    .store-setup .primary {margin-left:auto}
     .store-title {font-weight:600; overflow-wrap:anywhere}
     .store-path {overflow-wrap:anywhere; unicode-bidi:plaintext}
     .store-icon {display:grid;place-items:center;min-width:34px;height:34px;border-radius:10px;font-size:13px;font-weight:650}
@@ -379,7 +400,7 @@
     const strip = root.querySelector(".store-strip");
     const controls = [...root.querySelectorAll("button:not(:disabled), select:not(:disabled), input:not(:disabled)")];
     controls.forEach(el => el.disabled = true);
-    strip.innerHTML = `<div class="row"><b class="grow">${actionLabel}…</b><button ${local?"hidden":""}>${t("stop")}</button></div><progress></progress>`;
+    strip.innerHTML = `<div class="row"><b class="grow">${actionLabel}…</b><button ${ids.length===1?"hidden":""}>${t("stop")}</button></div><progress></progress>`;
     const stop = strip.querySelector("button");
     stop.onclick = async () => { stop.disabled = true; await call("stop"); };
     let waiting = false;
@@ -427,6 +448,7 @@
     <span class="store-icon">${storeIcon("M3 7l9-4 9 4v10l-9 4-9-4z M3 7l9 4 9-4 M12 11v10 M7.5 5l9 4")}</span>
     <div class="grow"><b>Homebrew</b><span role="status" class="small"></span></div>
     <button class="primary"></button>
+    <button class="link store-restart" hidden>${t("setupRestart")}</button>
   </section>`}`;
   // Installer runs outside this app. A successful handoff does not mean brew
   // is ready, and switching pages or regaining focus must never launch it again.
@@ -443,6 +465,7 @@
     if (brew || openedSetup !== setup) openedSetup = "";
     if (brew) return;
     const panel = root.querySelector(".store-setup"), button = panel.querySelector("button");
+    const restart = panel.querySelector(".store-restart");
     const message = panel.querySelector("[role=status]");
     if (setup === "unsupported") {
       button.remove();
@@ -456,6 +479,8 @@
       message.textContent = t(tools ? (waiting ? "toolsWait" : "toolsIntro") : (waiting ? "setupWait" : "setupIntro"));
       button.textContent = checking || setupBusy ? loadingText() : waiting ? t("setupRetry") : title;
       button.disabled = checking || setupBusy;
+      restart.hidden = !waiting;
+      restart.disabled = button.disabled;
     }
     async function checkReady(manual) {
       if (checking || setupBusy || !panel.isConnected || root.querySelector(".store-strip progress")) return;
@@ -479,12 +504,13 @@
     }
     panel.addEventListener("setupstate", render);
     panel.addEventListener("checkbrew", () => checkReady(false));
-    button.onclick = async () => {
+    button.onclick = () => openedSetup === setup ? checkReady(true) : prepare();
+    restart.onclick = () => prepare();
+    async function prepare() {
       if (checking || setupBusy) return;
-      if (openedSetup === setup) return checkReady(true);
       const prompt = tools ? t("toolsConfirm") : t("setupConfirm")+"\n\n"+t("setupIntro");
       if (!await ask(title, prompt, t("setupOpen"))) return;
-      if (!panel.isConnected || setupBusy || openedSetup === setup) return;
+      if (!panel.isConnected || checking || setupBusy) return;
       setupBusy = true;
       render();
       try {
@@ -496,7 +522,7 @@
         setupBusy = false;
         notifySetup("setupstate");
       }
-    };
+    }
     render();
   }
 
@@ -530,7 +556,7 @@
           </div>
           <div class="toolbar">
             <span class="badge store-count"></span><button class="link store-select"></button>
-            <span class="grow small store-selected"></span>
+            <button class="link small store-selected" title="${t("reviewChosen")}"></button><span class="grow"></span>
             <button class="store-clear">${t("clear")}</button>
             <button class="store-cache" ${brew ? "" : "hidden"}>${t("fetch")}</button>
             <button class="primary store-install" ${brew ? "" : "hidden"}>${t("install")}</button>
@@ -557,7 +583,10 @@
       const actionable = () => pending || issue || !brew ? [] : visible.filter(x => ["formula","cask"].includes(x.kind) && !own(installed, x.id) && !own(missing, x.id) && !blocked.has(x.id));
       const allSelected = () => actionable().every(x => selected.has(x.id));
       function sync() {
-        $(".store-selected").textContent = t("chosen") + " · " + selected.size;
+        const hidden = selected.size - visible.filter(x => selected.has(x.id)).length;
+        const review = $(".store-selected");
+        review.textContent = t("chosen") + " · " + selected.size + (hidden ? " · " + t("outside") + " " + hidden : "");
+        review.disabled = !selected.size;
         clear.hidden = !selected.size;
         install.disabled = cache.disabled = pending || !selected.size || !brew || !!issue;
         $(".store-refresh").disabled = pending;
@@ -683,6 +712,13 @@
         draw();
       };
       clear.onclick = () => { selected.clear(); draw(); };
+      $(".store-selected").onclick = () => {
+        query = input.value = "";
+        mode = kind.value = "allTypes";
+        group = cat.value = "groups";
+        filter = scope.value = "chosen";
+        draw();
+      };
       $(".store-refresh").onclick = () => refresh();
       if (history.length) $(".store-erase").onclick = async () => {
         if (!await ask(t("clearLog"), t("log") + " · " + history.length, t("clearLog")) || !root.isConnected) return;
@@ -714,7 +750,7 @@
 
   page("updates", async root => {
     loading(root);
-    const {catalog, brew, setup, ignored} = await call("catalog");
+    const {catalog, brew, setup, ignored, ignoredIssue} = await call("catalog");
     if (!root.isConnected) return;
     const data = new Map(catalog.map(x => [x.id,x]));
     root.innerHTML = `${storeHeader("updates", brew)}<div class="card store-dock" ${brew ? "" : "hidden"}>
@@ -724,11 +760,13 @@
       <div class="small muted">${t("source")}</div>
       <div class="store-strip"></div>
       </div>
-      <div class="store-log"></div><div class="store-ignored"></div><div class="store-updates"></div>`;
+      <div class="store-log"></div><div class="store-ignored"></div>
+      <p class="store-recheck small" role="status" hidden>${t("restored")}</p><div class="store-updates"></div>`;
     bindStoreHeader(root, brew, setup, () => go("updates"));
     const check = root.querySelector(".store-check"), upgrade = root.querySelector(".store-upgrade");
     const box = root.querySelector(".store-updates");
     const excluded = root.querySelector(".store-ignored");
+    const recheck = root.querySelector(".store-recheck");
     let selection = new Set(), updates = {};
     function showIgnored(keys) {
       excluded.innerHTML = !keys.length ? "" : `<details class="card"><summary>${t("ignored")} · ${keys.length}</summary>${
@@ -751,7 +789,12 @@
       if (enabled) {
         delete updates[id];
         draw();
-      } else await refresh();
+      } else {
+        // Restoring is a local preference change. Only Check may start a
+        // fresh Homebrew query. Keep existing selections visible meanwhile.
+        recheck.hidden = false;
+        if (!Object.keys(updates).length) box.replaceChildren();
+      }
     }
     excluded.onclick = event => {
       const restore = event.target.closest("[data-restore]");
@@ -762,6 +805,21 @@
       if (ignore) return setIgnored(ignore.dataset.ignore, true);
     };
     if (!brew) { check.disabled = true; return; }
+    if (ignoredIssue) {
+      check.disabled = true;
+      excluded.innerHTML = `<div class="card"><p class="store-note">${t("ignoredIssue")}</p>
+        <button>${t("resetIgnored")}</button></div>`;
+      const reset = excluded.querySelector("button");
+      reset.onclick = async () => {
+        if (!await ask(t("resetIgnored"), t("ignoredIssue"), t("resetIgnored")) || !root.isConnected) return;
+        reset.disabled = true;
+        try {
+          await call("reset_ignored", {confirmed:true});
+          if (root.isConnected) await go("updates");
+        } finally { reset.disabled = false; }
+      };
+      return;
+    }
     showIgnored(ignored);
     async function refresh(results = []) {
       check.disabled = upgrade.disabled = true;
@@ -771,9 +829,11 @@
       root.querySelector(".store-log").innerHTML = report(results, data);
       try {
         updates = await call("updates");
+        recheck.hidden = true;
       } catch (error) {
-        box.replaceChildren();
-        throw error;
+        updates = {};
+        box.innerHTML = `<div class="card store-note" role="alert">${esc(error.message || error)}</div>`;
+        return;
       } finally { check.disabled = false; }
       draw();
     }
@@ -781,6 +841,7 @@
       const ids = Object.keys(updates);
       upgrade.disabled = !selection.size;
       upgrade.textContent = t("upgrade") + " · " + selection.size;
+      if (!ids.length && !recheck.hidden) { box.replaceChildren(); return; }
       box.innerHTML = ids.length ? `<div class="card">
         <button class="link">${t("select")}</button>
         ${ids.map(id => `<div class="item"><label class="row grow">

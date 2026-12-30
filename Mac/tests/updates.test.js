@@ -101,3 +101,20 @@ test("no banner within cooldown, on connection failure or after consent is withd
   assert.ok(active.banner.hidden);
   assert.doesNotMatch(active.card.innerHTML,/checked|data-release="later"/);
 });
+
+test("a cached release is dated, never a new notice, and opens only on request", async()=>{
+  for (const language of ["en","ru","de","fr","es","zh"]) {
+    const f = fixture(true,language);
+    Object.assign(f.state,{due:false,status:"error",tag:"v0.24.0",version:"0.24.0",
+      cached:1800000000,last:1800086400});
+    await f.page.start();
+    assert.ok(f.banner.hidden);
+    assert.deepEqual(f.calls.map(c=>c.name),["release.status"]);
+    assert.match(f.card.innerHTML,/cliknwin 0\.24\.0/);
+    assert.ok(f.card.innerHTML.includes(new Date(1800000000000).toLocaleString(language)));
+    assert.doesNotMatch(f.card.innerHTML,/undefined|data-release="skip"|data-release="later"/);
+    if(language==="ru") assert.match(f.card.innerHTML,/Не удалось проверить GitHub/);
+    await f.click(f.card,"open");
+    assert.deepEqual(f.calls.at(-1),{name:"release.open",args:{tag:"v0.24.0"}});
+  }
+});

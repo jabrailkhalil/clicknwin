@@ -76,9 +76,16 @@ class Management(unittest.TestCase):
         if argv[0] == "/bin/ps":
             return self.running
         if argv[0] == "/usr/bin/env":
-            self.assertIn("HOMEBREW_NO_AUTOREMOVE=1", argv)
-            self.assertIn("HOMEBREW_NO_INSTALL_CLEANUP=1", argv)
+            self.assertIn("HOMEBREW_NO_ANALYTICS=1", argv)
+            command = argv[argv.index(str(self.brew)) + 1]
+            if command in ("list", "uses", "upgrade", "uninstall"):
+                self.assertIn("HOMEBREW_NO_AUTO_UPDATE=1", argv)
+            if command in ("install", "upgrade", "reinstall", "uninstall"):
+                self.assertIn("HOMEBREW_NO_AUTOREMOVE=1", argv)
+                self.assertIn("HOMEBREW_NO_INSTALL_CLEANUP=1", argv)
             argv = argv[argv.index(str(self.brew)):]
+        else:
+            self.fail("Homebrew must use child-only environment flags")
         self.assertEqual(argv[0], str(self.brew))
         if argv[1] == "list":
             if "--pinned" in argv:
@@ -190,6 +197,27 @@ class Management(unittest.TestCase):
         self.assertIn("tree", {item["id"] for item in catalog["catalog"]})
         self.assertNotIn("installed", catalog)
         self.assertEqual(store.handle("snapshot", {})["installed"], {"tree":"2.1.0"})
+
+    def test_bad_store_data_never_blocks_catalog_or_silently_disables_exclusions(self):
+        for path in (store._HISTORY, store._FAVORITES, store._IGNORED):
+            path.write_bytes(b'["broken"')
+        with patch.object(store, "run", side_effect=AssertionError("unexpected command")):
+            data = store.handle("catalog", {})
+            self.assertTrue(data["catalog"])
+            self.assertEqual((data["history"], data["favorites"]), ([], []))
+            self.assertTrue(data["ignoredIssue"])
+            self.assertRaises(ValueError, store.handle, "updates", {})
+            self.assertRaises(ValueError, store.handle, "reset_ignored", {"confirmed":1})
+            self.assertEqual(store._IGNORED.read_bytes(), b'["broken"')
+            self.assertTrue(store.handle("reset_ignored", {"confirmed":True}))
+            self.assertFalse(store.handle("catalog", {})["ignoredIssue"])
+            store.handle("ignore", {"id":"tree", "enabled":True})
+            self.assertRaises(ValueError, store.handle, "reset_ignored", {"confirmed":True})
+            self.assertEqual(store.handle("catalog", {})["ignored"], ["tree"])
+        for data in (b'[null]', b'x' * 131073, b'{}'):
+            store._IGNORED.write_bytes(data)
+            self.assertRaises(ValueError, store.handle, "upgrade", {"ids":["tree"]})
+        self.assertEqual(self.commands, [])
 
     def test_missing_and_conflicting_cask_are_not_reported_as_success(self):
         with patch.object(store, "_receipts", return_value={"firefox":["17"]}):

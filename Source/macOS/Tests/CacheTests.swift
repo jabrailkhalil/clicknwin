@@ -66,6 +66,10 @@ struct CacheTests {
         try write("Caches/Google/30d", days: 30)
         try write("Caches/Google/7d", days: 7)
         try write("Caches/Google/db.sqlite")
+        for name in ["db.sqlite-wal", "db.sqlite-shm", "db.sqlite-journal", "lookup.DB-WAL", "History-wal",
+                     "Draft.pages/Data/image.png", "Backup.sparsebundle/bands/0"] {
+            try write("Caches/Google/" + name)
+        }
         try write("Caches/Google/.hidden")
         try write("Caches/Homebrew/package.zip")
         try write("Caches/Unknown/private")
@@ -96,7 +100,7 @@ struct CacheTests {
         let named = try review("Caches/Google", .namedCache("Google"))
         let group = named.groups[0]
         precondition(group.id == "cache/Google" && group.age == .month && group.recent == 36)
-        precondition(group.files.map(\.name) == ["old.data"] && group.omitted == 2)
+        precondition(group.files.map(\.name) == ["old.data"] && group.omitted == 9)
         let weekly = try review("Caches/Google", .namedCache("Google"), age: .week)
         precondition(weekly.groups[0].files.count == 3 && weekly.recent == 12)
         let active = try review("Caches/Google", .namedCache("Google"), running: ["com.google.chrome.helper"])

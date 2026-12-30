@@ -82,6 +82,23 @@ enum FolderCopyVerifier {
         return Int64(size)
     }
 
+    /// Read user-visible resource bytes in bounded chunks using the same view as
+    /// folder verification. Private APFS compression data stays hidden.
+    static func readResourceFork(_ fd: Int32, consume: (Data) -> Void) throws {
+        let size = try resourceSize(fd)
+        var offset: Int64 = 0
+        while offset < size {
+            try Task.checkCancellation()
+            let count = Int(min(size - offset, 512 * 1024))
+            var chunk = Data(count: count)
+            try chunk.withUnsafeMutableBytes { (bytes: UnsafeMutableRawBufferPointer) in
+                try fill(fd, bytes.baseAddress!, offset: offset, length: count, fork: true)
+            }
+            consume(chunk)
+            offset += Int64(count)
+        }
+    }
+
     private static func compareBlocks(_ source: Int32, _ target: Int32, size: Int64, path: String, resourceFork: Bool) throws {
         guard size > 0 else { return }
         let capacity = min(Int(size), 512 * 1024)

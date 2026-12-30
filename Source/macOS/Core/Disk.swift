@@ -41,6 +41,9 @@ struct DiskIndex: Sendable {
         let parentPath: String
         let directory: Bool
         let stamp: DiskStamp
+        let owner: uid_t
+        let changedSeconds: Int
+        let changedNanoseconds: Int
         let additionalLink: Bool
         var size: Int64
         var allocated: Int64
@@ -177,7 +180,9 @@ struct DiskIndex: Sendable {
             let item = Entry(id: id, parent: ancestors.last?.id ?? -1, name: name,
                              folded: folded,
                              parentPath: ancestors.last?.path ?? path, directory: directory,
-                             stamp: DiskStamp(info), additionalLink: linked,
+                             stamp: DiskStamp(info), owner: info.st_uid,
+                             changedSeconds: info.st_ctimespec.tv_sec, changedNanoseconds: info.st_ctimespec.tv_nsec,
+                             additionalLink: linked,
                              size: directory ? 0 : max(0, info.st_size),
                              allocated: directory || linked ? 0 : max(0, allocation), end: id + 1)
             items.append(item)

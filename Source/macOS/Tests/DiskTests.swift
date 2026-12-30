@@ -1,4 +1,5 @@
 import Foundation
+import Darwin
 
 @main
 struct DiskTests {
@@ -93,6 +94,7 @@ struct DiskTests {
         pause.stop()
         do { _ = try await work.value; fatalError("A stopped scan completed.") } catch is CancellationError {}
         print("PASS duplicate SHA-256, stale pair rejection, folder deltas and paused cancellation")
+        try await verifyCleanupSafety(in: box)
 
         let fake = box.appendingPathComponent("Caches", isDirectory: true)
         let chrome = fake.appendingPathComponent("Google", isDirectory: true)
@@ -125,6 +127,48 @@ struct DiskTests {
         precondition(Cache.Scope.web(app: "../other", directory: "Cache").url == nil)
         precondition(Cache.Scope.web(app: "Code", directory: "../../").url == nil)
         print("PASS cache age, personal folders, package/manual groups, running apps, scope binding and shallow Downloads")
+    }
+
+    private static func verifyCleanupSafety(in box: URL) async throws {
+        let fm = FileManager.default
+        let root = box.appendingPathComponent("Safety")
+        try fm.createDirectory(at: root, withIntermediateDirectories: false)
+        let a = root.appendingPathComponent("a")
+        let b = root.appendingPathComponent("b")
+        let c = root.appendingPathComponent("c")
+        let d = root.appendingPathComponent("d")
+        let date = Date(timeIntervalSince1970: 1_700_000_000)
+        for url in [a, b, c, d] { try Data("data".utf8).write(to: url) }
+        try fm.setAttributes([.modificationDate: date], ofItemAtPath: d.path)
+        func fork(_ url: URL, last: UInt8) throws {
+            var data = Data(repeating: 65, count: 600_000)
+            data.append(last)
+            try data.withUnsafeBytes { bytes in
+                guard setxattr(url.path, "com.apple.ResourceFork", bytes.baseAddress, bytes.count, 0, 0) == 0 else {
+                    throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+                }
+            }
+        }
+        try fork(a, last: 1)
+        try fork(b, last: 2)
+        try fork(c, last: 1)
+        let disk = try DiskIndex.scan(root)
+        let report = try disk.duplicates(disk.root)
+        precondition(report.count == 1 && report.unavailable == 0)
+        let extra = report.items[0], pair = report.copies[extra.id]!
+        precondition(Set([extra.name, pair.kept.name]) == ["a", "c"])
+        try extra.validateMove(copy: pair)
+        let old = disk.entries.first { $0.name == "d" }!
+        try old.validateMove()
+        try await Task.sleep(for: .milliseconds(20))
+        let handle = try FileHandle(forWritingTo: d)
+        try handle.write(contentsOf: Data("edit".utf8))
+        try handle.close()
+        try fm.setAttributes([.modificationDate: date], ofItemAtPath: d.path)
+        precondition((try? old.validateMove()) == nil)
+        let preserved = try Data(contentsOf: d)
+        precondition(preserved == Data("edit".utf8))
+        print("PASS duplicate resource forks, same-size stale edit and unchanged user files")
     }
 
     private static func verifySearchScope(in box: URL, app: URL) throws {

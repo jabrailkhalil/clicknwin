@@ -9,6 +9,7 @@ const releaseUpdates = (() => {
     current:"You’re up to date.|Установлена актуальная версия.|Die App ist aktuell.|L’app est à jour.|La app está actualizada.|已是最新版本。",
     empty:"No stable release for this Mac yet.|Стабильных выпусков для этого Mac пока нет.|Noch keine stabile Version für diesen Mac.|Aucune version stable pour ce Mac.|Aún no hay versión estable para este Mac.|尚无适用于此 Mac 的稳定版本。",
     available:"Update available|Доступно обновление|Update verfügbar|Mise à jour disponible|Actualización disponible|有可用更新",
+    cached:"Previously found on|Найдено при проверке|Zuvor gefunden am|Trouvée lors de la vérification du|Encontrada en la comprobación del|上次发现更新的时间",
     error:"Couldn’t check GitHub. Try again later.|Не удалось проверить GitHub. Попробуйте позже.|GitHub ist nicht erreichbar. Bitte später erneut versuchen.|Impossible de consulter GitHub. Réessayez plus tard.|No se pudo consultar GitHub. Inténtalo más tarde.|无法查询 GitHub，请稍后重试。",
     failed:"Couldn’t complete the action. Try again.|Не удалось выполнить действие. Повторите попытку.|Aktion fehlgeschlagen. Bitte erneut versuchen.|Échec de l’action. Réessayez.|La acción falló. Inténtalo de nuevo.|操作失败，请重试。",
     open:"Open release on GitHub|Открыть выпуск на GitHub|Version auf GitHub öffnen|Ouvrir la version sur GitHub|Abrir versión en GitHub|在 GitHub 上查看版本",
@@ -50,7 +51,11 @@ const releaseUpdates = (() => {
       <label class="item"><span class="grow">${t("automatic")}<small>${t("privacy")}</small></span>
         <input role="switch" class="pref-switch" type="checkbox" ${state.automatic?"checked":""} ${saving?"disabled":""}></label>
       <div class="row wrap">${button("check")}<span role="status" class="grow">${status}<small>${esc(date)}</small></span></div>
-      ${available?`<div class="row wrap">${offer()}</div>`:""}`;
+      ${available?`<div class="row wrap">${offer()}</div>`:""}
+      ${!checking && state.status==="error" && state.cached ? `<div class="row wrap">
+        <div class="grow">cliknwin ${esc(state.version)} · ${chip()}
+          <small>${t("cached")} ${esc(new Date(state.cached*1000).toLocaleString(lang()))}</small>
+        </div>${button("open")}</div>`:""}`;
     card.querySelector("input").onchange = e => change("automatic",{enabled:e.target.checked});
     card.onclick = click;
   }
@@ -80,9 +85,9 @@ const releaseUpdates = (() => {
     render();
     try {
       state = automatic ? await api("release.startup") : await api("release.check",{confirmed:true});
-      notice = !!state.notify;
+      notice = !!state.notify && state.automatic && state.status === "available";
     } catch {
-      state = {...state,status:"error"};
+      state = {...state,status:"error",cached:0};
     } finally { checking = false; render(); }
   }
   async function mount() {

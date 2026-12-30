@@ -294,7 +294,7 @@ struct SettingsExportView: View {
                     Text(tr("Выбранные в Store", "Store selection")).tag(0)
                     Text(tr("Установленные из каталога", "Installed catalog apps")).tag(1)
                     Text(tr("Не включать", "Do not include")).tag(2)
-                }
+                }.onChange(of: appSource) { if appSource == 1 { model.refresh() } }
                 Text("\(apps.count)").monospacedDigit()
             }
             if !failure.isEmpty { Text(failure).foregroundStyle(.red) }

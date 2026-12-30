@@ -34,7 +34,6 @@ struct DiskSearchWindow: View {
                     }.padding()
                 }
             }
-            .onAppear { model.refresh() }
     }
 }
 
@@ -179,19 +178,19 @@ struct DiskSearch: View {
         let index: UUID?
         let snapshot: UUID?
         let nonce: UUID
-        let applications: [URL]
+        let applicationRevision: Int
 
         func refreshes(_ previous: Key?) -> Bool {
             guard let previous, scope == previous.scope, snapshot != nil else { return false }
             return snapshot == previous.snapshot && index != previous.index &&
                 text == previous.text && kind == previous.kind && nonce == previous.nonce &&
-                applications == previous.applications
+                applicationRevision == previous.applicationRevision
         }
     }
     private var key: Key {
         Key(text: queryText, kind: kind, scope: scope,
             index: useSpotlight ? nil : searchIndex?.id,
-            snapshot: useSpotlight ? nil : model.index?.id, nonce: nonce, applications: model.installed)
+            snapshot: useSpotlight ? nil : model.index?.id, nonce: nonce, applicationRevision: model.applicationRevision)
     }
 
     var body: some View {
@@ -287,7 +286,7 @@ struct DiskSearch: View {
 
     private var refreshButton: some View {
         Button {
-            model.refresh()
+            model.invalidateSearchApplications()
             if !live, kind != .apps, let folder = model.folder { model.scan(folder) }
             else { nonce = UUID() }
         } label: { Image(systemName: "arrow.clockwise") }
@@ -459,7 +458,9 @@ struct DiskSearch: View {
             try await Task.sleep(for: .milliseconds(95))
             guard !Task.isCancelled, request == key else { return }
             if query.includesApplications(in: request.scope) {
-                apps = request.applications.compactMap { url -> DiskHit? in
+                let urls = await model.applicationsForSearch()
+                guard !Task.isCancelled, request == key else { return }
+                apps = urls.compactMap { url -> DiskHit? in
                     guard query.matchesApplication(url) else { return nil }
                     return DiskHit(url: url, size: nil, directory: false, app: true, index: nil)
                 }.sorted { query.rank(DiskQuery.fold($0.name)) < query.rank(DiskQuery.fold($1.name)) }

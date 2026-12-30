@@ -5,6 +5,79 @@ $library=[Reflection.Assembly]::LoadFrom((Resolve-Path -LiteralPath $Exe).Path)
 $st=[Reflection.BindingFlags]'Static,NonPublic'
 $ins=[Reflection.BindingFlags]'Instance,NonPublic'
 $releaseType=$library.GetType('Clicknwin.StoreRelease')
+# Xynapse and Xynapse Light share one in-flight request. Drive that request
+# with a local delegate, including the exception from HttpWebRequest.Abort().
+if(!('ClicknwinChecks.SharedReleasePage' -as [type])){
+    Add-Type -TypeDefinition @'
+using System;
+using System.IO;
+using System.Net;
+using System.Reflection;
+using System.Threading;
+namespace ClicknwinChecks {
+    public static class SharedReleasePage {
+        public static void Check(Type release,string scenario){
+            var read=release.GetMethod("ReadPage",BindingFlags.Static|BindingFlags.NonPublic);
+            bool abort=scenario=="owner"||scenario=="closed stream"||scenario=="canceled read";
+            bool cancelOwner=abort||scenario=="completed";
+            int calls=0;
+            var answers=new string[2];
+            var errors=new Exception[2];
+            using(var owner=new CancellationTokenSource())
+            using(var waiter=new CancellationTokenSource())
+            using(var started=new ManualResetEventSlim())
+            using(var finish=new ManualResetEventSlim()){
+                Func<string,int,CancellationToken,string> fetch=(repo,page,ct)=>{
+                    if(Interlocked.Increment(ref calls)==1){
+                        started.Set();
+                        if(!finish.Wait(10000))throw new TimeoutException("Test request");
+                        if(scenario=="closed stream")throw new ObjectDisposedException("Test stream");
+                        if(scenario=="canceled read")ct.ThrowIfCancellationRequested();
+                        if(scenario=="owner")throw new WebException("Canceled",WebExceptionStatus.RequestCanceled);
+                        if(scenario=="failure")throw new IOException("Offline fixture");
+                    }
+                    return "page";
+                };
+                Func<int,Thread> worker=i=>new Thread(delegate(){
+                    try{
+                        var token=i==0?owner.Token:waiter.Token;
+                        answers[i]=(string)read.Invoke(null,new object[]{"fixture",1,token,fetch});
+                    }catch(Exception e){errors[i]=e.GetBaseException();}
+                }){IsBackground=true};
+                var first=worker(0);
+                var second=worker(1);
+                first.Start();
+                if(!started.Wait(5000))throw new TimeoutException("Missing first request");
+                second.Start();
+                try {
+                    if(!SpinWait.SpinUntil(()=>(second.ThreadState & ThreadState.WaitSleepJoin)!=0,5000))
+                        throw new TimeoutException("Second reader did not join the request");
+                    if(cancelOwner)owner.Cancel();
+                    if(scenario=="waiter"){
+                        waiter.Cancel();
+                        if(!second.Join(5000))throw new TimeoutException("Waiter did not cancel independently");
+                    }
+                }finally{
+                    finish.Set();
+                    if(!first.Join(5000)||!second.Join(5000))throw new TimeoutException("Blocked release request");
+                }
+            }
+            if(calls!=(abort?2:1))throw new Exception("Unexpected request count: "+scenario+" "+calls);
+            for(int i=0;i<2;i++){
+                bool canceled=i==0?cancelOwner:scenario=="waiter";
+                if(canceled?errors[i] is OperationCanceledException:
+                    scenario=="failure"?errors[i] is IOException:answers[i]=="page")continue;
+                throw new Exception("Unexpected release result: "+scenario+" reader "+i,errors[i]);
+            }
+        }
+    }
+}
+'@
+}
+foreach($scenario in 'success','failure','waiter','owner','closed stream','canceled read','completed'){
+    [ClicknwinChecks.SharedReleasePage]::Check($releaseType,$scenario)
+}
+'PASS shared release requests, independent cancellation, single handoff and no retry on failure'
 $reader=$releaseType.GetMethod('Select',$st)
 $approved=$library.GetType('Clicknwin.DirectInstall').GetMethod('ApprovedAsset',$st)
 $ct=[Threading.CancellationToken]::None

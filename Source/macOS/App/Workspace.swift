@@ -9,6 +9,7 @@ final class Workspace {
     var storeEvents: Bool
     var journalError = ""
     private let journal: ActivityStore
+    @ObservationIgnored private var sessionOnly = Set<UUID>()
 
     init(journal: ActivityStore = ActivityStore()) {
         self.journal = journal
@@ -17,12 +18,16 @@ final class Workspace {
     }
 
     func saveEvents() {
-        do { try journal.write(storeEvents ? events : []); journalError = "" }
+        // Turning saving back on must not republish cleared or private activity.
+        if !storeEvents { sessionOnly = Set(events.map(\.id)) }
+        else { sessionOnly.formIntersection(events.map(\.id)) }
+        do { try journal.write(events.filter { !sessionOnly.contains($0.id) }); journalError = "" }
         catch { journalError = error.localizedDescription }
     }
 
     var selection: Set<String> = []
-    var installed: [URL] = []
+    private(set) var applicationRevision = 0
+    @ObservationIgnored private var applicationList: Task<[URL], Never>?
     var installing = false
     var installOutput = ""
     let diskSession = DiskSession()
@@ -76,8 +81,10 @@ final class Workspace {
     var awake: Bool { activity != nil }
 
     func log(_ text: String, package: PackageEvent? = nil) {
-        events.insert(ActivityRecord(text, package: package), at: 0)
-        if events.count > ActivityStore.maximum { events.removeLast() }
+        let record = ActivityRecord(text, package: package)
+        if !storeEvents { sessionOnly.insert(record.id) }
+        events.insert(record, at: 0)
+        if events.count > ActivityStore.maximum { sessionOnly.remove(events.removeLast().id) }
         if storeEvents { saveEvents() }
     }
 
@@ -106,9 +113,26 @@ final class Workspace {
     let desktop = DesktopRefresh()
     let windowPreview = WindowPreview()
     let music = MusicSession()
+
+    // Search needs bundle names only. Share one directory walk across keystrokes
+    // and windows, without reading Info.plists, package receipts or ownership.
+    func applicationsForSearch(using list: @escaping @Sendable () -> [URL] = { AppInventory.list() }) async -> [URL] {
+        if let applicationList { return await applicationList.value }
+        let task = Task.detached(priority: .userInitiated) { list() }
+        applicationList = task
+        return await task.value
+    }
+
+    func invalidateSearchApplications() {
+        applicationList = nil
+        applicationRevision += 1
+    }
+
     func refresh() {
-        installed = AppInventory.list()
-        packages.reload(installed)
+        let urls = AppInventory.list()
+        packages.reload(urls)
+        applicationList = Task { urls }
+        applicationRevision += 1
     }
 
     func location(_ product: Product) -> URL? { packages.location(product) }

@@ -180,6 +180,39 @@ class ReleaseWorkflow(unittest.TestCase):
         self.assertFalse(self.startup()["automatic"])
         self.run.assert_called_once()
 
+    def test_last_known_release_does_not_disguise_failed_checks(self):
+        self.enable()
+        known = self.startup()
+        for _ in range(2):
+            self.now.return_value += 86400
+            self.run.side_effect = subprocess.TimeoutExpired("private details", 3)
+            offline = self.startup()
+            self.assertEqual(offline["status"], "error")
+            self.assertFalse(offline["notify"])
+            self.assertEqual(offline["cached"], known["last"])
+            self.assertEqual(offline["tag"], known["tag"])
+            self.assertNotIn("private", self.prefs.read_text())
+        self.run.side_effect = None
+        self.assertRaises(ValueError, updates.handle, "skip", {"tag":known["tag"]})
+        self.assertRaises(ValueError, updates.handle, "open", {"tag":"v0.24.0?redirect"})
+        self.assertTrue(updates.handle("open", {"tag":known["tag"]}))
+        self.assertEqual(self.run.call_args.args[0], ["/usr/bin/open",
+            "https://github.com/jabrailkhalil/clicknwin/releases/tag/v0.24.0"])
+        self.run.return_value = response()
+        self.assertEqual(self.check()["cached"], 0)
+        self.assertRaises(ValueError, updates.handle, "open", {"tag":known["tag"]})
+
+    def test_old_or_corrupt_cache_never_offers_a_release(self):
+        for changes in ({"arch":"x86_64"}, {"known":"v0.22.0"}, {"known":"v0.24.0/../"},
+                        {"known":None}, {"verified":True}, {"verified":self.now.return_value + 30}):
+            data = dict(last=self.now.return_value, verified=self.now.return_value - 86400, arch="arm64",
+                        known="v0.24.0", tag=None)
+            self.prefs.write_text(json.dumps({**data, **changes}))
+            state = updates.handle("status", {})
+            self.assertEqual((state["cached"], state["tag"]), (0, ""))
+            self.assertRaises(ValueError, updates.handle, "open", {"tag":"v0.24.0"})
+        self.run.assert_not_called()
+
     def test_pagination_and_http_errors(self):
         self.run.side_effect = [response(*([release("v5.0.0", assets=[])] * 100)),
                                 response(release("macos-v0.30.0"))]

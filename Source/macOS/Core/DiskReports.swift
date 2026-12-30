@@ -44,10 +44,19 @@ enum DiskIssue: LocalizedError {
 }
 
 extension DiskIndex.Entry {
+    // Finder presents each of these directories as one document or application.
+    // Its files are visible in disk reports but must not be trashed individually.
+    private static let packages: Set<Substring> = [
+        "app", "appex", "bundle", "framework", "kext", "plugin", "xpc", "photoslibrary",
+        "musiclibrary", "photolibrary", "imovielibrary", "fcpbundle", "logicx", "band",
+        "pages", "numbers", "key", "rtfd", "sparsebundle", "backupbundle", "vmwarevm",
+        "pvm", "xcodeproj", "xcworkspace", "xcarchive"
+    ]
+
     /// We only move regular, unlinked, user-writable files. Application internals and hidden
     /// locations can still be inspected in Finder but are not general cleanup targets.
     var canMove: Bool {
-        guard !directory, stamp.links == 1, stamp.mode & S_IWUSR != 0,
+        guard !directory, owner == geteuid(), stamp.links == 1, stamp.mode & S_IWUSR != 0,
               stamp.flags & UInt32(UF_HIDDEN | UF_IMMUTABLE | SF_IMMUTABLE | SF_DATALESS | UF_APPEND | SF_APPEND) == 0,
               !name.hasPrefix("."), !parentPath.contains("/.") else { return false }
         // A whole startup-disk scan starts at the writable Data volume. Apply the same
@@ -58,8 +67,17 @@ extension DiskIndex.Entry {
         if let top = components.first, ["system", "bin", "sbin", "usr", "opt", "library", "applications"].contains(top) {
             return false
         }
-        let protected = [".app", ".photoslibrary", ".bundle", ".framework", ".kext", ".xcodeproj"]
-        return !components.contains { component in protected.contains(where: component.hasSuffix) }
+        return !components.contains { component in
+            guard let dot = component.lastIndex(of: ".") else { return false }
+            return Self.packages.contains(component[component.index(after: dot)...])
+        }
+    }
+
+    // A same-size overwrite can restore the old mtime. Compare ctime too, but only
+    // for scan results. Rename/undo deliberately uses a stamp that survives renaming.
+    private func matches(_ info: stat) -> Bool {
+        DiskStamp(info) == stamp && info.st_size == size && info.st_uid == owner &&
+            info.st_ctimespec.tv_sec == changedSeconds && info.st_ctimespec.tv_nsec == changedNanoseconds
     }
 
     /// Check both the open descriptor and the current path. A replacement after the scan or a
@@ -68,7 +86,7 @@ extension DiskIndex.Entry {
         guard canMove else { throw DiskIssue.protected }
         // Check before opening as well, so an evicted cloud placeholder is not downloaded.
         var before = stat()
-        guard lstat(path, &before) == 0, DiskStamp(before) == stamp, before.st_size == size else {
+        guard lstat(path, &before) == 0, matches(before) else {
             throw DiskIssue.changed
         }
         let fd = Darwin.open(path, O_RDONLY | O_NONBLOCK | O_CLOEXEC | O_NOFOLLOW_ANY)
@@ -77,14 +95,14 @@ extension DiskIndex.Entry {
         defer { try? handle.close() }
         func verify() throws {
             var info = stat()
-            guard fstat(fd, &info) == 0, DiskStamp(info) == stamp, info.st_size == size,
+            guard fstat(fd, &info) == 0, matches(info),
                   info.st_mode & S_IFMT == S_IFREG else { throw DiskIssue.changed }
         }
         try verify()
         let result = try body(handle)
         try verify()
         var info = stat()
-        guard lstat(path, &info) == 0, DiskStamp(info) == stamp, info.st_size == size,
+        guard lstat(path, &info) == 0, matches(info),
               try DiskStamp.canonical(url) == path else { throw DiskIssue.changed }
         return result
     }
@@ -92,6 +110,8 @@ extension DiskIndex.Entry {
     func digest() throws -> SHA256.Digest {
         try withVerifiedFile { handle in
             var hasher = SHA256()
+            // Frame the two forks so different splits of the same bytes cannot match.
+            withUnsafeBytes(of: size.bigEndian) { hasher.update(bufferPointer: $0) }
             var remaining = size
             while remaining > 0 {
                 try Task.checkCancellation()
@@ -103,6 +123,7 @@ extension DiskIndex.Entry {
                 }
                 remaining -= Int64(n)
             }
+            try FolderCopyVerifier.readResourceFork(handle.fileDescriptor) { hasher.update(data: $0) }
             return hasher.finalize()
         }
     }

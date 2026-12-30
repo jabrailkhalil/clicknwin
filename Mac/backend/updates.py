@@ -108,7 +108,7 @@ def _state(prefs):
     current, arch = installed()
     now = int(time.time())
     last, until = prefs.get("last"), prefs.get("until")
-    last = last if type(last) is int and 0 < last < 10**11 else 0
+    last = last if type(last) is int and 0 < last <= now + _DAY else 0
     later = type(until) is int and now < until <= now + _DAY
     automatic = prefs.get("automatic") is True
     tag = prefs.get("tag") if prefs.get("arch") == arch else None
@@ -119,7 +119,16 @@ def _state(prefs):
         status = "empty"
     else:
         status = "error" if last else "idle"
-    return {"current": current, "arch": arch, "automatic": automatic, "last": last,
+    # A failed check is still an error. Keep a previously verified newer
+    # release accessible, but do not notify or treat it as freshly checked.
+    cached = 0
+    if status == "error" and prefs.get("arch") == arch:
+        known, timestamp = prefs.get("known"), prefs.get("verified")
+        previous = version(known)
+        if (previous and numbers(previous) > numbers(current)
+                and type(timestamp) is int and 0 < timestamp <= last):
+            cached, tag, value = timestamp, known, previous
+    return {"current": current, "arch": arch, "automatic": automatic, "last": last, "cached": cached,
             "due": automatic and not later and (not last or now - last >= _DAY),
             "status": status, "version": value, "tag": tag if value else "",
             "later": later, "skipped": bool(value and prefs.get("skip") == value)}
@@ -133,18 +142,26 @@ def _check(automatic):
         if _checking or (automatic and not state["due"]):
             return state
         # Reserve the interval before I/O, including offline attempts and app restarts.
+        if state["status"] == "available":
+            prefs.update(known=state["tag"], verified=state["last"])
+        elif not state["cached"]:
+            prefs.pop("known", None)
+            prefs.pop("verified", None)
         prefs.update(last=int(time.time()), tag=None, arch=state["arch"])
         atomic_json(_PREFS, prefs)
         _checking = True
     try:
         try:
             tag = _fetch(state["arch"], automatic)
-        except (OSError, RuntimeError, ValueError, subprocess.SubprocessError):
+        except (OSError, RuntimeError, ValueError, RecursionError, subprocess.SubprocessError):
             tag = None  # Do not expose command output, response data or proxy details.
         with _LOCK:
             # Re-read in case the user withdrew consent while the check was running.
             prefs = _read()
             prefs["tag"] = tag
+            if tag is not None:
+                prefs.pop("known", None)
+                prefs.pop("verified", None)
             atomic_json(_PREFS, prefs)
             result = _state(prefs)
             result["notify"] = (automatic and result["automatic"] and result["status"] == "available"
@@ -167,8 +184,8 @@ def handle(action, args):
             return state
         if action == "automatic" and type(args.get("enabled")) is bool:
             prefs["automatic"] = args["enabled"]
-        elif action in {"skip", "later", "restore", "open"} and state["status"] == "available" and \
-                args.get("tag") == state["tag"]:
+        elif (action in {"skip", "later", "restore", "open"} and args.get("tag") == state["tag"]
+              and (state["status"] == "available" or (action == "open" and state["cached"]))):
             if action == "open":
                 # The page is constructed from a validated tag. No remote URL enters open(1).
                 run(["/usr/bin/open", f"https://github.com/{_REPO}/releases/tag/" + state["tag"]])

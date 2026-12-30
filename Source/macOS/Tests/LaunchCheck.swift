@@ -42,6 +42,9 @@ enum LaunchCheck {
                     guard model.page == .home, !window.title.contains("cliknwin Search"),
                           AppPreferences.standard.problem == nil else { continue }
                 }
+                guard model.applicationRevision == 0, model.packages.apps.isEmpty else {
+                    finish(false, "Unexpected package inventory during launch")
+                }
                 let dimensions = "\(Int(view.bounds.width))×\(Int(view.bounds.height))"
                 let extra = target == .search ? " · *.txt !skip → Образец.txt" : ""
                 finish(true, "\(target.title) · \(window.title) · \(dimensions)\(extra)")

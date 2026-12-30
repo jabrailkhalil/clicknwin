@@ -32,6 +32,7 @@ class StoreTests(unittest.TestCase):
         self.addCleanup(stubs.stop)
         self.brew = self.stub("_brew", return_value="/opt/homebrew/bin/brew")
         self.run = self.stub("run", return_value="")
+        self.stub("_brew_run", side_effect=self.run)
         self.trash = self.stub("trash")
 
     def stub(self, name, **options):
