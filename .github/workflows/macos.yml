@@ -19,7 +19,7 @@ jobs:
           cache: false
       - name: Build the universal Mac companion from a fixed revision
         env:
-          SHIFRUS_REF: 8087d7549e76b7a0e126aacf9ee46c2618108cd2
+          SHIFRUS_REF: fe697cfb5a5c0442de8fb47227460bd8c2398b82
           GOTOOLCHAIN: local
           GOPROXY: 'off'
         run: |
