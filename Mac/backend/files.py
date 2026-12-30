@@ -12,6 +12,7 @@ import re
 import shutil
 import sqlite3
 import stat
+import subprocess
 import threading
 import time
 import unicodedata
@@ -136,6 +137,11 @@ def _digest(path, stamp, check):
         flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
         with os.fdopen(os.open(name, flags, dir_fd=parent), 'rb') as stream:
             _verify(os.fstat(stream.fileno()), stamp)
+            check()
+            header = os.read(stream.fileno(), len(_SQLITE))
+            if header == _SQLITE:
+                raise ValueError("Database")
+            digest.update(header)
             while True:
                 check()
                 block = stream.read(1024 * 1024)
@@ -150,6 +156,8 @@ _DAY = 86400
 _BUNDLES = common.BUNDLES
 _TRASH = {".trash", ".trashes", ".spotlight-v100", ".fseventsd"}
 _PRIVATE = {"library", "desktop", "documents", "downloads", "pictures", "music", "movies"}
+_SQLITE = b"SQLite format 3\0"
+_DATABASE = (".sqlite", ".sqlite3", ".db", ".db3", ".storedata", "-wal", "-shm", "-journal")
 _USERS = Path("/Users")
 _PAGE = 100
 _lock = threading.RLock()
@@ -171,32 +179,38 @@ def _excluded():
     return paths
 
 
-def _cache_roots(home, extra, downloads):
+def _cache_roots(home, extra, downloads, exclusions, apps):
+    def allowed(path):
+        name = _fold(path.name)
+        return (not name.startswith((".", "com.apple.")) and not name.endswith(_BUNDLES)
+                and name not in apps and _fold(str(path)) not in exclusions)
+
+    def folders(parent):
+        # Never enumerate excluded profiles, aliases or packages to discover
+        # optional caches. Even a failed probe can trigger a permission prompt.
+        try:
+            for child in _plain_folder(parent).iterdir():
+                if allowed(child):
+                    yield child
+        except (ValueError, OSError):
+            return
+
     library = home / "Library"
-    for folder in (library / "Caches", library / "Logs"):
-        if folder.is_dir():
-            yield folder
-    if downloads and (home / "Downloads").is_dir():
+    yield library / "Caches"
+    yield library / "Logs"
+    if downloads:
         yield home / "Downloads"
     if extra:
         parent = library / "Application Support"
-        if not parent.is_dir():
+        if any(_fold(str(p)) in exclusions for p in (parent, library, home)):
             return
-        for app in _plain_folder(parent).iterdir():
-            if app.is_symlink() or not app.is_dir():
-                continue
-            profiles = [app]
-            try:
-                profiles.extend(child for child in app.iterdir()
-                                if re.fullmatch(r"Default|Profile \d+", child.name)
-                                and not child.is_symlink() and child.is_dir())
-            except OSError:
-                continue
-            for profile in profiles:
-                for name in ("Cache", "Code Cache", "GPUCache", "DawnCache"):
-                    folder = profile / name
-                    if folder.is_dir() and not folder.is_symlink():
-                        yield folder
+        cache_names = {"Cache", "Code Cache", "GPUCache", "DawnCache"}
+        for app in folders(parent):
+            for child in folders(app):
+                if child.name in cache_names:
+                    yield child
+                elif re.fullmatch(r"Default|Profile \d+", child.name):
+                    yield from (p for p in folders(child) if p.name in cache_names)
 
 
 def _app_names():
@@ -205,9 +219,13 @@ def _app_names():
                       "ObjC.import('AppKit'); $.NSWorkspace.sharedWorkspace.runningApplications.js"
                       ".map(a=>[ObjC.unwrap(a.bundleIdentifier),ObjC.unwrap(a.localizedName)])"
                       ".map(p=>p.join('\\n')).join('\\n')"])
-        return {_fold(value) for value in result.splitlines() if value}
-    except (OSError, RuntimeError):
-        return set()
+        names = {_fold(value) for value in result.splitlines() if value.strip()}
+        if names:
+            return names
+    except (OSError, RuntimeError, subprocess.SubprocessError):
+        pass
+    # No list is very different from proof that the cached apps are closed.
+    raise RuntimeError("Could not verify running apps. Try analyzing again.")
 
 
 class _Cancelled(Exception):
@@ -278,7 +296,7 @@ class _Scan:
         if not self.protect:
             return False
         if parent == self.home:
-            return folded in _PRIVATE or (self.mode == "space" and folded.startswith("."))
+            return folded in _PRIVATE or folded.startswith(".")
         if parent == _USERS:
             return self.home.parent != _USERS or folded != _fold(self.home.name)
         return False
@@ -338,6 +356,14 @@ class _Scan:
                     if self.private_entry(path, fold):
                         self.skip(path / name, "private")
                         continue
+                    if self.mode == "clean":
+                        if fold.startswith((".", "com.apple.")) or _fold(str(path / name)) in self.exclusions:
+                            self.skip(path / name, "excluded")
+                            continue
+                        if depth == 0 and path.name in ("Caches", "Logs") and fold in self.apps:
+                            self.busy += 1
+                            self.skip(path / name, "running")
+                            continue
                     try:
                         name.encode("utf-8")
                         # Windows DirEntry.stat reports zeroes for nlink and ino.
@@ -352,14 +378,6 @@ class _Scan:
                     if getattr(item, 'st_flags', 0) & 0x40000000:  # SF_DATALESS
                         self.skip(path / name, "cloud")
                         continue
-                    if self.mode == "clean":
-                        if fold.startswith(".") or _fold(str(path / name)) in self.exclusions:
-                            self.skip(path / name, "excluded")
-                            continue
-                        if depth == 0 and path.name in ("Caches", "Logs") and fold in self.apps:
-                            self.busy += 1
-                            self.skip(path / name, "running")
-                            continue
                     if stat.S_ISDIR(item.st_mode):
                         # The boot disk presents the writable Data volume through
                         # firmlinks in /Users etc. Don't count those trees twice.
@@ -378,6 +396,9 @@ class _Scan:
                         continue
                     if not stat.S_ISREG(item.st_mode):
                         self.skip(path / name, "special")
+                        continue
+                    if self.mode in ("duplicates", "clean") and fold.endswith(_DATABASE):
+                        self.skip(path / name, "database")
                         continue
                     if self.mode == "clean":
                         if item.st_mtime > self.cutoff and self.root / "Downloads" not in (path, *path.parents):
@@ -467,18 +488,15 @@ class _Scan:
         if self.mode == "clean":
             self.apps = _app_names()
             self.exclusions = {_fold(p) for p in _excluded()}
-            for folder in _cache_roots(self.root, self.extra, self.downloads):
+            for folder in _cache_roots(self.root, self.extra, self.downloads, self.exclusions, self.apps):
                 if any(_fold(str(p)) in self.exclusions for p in (folder, *folder.parents)):
                     self.skip(folder, "excluded")
                     continue
                 try:
                     _plain_folder(folder)
-                    support = self.root / "Library/Application Support"
-                    if support in folder.parents and _fold(folder.relative_to(support).parts[0]) in self.apps:
-                        self.skip(folder, "running")
-                        self.busy += 1
-                        continue
                     self.walk(folder, folder.lstat())
+                except FileNotFoundError:
+                    continue
                 except (ValueError, OSError) as exc:
                     self.skip(folder, str(exc))
         else:
@@ -776,6 +794,8 @@ def _list(scan, args):
 def _movable(scan, row, path):
     if row["folder"] or not row["stamp"] or scan.mode == "search":
         return False
+    if _fold(path.name).endswith(_DATABASE):
+        return False
     if any(p.startswith(".") or _fold(p).endswith(_BUNDLES) for p in path.parts[1:]):
         return False
     if scan.mode == "clean":
@@ -826,6 +846,19 @@ def _identity(row):
         _verify(info, row["stamp"])
         if hasattr(os, "getuid") and info.st_uid != os.getuid():
             raise ValueError("File belongs to another user")
+        # SQLite files can have arbitrary names. Inspect only the signature
+        # of selected candidates, never open a profile through sqlite3.
+        if info.st_size >= len(_SQLITE):
+            flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+            fd = os.open(name, flags, dir_fd=parent)
+            try:
+                _verify(os.fstat(fd), row["stamp"])
+                header = os.read(fd, len(_SQLITE))
+                _verify(os.fstat(fd), row["stamp"])
+                if len(header) != len(_SQLITE) or header == _SQLITE:
+                    raise ValueError("Protected database")
+            finally:
+                os.close(fd)
     return path, (info.st_dev, info.st_ino)
 
 
@@ -886,8 +919,12 @@ def _trash(scan, args):
     moved = []
     with _mutations:
         excluded = {_fold(p) for p in _excluded()} if scan.mode == "clean" else set()
-        apps = _app_names() if scan.mode == "clean" else set()
         for i in range(0, len(rows), 50):
+            try:
+                apps = _app_names() if scan.mode == "clean" else set()
+            except RuntimeError as exc:
+                errors.extend(f"{_path(row)} — {exc}" for row in rows[i:])
+                break
             verified = []
             for row in rows[i:i + 50]:
                 try:
@@ -973,14 +1010,17 @@ def _compare(scan, args):
     return changes[:500]
 
 
-def _locations():
+def _locations(volumes=False):
     home = Path.home()
     roots = [home, *[home / p for p in ("Documents", "Downloads", "Desktop")],
              Path("/Applications"), Path("/")]
-    try:
-        roots.extend(p for p in Path("/Volumes").iterdir() if p.is_mount() and not p.is_symlink())
-    except OSError:
-        pass
+    # Even disk_usage on a removable or network volume can request access.
+    # A specific path from the folder picker never needs to probe its peers.
+    if volumes:
+        try:
+            roots.extend(p for p in Path("/Volumes").iterdir() if not p.is_symlink() and p.is_mount())
+        except OSError:
+            pass
     locations = []
     for folder in dict.fromkeys(roots):
         if folder.parent == home and _fold(folder.name) in _PRIVATE:
@@ -1063,7 +1103,7 @@ def handle(action, args):
                 return scan.status()
         return None
     if action == "locations":
-        return _locations()
+        return _locations(args.get("volumes") is True)
     if action == "search":
         return _search_apps(args.get("query", ""))
     if action in ("reveal", "open", "copy") and "shortcut" in args:
@@ -1103,7 +1143,7 @@ def handle(action, args):
         if mode == "duplicates" and any(_fold(p).endswith(_BUNDLES) for p in root.parts):
             raise ValueError("Choose a folder outside a Finder package")
         def reusable(scan):
-            return (args.get("reuse") and scan.root == root
+            return (mode != "clean" and args.get("reuse") and scan.root == root
                     and scan.include_private == (args.get("includePrivate") is True))
 
         with _lock:
@@ -1130,6 +1170,10 @@ def handle(action, args):
             return scan.status()
         scan = _ready.get(channel)
         current = _active.get(channel)
+        if mode == "clean" and current is not scan:
+            # A new analysis invalidates the previous review even if it is
+            # cancelled or cannot verify the running application list.
+            raise ValueError("Refresh the index")
         if (mode == "search" and current and args.get("token") == current.token
                 and current.available and action in ("list", "reveal", "open", "copy")):
             scan = current

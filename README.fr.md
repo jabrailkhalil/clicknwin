@@ -65,7 +65,9 @@ Nous avons testé **0.22.2** sous Windows 11 avec des numéros de build réels e
 
 ### Mettre à jour cliknwin
 
-Pour les prochaines mises à jour de cliknwin sous Windows, la flèche de téléchargement propose l’installation automatique, les notifications ou la vérification manuelle. Par défaut, cliknwin consulte GitHub au démarrage puis toutes les six heures. L’outil exige une liste de fichiers signée par un éditeur de confiance. Installez 0.23.0 manuellement selon les étapes ci-dessus.
+Les versions Windows de cette branche conservent le mode de mise à jour choisi. Sans choix enregistré, cliknwin consulte GitHub uniquement à l’ouverture de la fenêtre de mise à jour via la flèche de téléchargement. Choisissez **Me prévenir** pour une vérification au démarrage puis toutes les six heures. Un rappel par jour au maximum s’affiche dans la zone de notification pour une même version. Le mode automatique installe aussi les mises à jour lorsque cliknwin est dans la zone de notification et que Search est fermé.
+
+L’outil exige une liste de fichiers signée par un éditeur de confiance. Installez 0.23.0 manuellement selon les étapes ci-dessus.
 
 GitHub Actions · [macOS 52638048196](https://github.com/jabrailkhalil/clicknwin/actions/runs/52638048196) · [Windows 52638151377](https://github.com/jabrailkhalil/clicknwin/actions/runs/52638151377)
 

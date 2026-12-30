@@ -143,12 +143,14 @@ struct MacRelease: Sendable {
         var request = URLRequest(url: endpoint)
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         request.setValue("ClicknWin-macOS", forHTTPHeaderField: "User-Agent")
+        try Task.checkCancellation()
         let (bytes, response) = try await session.bytes(for: request)
         guard let http = response as? HTTPURLResponse, http.url == endpoint else { throw Problem.malformed }
         guard http.statusCode == 200 else { throw Problem.http(http.statusCode) }
         guard http.expectedContentLength <= limit else { throw Problem.malformed }
         var data = Data()
         for try await byte in bytes {
+            if data.count.isMultiple(of: 16_384) { try Task.checkCancellation() }
             guard data.count < limit else { throw Problem.malformed }
             data.append(byte)
         }

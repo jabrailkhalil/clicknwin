@@ -11,6 +11,9 @@ BUNDLES = (".app", ".framework", ".bundle", ".photoslibrary", ".backupbundle",
            ".sparsebundle", ".plugin", ".kext", ".mailbundle", ".logicx",
            ".pages", ".numbers", ".key", ".rtfd", ".band", ".fcpbundle",
            ".xcodeproj", ".xcworkspace", ".playground", ".playgroundbook",
+           ".musiclibrary", ".tvlibrary", ".logic", ".fcpevent", ".fcpproject",
+           ".xcarchive", ".xcframework", ".xctest", ".swiftpm", ".dsym",
+           ".prefpane", ".saver", ".xpc", ".mbox",
            ".imovielibrary", ".photolibrary", ".aplibrary", ".vmwarevm", ".pvm",
            ".utm", ".appex", ".qlgenerator", ".pkg", ".wdgt", ".scptd", ".workflow")
 

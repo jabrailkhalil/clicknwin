@@ -187,6 +187,16 @@ struct PackageTests {
             try PackageProcess.run(URL(fileURLWithPath: "/bin/echo"), BrewAction.install.arguments(cask), json: false)
         }.value
         precondition(status == 0 && String(decoding: data, as: UTF8.self) == "install --cask firefox\n")
+        // Inspect only the opt-out variable. No real Homebrew, package or network.
+        let variable = ["HOMEBREW_NO_ANALYTICS"]
+        let printenv = URL(fileURLWithPath: "/usr/bin/printenv")
+        let components = try await MacCommand.run(printenv.path, variable)
+        precondition(components.status == 0 && components.text == "1")
+        for refresh in [false, true] {
+            let (code, value) = try PackageProcess.run(printenv, variable, json: true, refresh: refresh)
+            precondition(code == 0 && String(decoding: value, as: UTF8.self) == "1\n")
+        }
+        print("PASS Homebrew analytics disabled for Components, Store and explicit refresh")
         let failed = try? PackageProcess.run(URL(fileURLWithPath: "/usr/bin/false"), [], json: true)
         precondition(failed == nil)
         print("PASS receipt inventory, updates, pins, isolated process runner, typed commands")

@@ -106,6 +106,8 @@ enum MacCommand {
 
         var env = ProcessInfo.processInfo.environment
         env["PATH"] = "/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:/usr/local/bin"
+        // Components invokes brew through this runner instead of PackageProcess.
+        env["HOMEBREW_NO_ANALYTICS"] = "1"
         env["HOMEBREW_NO_AUTO_UPDATE"] = "1"
         env["HOMEBREW_NO_INSTALL_CLEANUP"] = "1"
         env["LC_ALL"] = "en_US.UTF-8"

@@ -65,7 +65,9 @@ cliknwin [erkennt den Windows-Build](Source/Platform.cs) bei jedem Start, auch n
 
 ### cliknwin aktualisieren
 
-Für spätere cliknwin-Updates unter Windows kannst du über den Downloadpfeil automatische Installation, Benachrichtigungen oder manuelle Suche wählen. Standardmäßig prüft cliknwin GitHub beim Start und alle sechs Stunden. Der Updater benötigt eine von einem vertrauenswürdigen Herausgeber signierte Dateiliste. Installiere 0.23.0 wie oben beschrieben manuell.
+Windows-Builds aus diesem Branch behalten den gewählten Update-Modus bei. Ohne gespeicherte Auswahl prüft cliknwin GitHub erst, wenn du über den Downloadpfeil das Update-Fenster öffnest. Mit **Benachrichtigen** erfolgt die Prüfung beim Start und alle sechs Stunden. Für dieselbe Version erscheint höchstens eine Erinnerung pro Tag im Infobereich. **Automatisch** installiert Updates zusätzlich, wenn cliknwin im Infobereich läuft und Search geschlossen ist.
+
+Der Updater benötigt eine von einem vertrauenswürdigen Herausgeber signierte Dateiliste. Installiere 0.23.0 wie oben beschrieben manuell.
 
 GitHub Actions · [macOS 52638048196](https://github.com/jabrailkhalil/clicknwin/actions/runs/52638048196) · [Windows 52638151377](https://github.com/jabrailkhalil/clicknwin/actions/runs/52638151377)
 

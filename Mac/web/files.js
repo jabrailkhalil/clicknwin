@@ -511,6 +511,18 @@
       "Todas las páginas y categorías, sin filtros. Se excluyen descargas y registros.",
       "包含所有页面和类别，不受筛选条件限制。下载和日志除外。");
     const scope = () => ({mode,token});
+    const volumesLabel = tr("Show other volumes","Показать другие тома","Weitere Volumes anzeigen",
+      "Afficher les autres volumes","Mostrar otros volúmenes","显示其他宗卷");
+    const volumeOpt = p=>[p.path,p.path+(p.total?"  ·  "+fmt(p.free)+" / "+fmt(p.total):"")];
+    function showVolumes(places) {
+      const free=tr("free","свободно","frei","libres","libres","可用");
+      progress.innerHTML=places.filter(p=>p.total && (p.path==="/" || p.path.startsWith("/Volumes/"))).map(p=>`<button class="cf-volume" data-volume="${esc(p.path)}">
+        <span class="cf-badge">${icon("desktop",24)}</span><div class="grow">
+          <strong class="cf-cut">${esc(p.path==="/"?tr("Startup disk","Загрузочный диск","Startvolume","Disque de démarrage","Disco de arranque","启动磁盘")+" · /":p.path)}</strong>
+          <progress max="${p.total}" value="${p.total-p.free}"></progress>
+          <span class="muted small">${fmt(p.free)} ${free} · ${fmt(p.total)}</span>
+        </div>${icon("arrow")}</button>`).join("");
+    }
     const empty = tr("Empty folders","Пустые папки","Leere Ordner","Dossiers vides","Carpetas vacías","空文件夹");
     const views = [["tree",folders()],["map",tr("Map","Карта","Karte","Carte","Mapa","地图")],["files",files()],["types",tr("Types","Типы","Typen","Types","Tipos","类型")],["empty",empty]];
     const subtitle = clean ?
@@ -536,7 +548,7 @@
       <div class="card">
         <p class="muted small">${subtitle}</p>
         <div class="toolbar">
-          ${clean?"":`<select id="cf-roots" class="grow" aria-label="${choose()}"></select>${btn("browse",choose())}`}
+          ${clean?"":`<select id="cf-roots" class="grow" aria-label="${choose()}"></select>${btn("browse",choose())}${btn("volumes",volumesLabel,"link")}`}
           ${btn("scan",scanNow(),"primary")}${btn("cancel",cancel())}
           ${clean?`<button id="cf-clean-all" data-action="clean-all" disabled title="${cacheHint}">${allCaches}</button>`:""}
         </div>
@@ -582,10 +594,17 @@
     const progress=$("#cf-progress"), body=$("#cf-body"), list=$("#cf-report"), notice=$("#cf-notice"), actions=$("#cf-actions");
     const visible=(el,yes)=>{el.hidden=!yes;el.style.display=yes?"":"none"};
     const showMessage = lines => {notice.innerHTML = lines ? `<div class="card"><pre>${esc(lines)}</pre></div>` : ""};
+    const explain = error => String(error.message || error).replace("Could not verify running apps. Try analyzing again.",tr(
+      "Could not verify running apps. Try analyzing again.",
+      "Не удалось проверить запущенные программы. Повторите анализ.",
+      "Laufende Apps konnten nicht geprüft werden. Analyse erneut starten.",
+      "Impossible de vérifier les apps ouvertes. Relancez l’analyse.",
+      "No se pudieron comprobar las apps abiertas. Repite el análisis.",
+      "无法检查正在运行的应用。请重新分析。"));
     const setBusy = yes => {
       busy=yes;
       visible($('[data-action="cancel"]'),yes);
-      root.querySelectorAll('.card:first-child input,.card:first-child select,[data-action=scan],[data-action=browse]').forEach(el=>el.disabled=yes);
+      root.querySelectorAll('.card:first-child input,.card:first-child select,[data-action=scan],[data-action=browse],[data-action=volumes]').forEach(el=>el.disabled=yes);
       if(clean) $("#cf-clean-all").disabled=yes || !cacheReady || !!cachePick;
     };
     setBusy(false);
@@ -616,7 +635,8 @@
           ${btn("clean-trash",binLabel(),"danger")}</div>`;
         box.hidden=false;
         $("#cf-clean-clear").focus();
-      } finally {setBusy(false)}
+      } catch(error) {showMessage(explain(error))}
+      finally {setBusy(false)}
     }
     async function trashCaches() {
       const pick=cachePick;
@@ -629,7 +649,7 @@
       progress.textContent=binLabel()+"…";
       try {
         const result=await call("cleanTrash",request);
-        showMessage([binLabel()+" · "+number(result.moved),skipped()+" · "+number(result.failed),...result.errors].join("\n"));
+        showMessage([binLabel()+" · "+number(result.moved),skipped()+" · "+number(result.failed),...result.errors.map(explain)].join("\n"));
       } finally {setBusy(false);progress.textContent=""}
       await start();
     }
@@ -708,7 +728,7 @@
           await sleep(350);
           status=await call("status",scope());
         }
-        if (status.phase==="error") {progress.textContent=status.error; return}
+        if (status.phase==="error") {progress.textContent=explain(status.error); return}
         if (status.phase==="cancelled") {progress.textContent="";return}
         progress.innerHTML=`<div class="row wrap">${badge(tr("Checked","Проверено","Geprüft","Vérifiés","Revisados","已检查"),status.checked)}${badge(skipped(),status.skipped)}
           ${clean?badge(tr("Recent","Свежие","Neu","Récents","Recientes","最近"),status.recent)+badge(tr("Running","Запущены","Aktiv","Actives","En uso","运行中"),status.busy):""}</div>
@@ -761,6 +781,20 @@
       const data=target.dataset, action=data.action;
       if ("volume" in data) {
         path=data.volume;$("#cf-roots").value=path;setScope();await start();
+      } else if (action==="volumes" && !clean && !busy) {
+        target.disabled=true;
+        try {
+          const places=await call("locations",{volumes:true});
+          if (!root.isConnected) return;
+          const drives=places.filter(p=>p.path.startsWith("/Volumes/"));
+          const dropdown=$("#cf-roots");
+          if (!places.some(p=>p.path===path)) places.unshift({path});
+          dropdown.innerHTML=opts(places.map(volumeOpt));
+          dropdown.value=path;
+          dropdown.focus();
+          if (space && body.hidden) showVolumes(places);
+          if (!drives.length) toast(noHits());
+        } finally {target.disabled=busy}
       } else if (action==="browse") {
         const picked=await pick("folder");
         if (!picked || !root.isConnected) return;
@@ -807,7 +841,7 @@
         target.disabled=true;
         try {
           const result=await call("trash",request);
-          showMessage([binLabel()+" · "+result.moved.length,...result.errors].join("\n"));
+          showMessage([binLabel()+" · "+result.moved.length,...result.errors.map(explain)].join("\n"));
           await start();
         } finally {target.disabled=false}
       }
@@ -818,7 +852,7 @@
       const places=await call("locations",{});
       homePath=places[0]?.path;
       if (path && !places.some(p=>p.path===path)) places.unshift({path});
-      $("#cf-roots").innerHTML=opts(places.map(p=>[p.path,p.path+(p.total?"  ·  "+fmt(p.free)+" / "+fmt(p.total):"")]));
+      $("#cf-roots").innerHTML=opts(places.map(volumeOpt));
       $("#cf-roots").value=path || places[0]?.path || "/";
       path=$("#cf-roots").value;
       setScope();
@@ -830,13 +864,7 @@
           await start(warm);
           return;
         }
-        const free=tr("free","свободно","frei","libres","libres","可用");
-        progress.innerHTML=places.filter(p=>p.path==="/" || p.path.startsWith("/Volumes/")).map(p=>`<button class="cf-volume" data-volume="${esc(p.path)}">
-          <span class="cf-badge">${icon("desktop",24)}</span><div class="grow">
-            <strong class="cf-cut">${esc(p.path==="/"?tr("Startup disk","Загрузочный диск","Startvolume","Disque de démarrage","Disco de arranque","启动磁盘")+" · /":p.path)}</strong>
-            <progress max="${p.total}" value="${p.total-p.free}"></progress>
-            <span class="muted small">${fmt(p.free)} ${free} · ${fmt(p.total)}</span>
-          </div>${icon("arrow")}</button>`).join("");
+        showVolumes(places);
       }
     }
   });

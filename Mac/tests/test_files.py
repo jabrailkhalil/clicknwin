@@ -5,6 +5,8 @@ import csv
 import json
 import os
 from pathlib import Path
+import sqlite3
+import subprocess
 import tempfile
 import threading
 import time
@@ -12,6 +14,8 @@ import unittest
 from unittest import mock
 
 from backend import files
+
+running_apps = files._app_names
 
 
 class FileTests(unittest.TestCase):
@@ -73,7 +77,7 @@ class FileTests(unittest.TestCase):
         return self.call("list", view=view, **args)["items"]
 
     def test_wide_scans_skip_private_names_before_stat_even_on_refresh(self):
-        names = {"Library", "Desktop", "DOCUMENTS", "Downloads", "Pictures", "Music", "Movies"}
+        names = {"Library", "Desktop", "DOCUMENTS", "Downloads", "Pictures", "Music", "Movies", ".ssh", ".config"}
         for name in names:
             self.create(name + "/nested/private.txt", root=self.home)
         self.create("Documents/public.txt")
@@ -147,6 +151,24 @@ class FileTests(unittest.TestCase):
         items = self.items("files")
         self.assertEqual(len(items), 8)
         self.assertFalse(any(i["removable"] for i in items))
+
+    def test_external_volume_metadata_needs_explicit_request(self):
+        mounts = self.home / "Volumes"
+        mounts.mkdir()
+        volume = mounts / "External"
+        volume.mkdir()
+        with mock.patch.object(Path, "iterdir", return_value=[volume]) as enumerate_volumes, \
+                mock.patch.object(Path, "is_mount", return_value=True) as probe, \
+                mock.patch.object(files.shutil, "disk_usage", return_value=mock.Mock(total=9,free=3)) as usage:
+            for args in ({}, {"volumes":1}, {"volumes":"true"}):
+                locations = files.handle("locations", args)
+                self.assertNotIn(str(volume), [p["path"] for p in locations])
+            enumerate_volumes.assert_not_called()
+            probe.assert_not_called()
+            self.assertNotIn(mock.call(volume), usage.call_args_list)
+            self.assertNotIn(mock.call(self.home / "Downloads"), usage.call_args_list)
+            locations = files.handle("locations", {"volumes":True})
+            self.assertIn({"path":str(volume), "total":9, "free":3}, locations)
 
     def test_search_masks_path_phrases_and_normalization(self):
         for name in ("Folder-🚀/photo-🚀.jpg", "Folder-🚀/photo-ab.jpg", "final.TXT",
@@ -338,6 +360,125 @@ class FileTests(unittest.TestCase):
         roots = self.call("roots")
         self.assertCountEqual([Path(r["path"]).name for r in roots], ["GPUCache", "Cache", "Downloads"])
         self.assertEqual(self.call("exclusions", remove=excluded), [])
+
+    def test_cleanup_database_files_are_protected_even_when_apps_are_closed(self):
+        cache = self.home / "Library/Caches/Closed"
+        cache.mkdir(parents=True)
+        db = cache / "History"
+        with contextlib.closing(sqlite3.connect(db)) as conn:
+            conn.execute("CREATE TABLE sample(value TEXT)")
+        os.utime(db, (100,100))
+        for name in ("Cache.db","Cache.db-wal","Cache.db-shm","User.sqlite","User.sqlite3",
+                     "User.sqlite-journal","History-wal","History-shm","History-journal"):
+            self.create(name, age=50, root=cache)
+        ok = self.create("thumbnail", b"fixture" * 10, age=50, root=cache)
+        self.start("clean")
+        rows = {r["name"]:r for r in self.items("files")}
+        self.assertEqual(set(rows), {"History","thumbnail"})
+        self.assertTrue(self.call("trash", ids=[rows["History"]["id"]], confirmed=True)["errors"])
+        self.trash.assert_not_called()
+        review = self.call("cleanPreview")
+        self.assertEqual((review["count"], review["size"]), (1, ok.stat().st_size))
+        self.call("cleanTrash", confirmed=True, ticket=review["ticket"])
+        self.assertEqual(self.trash.call_args.args[0][0][0], ok)
+        self.trash.reset_mock()
+        self.create("History", db.read_bytes())
+        self.create("Copy", db.read_bytes())
+        self.create("Archive.db", db.read_bytes())
+        self.start("duplicates")
+        self.assertEqual(self.items("duplicates"), [])
+        self.start("space")
+        rows = {r["name"]:r for r in self.items("files")}
+        self.assertFalse(rows["Archive.db"]["removable"])
+        self.assertTrue(self.call("trash", ids=[rows["Copy"]["id"]], confirmed=True)["errors"])
+        self.trash.assert_not_called()
+
+    def test_apple_caches_and_package_contents_never_enter_a_bulk_review(self):
+        for suffix in (".musiclibrary",".tvlibrary",".fcpevent",".xcarchive",".mbox",".swiftpm"):
+            self.create(f"Library/Caches/Example/Backup{suffix}/private", age=50, root=self.home)
+            self.create("Project" + suffix + "/data.bin")
+        self.create("Library/Caches/COM.Apple.Sample/secret", age=50, root=self.home)
+        self.create("Library/Caches/Example/normal", age=50, root=self.home)
+        self.start("clean")
+        self.assertEqual([r["name"] for r in self.items("files")], ["normal"])
+        self.assertEqual(self.call("cleanPreview")["count"], 1)
+        self.start("duplicates")
+        self.assertEqual(self.items("duplicates"), [])
+        self.start("space")
+        self.assertFalse(any(i["removable"] for i in self.items("files")))
+        self.trash.assert_not_called()
+
+    def test_extra_cache_discovery_never_enumerates_excluded_busy_or_linked_profiles(self):
+        support = self.home / "Library/Application Support"
+        blocked = {"Hidden.app", ".private", "com.apple.Sample", "Excluded", "Busy", "Other/Profile 1"}
+        for subtree in blocked | {"Other/Profile 2"}:
+            self.create(subtree + "/Cache/old", age=50, root=support)
+        files._app_names.return_value = {"busy"}
+        for name in ("Excluded", "Other/Profile 1"):
+            files.handle("exclusions", {"add":str(support / name)})
+        link = support / "Linked"
+        if os.name == "nt":
+            import _winapi
+            _winapi.CreateJunction(str(support / "Excluded"), str(link))
+        else:
+            link.symlink_to(support / "Excluded", target_is_directory=True)
+        blocked.add("Linked")
+        old = Path.iterdir
+        touched = []
+
+        def guarded(path):
+            touched.append(path)
+            return old(path)
+
+        self.patch(Path, "iterdir", guarded)
+        self.start("clean", extra=True)
+        self.assertEqual([r["path"] for r in self.call("roots")], [str(support / "Other/Profile 2/Cache")])
+        self.assertTrue(set(touched).isdisjoint({support / n for n in blocked}))
+        files.handle("exclusions", {"add":str(support)})
+        touched.clear()
+        self.start("clean", extra=True, reuse=True)
+        self.assertEqual(self.call("roots"), [])
+        self.assertNotIn(support, touched)
+
+    def test_unavailable_running_app_status_blocks_preview_and_trash(self):
+        self.create("Library/Caches/Example/old", age=50, root=self.home)
+        self.start("clean")
+        row = self.items("files")[0]
+        files._app_names.side_effect = running_apps
+        with mock.patch.object(files, "run", side_effect=RuntimeError("App status unavailable")):
+            self.assertRaises(RuntimeError, self.call, "cleanPreview")
+            self.assertTrue(self.call("trash", ids=[row["id"]], confirmed=True)["errors"])
+        files._app_names.side_effect = None
+        preview = self.call("cleanPreview")
+        files._app_names.side_effect = running_apps
+        with mock.patch.object(files, "run", side_effect=subprocess.TimeoutExpired("local", 1)):
+            self.assertEqual(self.call("cleanTrash", confirmed=True, ticket=preview["ticket"])["failed"], 1)
+        with mock.patch.object(files, "run", return_value=""):
+            self.assertRaises(RuntimeError, running_apps)
+        self.trash.assert_not_called()
+
+    def test_failed_reanalysis_invalidates_previous_cache_review(self):
+        self.create("Library/Caches/Example/old", age=50, root=self.home)
+        self.start("clean", downloads=True)
+        preview = self.call("cleanPreview")
+        files._app_names.side_effect = RuntimeError("Unavailable")
+        scan = files._Scan("clean", self.home, {})
+        files._active["clean"] = scan
+        scan.worker()
+        self.assertEqual(scan.phase, "error")
+        self.assertRaises(ValueError, self.call, "cleanTrash", confirmed=True, ticket=preview["ticket"])
+        self.trash.assert_not_called()
+
+    def test_running_apps_rechecked_before_next_trash_batch(self):
+        for i in range(51):
+            self.create(f"Library/Caches/Closed/{i}", age=50, root=self.home)
+        self.start("clean")
+        preview = self.call("cleanPreview")
+        files._app_names.side_effect = [set(), {"closed"}]
+        result = self.call("cleanTrash", confirmed=True, ticket=preview["ticket"])
+        self.assertEqual((result["moved"], result["failed"]), (50, 1))
+        self.trash.assert_called_once()
+        self.assertEqual(len(self.trash.call_args.args[0]), 50)
 
     def test_bulk_cleanup_across_pages_uses_only_reviewed_cache_ids(self):
         for i in range(207):

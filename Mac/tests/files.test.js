@@ -21,9 +21,11 @@ async function view(mode,params={},locale=0) {
     calls.push({name,args:structuredClone(args)});
     if(name==="tools.summary")return {home:"/Users/me"};
     if(name==="files.prepared")return params.warm ? {root:"/Users/me",phase:"ready",token:"fixture",checked:212,skipped:0,samples:[]} : null;
-    if(name==="files.locations")return [{path:"/Users/me"},{path:"/"}];
+    if(name==="files.locations")return [{path:"/Users/me"},{path:"/",total:100,free:60},
+      ...(args.volumes ? [{path:"/Volumes/Other",total:30,free:20}]:[])];
     if(name==="files.exclusions" || name==="files.search")return [];
     if(name==="files.start"){
+      if(params.noApps)return {phase:"error",error:"Could not verify running apps. Try analyzing again."};
       if(params.cacheDemo)return {phase:"ready",token:"fixture",checked:212,skipped:0,recent:4,busy:0,samples:[]};
       if(params.detachOnStart){root.isConnected=false;return {phase:"scan",token:"fixture"};}
       return {phase:"cancelled",token:"fixture"};
@@ -121,4 +123,26 @@ test("FreeSpace reuses the background home snapshot",async()=>{
   const {calls}=await view("space",{warm:true});
   assert.ok(calls.some(x=>x.name==="files.list" && x.args.token==="fixture"));
   assert.ok(!calls.some(x=>x.name==="files.start"));
+});
+
+test("external volume metadata is requested only after explicit selection",async()=>{
+  for(const mode of ["space","duplicates"])for(let i=0;i<6;i++) {
+    const p=await view(mode,{},i);
+    const probes=()=>p.calls.filter(x=>x.name==="files.locations" && x.args.volumes);
+    assert.equal(probes().length,0);
+    assert.doesNotMatch(p.get("#cf-roots").innerHTML,/Volumes\/Other/);
+    await p.click("volumes");
+    assert.equal(probes().length,1);
+    assert.match(p.get("#cf-roots").innerHTML,/Volumes\/Other/);
+    assert.equal(p.get("#cf-roots").value,"/Users/me");
+    assert.equal(p.starts().length,0);
+  }
+});
+
+test("a failed check of running apps keeps cleanup disabled",async()=>{
+  const p=await view("clean",{noApps:true},1);
+  await p.click("scan");
+  assert.match(p.get("#cf-progress").textContent,/Не удалось проверить запущенные программы/);
+  assert.ok(p.get("#cf-clean-all").disabled);
+  assert.ok(!p.calls.some(c=>c.name==="files.cleanPreview"));
 });

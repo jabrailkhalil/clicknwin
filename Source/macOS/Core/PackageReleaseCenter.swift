@@ -25,7 +25,14 @@ final class MacReleaseCenter {
             else {
                 timer?.cancel()
                 timer = nil
-                if background { request?.cancel() }
+                if background {
+                    // A manual check can start immediately, even while the old
+                    // URLSession is still delivering its cancellation.
+                    request?.cancel()
+                    request = nil
+                    busy = false
+                    background = false
+                }
             }
         }
     }
@@ -67,7 +74,15 @@ final class MacReleaseCenter {
         busy = true
         errorText = nil
         request = Task {
-            defer { request = nil; busy = false }
+            // A cancelled task no longer owns the status of the next check.
+            defer {
+                if !Task.isCancelled {
+                    request = nil
+                    busy = false
+                    self.background = false
+                }
+            }
+            guard !Task.isCancelled, !background || automatic else { return }
             do {
                 let response = try await load()
                 guard !Task.isCancelled else { return }

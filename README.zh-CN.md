@@ -65,7 +65,9 @@
 
 ### 更新 cliknwin
 
-如需在 Windows 上更新后续版本的 cliknwin，可点击下载箭头选择自动安装、通知或手动检查。默认在启动时及每六小时检查一次 GitHub。更新程序要求使用由受信任的发布者签名的文件清单。请按以上步骤手动安装 0.23.0 版。
+此分支的 Windows 版本会保留你选择的更新模式。如果尚未选择，cliknwin 只会在你点击下载箭头打开更新窗口时检查 GitHub。选择**通知我**后，程序会在启动时及每六小时检查一次，同一版本每天最多在系统托盘提醒一次。选择**自动**后，当 cliknwin 在系统托盘中运行且 Search 已关闭时，程序还会自动安装更新。
+
+更新程序要求使用由受信任的发布者签名的文件清单。请按以上步骤手动安装 0.23.0 版。
 
 GitHub Actions · [macOS 52638048196](https://github.com/jabrailkhalil/clicknwin/actions/runs/52638048196) · [Windows 52638151377](https://github.com/jabrailkhalil/clicknwin/actions/runs/52638151377)
 

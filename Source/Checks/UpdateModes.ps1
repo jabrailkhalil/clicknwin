@@ -27,11 +27,32 @@ try{
     function Check-Mode([bool]$expected){
         if($shell.GetMethod('CanInstallHidden',$inst).Invoke($w,@($v)) -ne $expected){throw "Unexpected auto install eligibility, expected $expected"}
     }
-    Check-Mode $false
-    foreach($value in '1','0','invalid','auto'){
-        [IO.File]::WriteAllText("$temp\update-check.txt",$value)
-        Check-Mode ($value -eq 'auto')
+    function Assert-UpdatePreference([string]$mode,[bool]$chosen){
+        if($shell.GetMethod('UpdateMode',$flags).Invoke($null,$null) -cne $mode){throw "Unexpected update mode, expected $mode"}
+        $preference=$shell.GetMethod('UpdatePreference',$flags).Invoke($null,$null)
+        if(($null -ne $preference) -ne $chosen){throw 'Explicit update preference confused with fallback'}
+        if($chosen -and $preference -cne $mode){throw 'Saved update preference was not honored'}
+        if($mode -eq '0'){
+            # A pending fixture intercepts any attempted query without contacting GitHub.
+            $query=$shell.GetField('releaseQuery',$inst)
+            $pending=[Threading.Tasks.TaskCompletionSource[version]]::new()
+            $query.SetValue($w,$pending.Task)
+            try{
+                $shell.GetMethod('CheckForNewVersion',$inst).Invoke($w,$null)
+                if($shell.GetField('checkingRelease',$inst).GetValue($w)){throw 'Manual mode attempted a background query'}
+            }finally{$query.SetValue($w,$null)}
+        }
     }
+    Assert-UpdatePreference '0' $false
+    if(Test-Path -LiteralPath "$temp\update-check.txt"){throw 'Startup must not persist a choice for the user'}
+    Check-Mode $false
+    foreach($value in '1','0','invalid','','AUTO',('1'*100),'auto'){
+        [IO.File]::WriteAllText("$temp\update-check.txt",$value)
+        if($value -cin '1','0','auto'){Assert-UpdatePreference $value $true}
+        else{Assert-UpdatePreference '0' $false}
+        Check-Mode ($value -ceq 'auto')
+    }
+    'PASS first launch and invalid settings stay manual, explicit update preferences preserved'
     foreach($key in 'busy','exitTray','updateSheet','stoppingUpdates'){
         $field=$shell.GetField($key,$inst)
         $field.SetValue($w,$true)

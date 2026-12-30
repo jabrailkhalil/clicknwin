@@ -69,6 +69,7 @@ struct PackageReleaseTests {
         precondition((try? MacReleaseArchive.verify(searchBytes, version: version, target: .portable)) == nil)
         let newer = json.replacingOccurrences(of: "0.2.0", with: "999.0.0")
         try await schedule(Data(newer.utf8))
+        await consentChanges(Data(newer.utf8), folder: temp.appendingPathComponent("preferences"))
         let verified = try MacReleaseDownload.verify(data, release: release, checksum: manifest)
         precondition(verified.signature == .adHoc && verified.digest == hash)
         let saved = temp.appendingPathComponent("saved.zip")
@@ -133,6 +134,44 @@ struct PackageReleaseTests {
             calls += 1
             return try MacRelease.latest(in: json)
         }
+    }
+
+    @MainActor private static func consentChanges(_ data: Data, folder: URL) async {
+        let feed = Feed()
+        let preferences = AppPreferences(portableAt: folder)
+        let center = MacReleaseCenter(preferences: preferences, load: { try await feed.read(data) })
+        center.start()
+        center.check(background: true)
+        precondition(!center.busy && !center.automatic && preferences.problem == nil)
+
+        // No suspension between these assignments. The queued request must
+        // recheck consent before it ever invokes the loader.
+        center.automatic = true
+        precondition(center.busy)
+        center.automatic = false
+        precondition(!center.busy)
+        center.check()
+        center.automatic = true
+        center.automatic = false
+        precondition(center.busy, "Stopping reminders must not cancel a manual check")
+        for _ in 0..<1000 where center.busy { await Task.yield() }
+        let calls = await feed.calls
+        precondition(calls == 1 && center.notice != nil && !center.busy && center.errorText == nil)
+
+        center.skipped = "999.0.0"
+        center.automatic = true
+        for _ in 0..<1000 where center.busy { await Task.yield() }
+        let saved = MacReleaseCenter(preferences: AppPreferences(portableAt: folder),
+                                     load: { try await feed.read(data) })
+        precondition(saved.automatic && saved.skipped == center.skipped && saved.checked == nil)
+        center.automatic = false
+        let reopened = MacReleaseCenter(preferences: AppPreferences(portableAt: folder),
+                                        load: { try await feed.read(data) })
+        reopened.start()
+        precondition(!reopened.automatic && !reopened.busy && reopened.skipped == center.skipped)
+        let total = await feed.calls
+        precondition(total == 2 && preferences.problem == nil)
+        print("PASS revoke before dispatch, manual check and persisted reminder choices with a local feed")
     }
 
     @MainActor private static func schedule(_ data: Data) async throws {
