@@ -29,3 +29,7 @@
 !/tools/
 /tools/*
 !/tools/SignPreview.ps1
+!/tools/check_winget.py
+!/tools/test_store_index.py
+!/tools/verify_deliveries.py
+!/tools/TestSearchRows.ps1
