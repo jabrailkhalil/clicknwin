@@ -21,7 +21,7 @@ try{
 $catalog=$a.GetType('Clicknwin.PackageShelf')
 $all=$catalog.GetField('All',$flags).GetValue($null)
 $ids=@(foreach($row in $all){$catalog.GetField('Id',$inst).GetValue($row)})
-if($ids.Length -ne 262 -or ($ids|Sort-Object -Unique).Count -ne 262){throw 'catalog duplicates or missing'}
+if($ids.Length -ne 261 -or ($ids|Sort-Object -Unique).Count -ne 261){throw 'catalog duplicates or missing'}
 foreach($id in 'app:shifrus','app:translate','app:beam','app:find','app:clicknwin','XynapseLight','Xynapse','Microsoft.PowerToys','Ditto.Ditto','7zip.7zip','RandyRants.SharpKeys','Microsoft.Sysinternals.Autoruns',
         'Anomaly.OpenCode.Desktop','Spotify.Spotify','OpenAI.ChatGPT','BluePointLilac.ContextMenuManager'){
     if($ids -cnotcontains $id){throw $id}
@@ -54,7 +54,7 @@ foreach($id in $ids){
     if(!$img.IsFrozen -or $img.PixelWidth -ne 56 -or $img.PixelHeight -ne 56){throw "Invalid dimensions for $id"}
     $logos++
 }
-if($logos -ne 250 -or $art.GetField('recent',$flags).GetValue($null).Count -gt 48){throw "Unexpected catalog icon count"}
+if($logos -ne ($ids.Length - 12) -or $art.GetField('recent',$flags).GetValue($null).Count -gt 48){throw "Unexpected catalog icon count"}
 'PASS offline package icons, HWiNFO, known fallback list and bounded WPF cache'
 $updates=$a.GetType('Clicknwin.ProgramUpdateInfo')
 $raw="Name            Id                  Version    Available

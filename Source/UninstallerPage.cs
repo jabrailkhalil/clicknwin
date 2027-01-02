@@ -167,7 +167,7 @@ namespace Clicknwin {
             V.At(row,icons.Image(item));
             var title=OneLine(item.Name,14,"Ink",true);
             string date=removalOrder==2&&item.Date.Length==8?item.Date.Substring(0,4)+"-"+item.Date.Substring(4,2)+"-"+item.Date.Substring(6):"";
-            var info=OneLine(String.Join("  ·  ",new[]{item.Recorded?"Click’n’Win":"",date,item.Vendor,item.Version,item.Source}.Where(x=>!String.IsNullOrWhiteSpace(x))),12,"Muted");
+            var info=OneLine(String.Join("  ·  ",new[]{item.Recorded?"cliknwin":"",date,item.Vendor,item.Version,item.Source}.Where(x=>!String.IsNullOrWhiteSpace(x))),12,"Muted");
             title.ToolTip=item.Name;info.ToolTip=info.Text;
             var block=V.Stack(title,info);
             block.Margin=new Thickness(0,0,8,0);
@@ -290,9 +290,9 @@ namespace Clicknwin {
             // Neither that program nor the browser profile belongs to this PWA.
             if(app.WebApp)return Receipt(done,
                 L.S("Запись удалена из реестра","Registration removed","已删除注册信息"),
-                L.S("Запись удаления веб-приложения больше не найдена. Click’n’Win не менял папки и общие настройки браузера.",
-                    "The web app’s uninstall entry is gone. Click’n’Win did not change browser folders or shared settings.",
-                    "此 Web 应用的卸载记录已消失。Click’n’Win 未更改浏览器文件夹或共享设置。")+
+                L.S("Запись удаления веб-приложения больше не найдена. cliknwin не менял папки и общие настройки браузера.",
+                    "The web app’s uninstall entry is gone. cliknwin did not change browser folders or shared settings.",
+                    "此 Web 应用的卸载记录已消失。cliknwin 未更改浏览器文件夹或共享设置。")+
                 "\r\nHKCU\\"+UninstallCatalog.Branch+"\\"+app.Id);
             SetStatus(L.S("Проверяем реестр и папки приложения…","Checking registry and app folders…","正在检查注册表和应用文件夹…"),"Accent");
             if(app.Store)return Receipt(done,"",L.S("Пакет удалён через Windows","Package removed by Windows","已由 Windows 卸载软件包"));

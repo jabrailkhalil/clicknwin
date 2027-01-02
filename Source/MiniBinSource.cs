@@ -30,7 +30,7 @@ namespace Clicknwin {
             req.Timeout=req.ReadWriteTimeout=9000;
             req.AutomaticDecompression=DecompressionMethods.GZip|DecompressionMethods.Deflate;
             req.AllowAutoRedirect=false;
-            req.UserAgent="ClicknWin-Store";
+            req.UserAgent=Brand.UserAgent;
             if(referer!=null)req.Referer=referer;
             using(cancel.Register(req.Abort))
             using(var response=(HttpWebResponse)req.GetResponse()){

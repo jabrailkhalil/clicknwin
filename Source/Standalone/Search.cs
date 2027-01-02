@@ -6,7 +6,7 @@ using System.Windows.Markup;
 [assembly:System.Reflection.AssemblyTitle(Clicknwin.Brand.SearchName)]
 [assembly:System.Reflection.AssemblyProduct(Clicknwin.Brand.SearchName)]
 [assembly:System.Reflection.AssemblyDescription("Local file search")]
-[assembly:System.Reflection.AssemblyVersion("0.22.2.0")]
+[assembly:System.Reflection.AssemblyVersion("0.23.1.0")]
 [assembly:System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 namespace Clicknwin {
     internal static class Program {

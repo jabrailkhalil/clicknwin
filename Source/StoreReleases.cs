@@ -206,6 +206,7 @@ namespace Clicknwin {
             internal readonly ManualResetEventSlim Done=new ManualResetEventSlim(false);
             internal string Data;
             internal Exception Error;
+            internal bool Abandoned;
         }
         static readonly Dictionary<string,PageRequest> Pending=new Dictionary<string,PageRequest>();
         static DateTime retryAfter;
@@ -225,15 +226,22 @@ namespace Clicknwin {
             if(Int64.TryParse(reset,out seconds)&&seconds>now)return (int)Math.Min(seconds-now,3600);
             return 60;
         }
-        static string ReadPage(string repo,int page,CancellationToken ct){
+        static string ReadPage(string repo,int page,CancellationToken ct,Func<string,int,CancellationToken,string> fetch){
             string key=repo+"/"+page;PageRequest call;bool owner;
-            lock(Pending){
-                if(retryAfter>DateTime.UtcNow)throw Throttled();
-                owner=!Pending.TryGetValue(key,out call);
-                if(owner)Pending.Add(key,call=new PageRequest());
-            }
+            // The first dialog owns the HTTP cancellation token. If it closes,
+            // still-open dialogs can join a new request under their own deadline.
+            do{
+                ct.ThrowIfCancellationRequested();
+                lock(Pending){
+                    if(retryAfter>DateTime.UtcNow)throw Throttled();
+                    owner=!Pending.TryGetValue(key,out call);
+                    if(owner)Pending.Add(key,call=new PageRequest());
+                }
+                if(owner)break;
+                call.Done.Wait(ct);
+            }while(call.Abandoned);
             if(owner){
-                try{call.Data=Fetch(repo,page,ct);}
+                try{call.Data=fetch(repo,page,ct);}
                 catch(WebException e){
                     using(var response=e.Response as HttpWebResponse){
                         int seconds=response==null?0:RetrySeconds((int)response.StatusCode,response.Headers["X-RateLimit-Remaining"],
@@ -241,14 +249,21 @@ namespace Clicknwin {
                         if(seconds>0){
                             lock(Pending)retryAfter=DateTime.UtcNow.AddSeconds(seconds);
                             call.Error=Throttled();
-                        }else call.Error=Unavailable();
+                        }else if(response==null&&ct.IsCancellationRequested)call.Abandoned=true;
+                        else call.Error=Unavailable();
                     }
-                }catch(Exception e){call.Error=e as IOException??Unavailable();}
+                }catch(Exception e){
+                    // Cancellation during a response body read can also surface
+                    // as a closed stream instead of WebException.RequestCanceled.
+                    if(ct.IsCancellationRequested&&(e is OperationCanceledException||e is IOException||e is ObjectDisposedException))
+                        call.Abandoned=true;
+                    else call.Error=e as IOException??Unavailable();
+                }
                 finally{
                     lock(Pending)Pending.Remove(key);
                     call.Done.Set();
                 }
-            }else call.Done.Wait(ct);
+            }
             ct.ThrowIfCancellationRequested();
             if(call.Error!=null)throw call.Error;
             return call.Data;
@@ -256,7 +271,7 @@ namespace Clicknwin {
         static string Fetch(string repo,int page,CancellationToken ct){
             var uri=new Uri("https://api.github.com/repos/"+Owner+"/"+repo+"/releases?per_page=100&page="+page);
             var request=(HttpWebRequest)WebRequest.Create(uri);
-            request.UserAgent="ClicknWin-Store";request.Accept="application/vnd.github+json";
+            request.UserAgent=Brand.UserAgent;request.Accept="application/vnd.github+json";
             request.AllowAutoRedirect=false;request.Timeout=request.ReadWriteTimeout=11000;
             request.Headers[HttpRequestHeader.CacheControl]="no-cache";
             request.AutomaticDecompression=DecompressionMethods.GZip|DecompressionMethods.Deflate;
@@ -280,7 +295,7 @@ namespace Clicknwin {
             string key=KeyOf(id),repo=Repo(key);
             using(var limit=CancellationTokenSource.CreateLinkedTokenSource(ct)){
                 limit.CancelAfter(TimeSpan.FromSeconds(16));
-                try{return Select(key,i=>ReadPage(repo,i,limit.Token),limit.Token);}
+                try{return Select(key,i=>ReadPage(repo,i,limit.Token,Fetch),limit.Token);}
                 catch(OperationCanceledException){ct.ThrowIfCancellationRequested();throw Unavailable();}
                 catch(IOException){ct.ThrowIfCancellationRequested();throw;}
             }

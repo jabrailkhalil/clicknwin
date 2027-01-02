@@ -7,9 +7,11 @@
 
 [English](README.md) &nbsp; · &nbsp; **Русский** &nbsp; · &nbsp; [Deutsch](README.de.md) &nbsp; · &nbsp; [Français](README.fr.md) &nbsp; · &nbsp; [Español](README.es.md) &nbsp; · &nbsp; [简体中文](README.zh-CN.md)
 
-[**Установить MSI ↓**](https://github.com/jabrailkhalil/clicknwin/releases/latest/download/clicknwin-setup.msi) &nbsp; · &nbsp; [**Portable ZIP ↓**](https://github.com/jabrailkhalil/clicknwin/releases/latest/download/clicknwin-portable.zip) &nbsp; · &nbsp; [Описание релиза](https://github.com/jabrailkhalil/clicknwin/releases/latest) &nbsp; · &nbsp; [clickn.dev](https://clickn.dev/ru/clicknwin/)
+[**Установить MSI ↓**](https://github.com/jabrailkhalil/clicknwin/releases/latest/download/cliknwin-setup.msi) &nbsp; · &nbsp; [**Portable ZIP ↓**](https://github.com/jabrailkhalil/clicknwin/releases/latest/download/cliknwin-portable.zip) &nbsp; · &nbsp; [Описание релиза](https://github.com/jabrailkhalil/clicknwin/releases/latest) &nbsp; · &nbsp; [clickn.dev](https://clickn.dev/ru/clicknwin/)
 
 [**macOS 14+ · Нативные Click’n’Win, Search и Portable**](Source/macOS/README.md#русский) · [Сравнение с Windows](Source/macOS/PARITY.ru.md)
+
+**Windows 0.23.1** · В окне приложения теперь написано **cliknwin**. Значки рабочего стола, загрузок и других личных папок хранятся в профиле Windows и сохраняются при переносе Portable. Обновление доступно из Click’n’Win.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/home-dark.png">
@@ -34,10 +36,10 @@
 
 | Windows x64 | Выбери формат |
 | --- | --- |
-| [**MSI**](https://github.com/jabrailkhalil/clicknwin/releases/latest/download/clicknwin-setup.msi) | Добавляет Click’n’Win и поиск в «Пуск», а удаление в список приложений Windows. Запускай с обычными правами. |
-| [**Portable ZIP**](https://github.com/jabrailkhalil/clicknwin/releases/latest/download/clicknwin-portable.zip) | Распакуй весь ZIP в папку с правом записи и запусти clicknwin.exe. Настройки останутся в Data. Нет регистрации установщика и автоматического запуска при входе. Оставь portable.txt рядом с программой. |
+| [**MSI**](https://github.com/jabrailkhalil/clicknwin/releases/latest/download/cliknwin-setup.msi) | Добавляет Click’n’Win и поиск в «Пуск», а удаление в список приложений Windows. Запускай с обычными правами. |
+| [**Portable ZIP**](https://github.com/jabrailkhalil/clicknwin/releases/latest/download/cliknwin-portable.zip) | Распакуй весь ZIP в папку с правом записи и запусти cliknwin.exe. Настройки останутся в Data. Нет регистрации установщика и автоматического запуска при входе. Оставь portable.txt рядом с программой. |
 | [**Offline ZIP**](https://github.com/jabrailkhalil/clicknwin/releases/latest/download/clicknwin-offline.zip) | В расширенном архиве есть установщики Click’n’Translate, Visual C++ и DirectX, а также инструменты для .NET Framework. Для части операций всё равно нужен интернет. |
-| [**Search EXE**](https://github.com/jabrailkhalil/clicknwin/releases/latest/download/ClickNWin.Search.exe) | Click’n’Win Search · *.pdf · *.png · *.docx |
+| [**Search EXE**](https://github.com/jabrailkhalil/clicknwin/releases/latest/download/cliknwin.Search.exe) | Click’n’Win Search · *.pdf · *.png · *.docx |
 
 🌐 В меню с глобусом выбери язык Windows или нужный язык вручную. Новые переводы пока в бета-тестировании.
 
@@ -115,7 +117,7 @@ C# · WPF · .NET Framework 4.8 · Windows PowerShell 5.1 · [WiX 5](Source/Pack
 ```powershell
 .\Source\build.ps1 -Destination .\bin
 .\Source\Standalone\BuildSearch.ps1 -Destination .\bin
-powershell.exe -STA -NoProfile -File .\Source\Checks\Verify.ps1 -Exe .\bin\clicknwin.exe
+powershell.exe -STA -NoProfile -File .\Source\Checks\Verify.ps1 -Exe .\bin\cliknwin.exe
 ```
 
 [Checks](Source/Checks) · [Libraries & licenses](Source/Libraries) · [W11 Cursors © Jepri Creations](https://www.deviantart.com/jepricreations) · [Softbeam](Source/Softbeam/README.md) · [GitHub Issues](https://github.com/jabrailkhalil/clicknwin/issues)

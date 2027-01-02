@@ -83,12 +83,12 @@ namespace Clicknwin {
                     catch(COMException){}catch(IOException){}catch(UnauthorizedAccessException){}catch(ArgumentException){}
                 }else if(f.Extension.Equals(".exe",StringComparison.OrdinalIgnoreCase))path=f.FullName;
                 var row=Entry(root,"StartupFolder",f.Name,path,root==User?L.T("Папка · мой профиль"):L.T("Папка · все пользователи"),f.FullName+"|"+f.Length+"|"+f.LastWriteTimeUtc.Ticks);
-                if(row!=null&&root==User&&path!=null&&String.Equals(Path.GetFileName(path),"clicknwin.exe",StringComparison.OrdinalIgnoreCase)){
+                if(row!=null&&root==User&&path!=null&&Brand.IsExecutable(Path.GetFileName(path))){
                     var known=TrayApp.All.FirstOrDefault(x=>String.Equals(f.Name,"clicknwin-"+x.Id+".lnk",StringComparison.OrdinalIgnoreCase)&&args=="--tray-open "+x.Id);
-                    if(known!=null){row.Name=known.Name;row.Source=L.T("Ярлык Click’n’Win");row.TrayId=known.Id;}
+                    if(known!=null){row.Name=known.Name;row.Source=L.T("Ярлык cliknwin");row.TrayId=known.Id;}
                     else if(args==Shell.TrayCommand){row.Name=Brand.DisplayName;row.Source=L.S("Единый запуск в трее","Shared tray startup","统一托盘启动");}
-                    else if(args==TaskbarEngine.Command||args==TaskbarEngine.GlassCommand){row.Name=Brand.DisplayName+" · "+TaskbarEngine.Title;row.Source=L.T("Ярлык Click’n’Win");}
-                    else if(args=="--music-bar"){row.Name=L.T("Click’n’Win · Музыка на панели задач");row.Source=L.T("Ярлык Click’n’Win Music");}
+                    else if(args==TaskbarEngine.Command||args==TaskbarEngine.GlassCommand){row.Name=Brand.DisplayName+" · "+TaskbarEngine.Title;row.Source=L.T("Ярлык cliknwin");}
+                    else if(args=="--music-bar"){row.Name=L.T("cliknwin · Музыка на панели задач");row.Source=L.T("Ярлык cliknwin Music");}
                 }
                 if(row!=null){row.ShortcutArguments=args??"";list.Add(row);}
             }

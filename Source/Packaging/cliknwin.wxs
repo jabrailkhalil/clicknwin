@@ -1,0 +1,57 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="cliknwin" Manufacturer="clickn.dev" Version="$(var.Version)" UpgradeCode="{317A63F4-43DA-4379-808C-DB4CB6139E94}" Language="1033" Codepage="65001" Scope="perUser" InstallerVersion="500">
+    <SummaryInformation Description="cliknwin Windows toolkit" Manufacturer="clickn.dev" Codepage="1252" />
+    <MajorUpgrade DowngradeErrorMessage="A newer version of cliknwin is already installed." />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high"/>
+    <Icon Id="ProductIcon" SourceFile="$(var.Source)\Assets\brand.ico"/>
+    <Property Id="ARPPRODUCTICON" Value="ProductIcon" />
+    <Property Id="ARPURLINFOABOUT" Value="https://clickn.dev/en/clicknwin/" />
+    <Property Id="ARPNOMODIFY" Value="1"/>
+    <!-- Preserve the exact old per-user MSI directory on upgrades and repairs.
+         A fresh installation uses the new name. Never search outside this path. -->
+    <Property Id="PREVIOUSINSTALL">
+      <DirectorySearch Id="PreviousInstallFolder" Path="[LocalAppDataFolder]Programs\ClickNWin" Depth="0">
+        <FileSearch Id="PreviousInstallFlag" Name="installed.txt"/>
+      </DirectorySearch>
+    </Property>
+    <SetProperty Id="INSTALLFOLDER" Value="[LocalAppDataFolder]Programs\ClickNWin\" Before="CostFinalize" Sequence="both" Condition="PREVIOUSINSTALL AND NOT INSTALLFOLDER"/>
+    <SetProperty Id="ARPINSTALLLOCATION" Value="[INSTALLFOLDER]" After="CostFinalize" Sequence="execute" />
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="ProgramRoot" Name="Programs">
+        <Directory Id="INSTALLFOLDER" Name="cliknwin">
+          <Component Id="UpgradeAliases" Guid="{94BDB2C0-A508-438C-AD89-2AF121F209CD}" Condition="PREVIOUSINSTALL AND (WIX_UPGRADE_DETECTED OR Installed)">
+            <RegistryValue Root="HKCU" Key="Software\clickn.dev\ClickNWin" Name="LegacyAliases" Type="integer" Value="1" KeyPath="yes"/>
+            <!-- Legacy 0.22.x MSI updaters verify both original filenames after msiexec returns. -->
+            <File Id="PreviousWinExe" Source="$(var.Output)\clicknwin.exe" />
+            <File Id="PreviousSearchExe" Source="$(var.Output)\ClickNWin.Search.exe" />
+          </Component>
+          <Component Id="Desktop" Guid="{6401CB13-E42F-42B2-89B0-E33665BBB966}">
+            <RegistryValue Root="HKCU" Key="Software\clickn.dev\ClickNWin" Name="InstalledVersion" Type="string" Value="[ProductVersion]" KeyPath="yes"/>
+            <File Id="WinExe" Source="$(var.Output)\cliknwin.exe" />
+            <File Id="SearchExe" Source="$(var.Output)\cliknwin.Search.exe" />
+            <File Id="Taskbar" Source="$(var.Output)\ExplorerTAP.dll" />
+            <File Id="TaskbarSource" Source="$(var.Output)\ExplorerTAP-2026.4-source.zip" />
+            <File Id="TaskbarLicense" Source="$(var.Output)\ExplorerTAP-LICENSE.md" />
+            <File Id="CursorLicense" Source="$(var.Output)\Jepri-Cursors-LICENSE.txt" />
+            <File Id="InstalledFlag" Source="$(var.Source)\Packaging\installed.txt" />
+            <Shortcut Id="MainLink" Directory="ProgramMenuFolder" Name="cliknwin" Target="[#WinExe]" WorkingDirectory="INSTALLFOLDER" Icon="ProductIcon"/>
+            <Shortcut Id="FindLink" Directory="ProgramMenuFolder" Name="Search" Arguments="--find" Target="[#SearchExe]" WorkingDirectory="INSTALLFOLDER"/>
+            <RemoveFolder Id="RemoveProduct" Directory="INSTALLFOLDER" On="uninstall"/>
+          </Component>
+        </Directory>
+      </Directory>
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder" />
+    <!-- Match the app's per-user toggle and StartupApproved checks. No elevated
+         execution and no second startup entry on repair or major upgrade. -->
+    <CustomAction Id="UpgradeExistingLinks" FileRef="WinExe" ExeCommand="--upgrade-links" Execute="immediate" Impersonate="yes" Return="ignore"/>
+    <CustomAction Id="SetupTrayLogin" FileRef="WinExe" ExeCommand="--install-login" Execute="immediate" Impersonate="yes" Return="ignore"/>
+    <CustomAction Id="RemoveTrayLogin" FileRef="WinExe" ExeCommand="--uninstall-login" Execute="immediate" Impersonate="yes" Return="ignore"/>
+    <InstallExecuteSequence>
+      <Custom Action="UpgradeExistingLinks" After="InstallFinalize" Condition="WIX_UPGRADE_DETECTED AND NOT Installed AND NOT REMOVE AND NOT REINSTALL AND NOT PATCH AND $Desktop=3"/>
+      <Custom Action="SetupTrayLogin" After="UpgradeExistingLinks" Condition="NOT Installed AND NOT WIX_UPGRADE_DETECTED AND NOT REMOVE AND NOT REINSTALL AND NOT PATCH AND $Desktop=3"/>
+      <Custom Action="RemoveTrayLogin" Before="RemoveFiles" Condition="Installed AND REMOVE~=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE"/>
+    </InstallExecuteSequence>
+    <Feature Id="Main" Title="cliknwin" Level="1"><ComponentRef Id="Desktop"/><ComponentRef Id="UpgradeAliases"/></Feature>
+  </Package>
+</Wix>

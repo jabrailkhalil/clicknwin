@@ -1,4 +1,4 @@
-﻿# Run in Windows PowerShell with a local Click'n'Win build. This check is entirely
+﻿# Run in Windows PowerShell with a local cliknwin build. This check is entirely
 # synthetic. It neither enumerates installed packages nor launches WinGet.
 param([Parameter(Mandatory=$true)][string]$Exe)
 $ErrorActionPreference='Stop'
@@ -26,7 +26,7 @@ foreach($p in $all){
     $expected=if($id -cin 'Xynapse','XynapseLight','app:translate','app:beam','app:shifrus'){'GitHub'}elseif($id -cin $direct){'В комплекте'}elseif($id -clike 'msstore:*'){'Microsoft Store'}else{'WinGet'}
     if($source.GetValue($p) -cne $expected){throw "Source for $id"}
 }
-if($seen.Count -ne 262){throw 'Catalog size'}
+if($seen.Count -ne 261){throw 'Catalog size'}
 foreach($p in $all){
     if($cat.GetField('Name',$inst).GetValue($p) -match ' \(.+\)$'){throw "Description leaked into title $($idField.GetValue($p))"}
 }
@@ -74,7 +74,7 @@ foreach($entry in @(
     $package=$byId.Invoke($null,@($entry[0]))
     if(!$package -or @($filter.Invoke($null,@($entry[2],$entry[1]))) -notcontains $package){throw "Filter failed for $entry"}
 }
-'PASS 262 unique IDs, seven first-party products, canonical favorites, editions and sources'
+'PASS 261 unique IDs, seven first-party products, canonical favorites, editions and sources'
 $desktop=$cat.GetMethod('MatchDesktop',$flags)
 function Assert-Identity([string]$Expected,[string]$Title,[string]$Publisher,[string]$Version='1.0',[string]$Key='Example',[string]$PackageId='',[string]$Feed=''){
     $p=$desktop.Invoke($null,@($PackageId,$Feed,$Key,$Title,$Publisher,$Version))
@@ -214,7 +214,7 @@ try{
         if(@($filter.Invoke($null,@($term,'Document'))).Count -ne 0){throw "Category leak $term"}
     }
 }finally{$language.SetValue($null,$prior)}
-'PASS 262 descriptions in 6 languages, search aliases, layout correction and category boundaries'
+'PASS 261 descriptions in 6 languages, search aliases, layout correction and category boundaries'
 
 $hit=$a.GetType('Clicknwin.FindIndex+Hit')
 $resolve=$a.GetType('Clicknwin.StoreLaunch').GetMethod('Match',$flags)

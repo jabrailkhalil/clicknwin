@@ -190,7 +190,7 @@ namespace Clicknwin {
                 return key!=null && String.Equals(key.GetValue("") as string,Command(copy),StringComparison.OrdinalIgnoreCase);
             }
         }
-        static string Command(bool copy){return Platform.Quote(Platform.Exe)+(copy?" --copy-path \"%1\"":" --folder \"%1\"");}
+        internal static string Command(bool copy){return Platform.Quote(Platform.Exe)+(copy?" --copy-path \"%1\"":" --folder \"%1\"");}
         internal static string FolderTitle{get{return L.S("Изменить значок папки…","Change folder icon…","更改文件夹图标…");}}
         static string FolderMenuIcon(){
             // The context verb changes folders, so its symbol is a folder at every DPI.
@@ -202,7 +202,7 @@ namespace Clicknwin {
             return Platform.Quote(file)+",0";
         }
         // Do not register anything for a fresh portable copy. Refresh only our old verb
-        // installed for this exact Click'n'Win folder, leaving third-party names/icons intact.
+        // installed for this exact cliknwin folder, leaving third-party names/icons intact.
         internal static void RefreshFolderVerb(){
             if(!Active(false))return;
             using(var key=ShellCommands.User.OpenSubKey(PathFor(false),true)){

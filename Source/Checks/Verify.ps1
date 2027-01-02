@@ -1,7 +1,7 @@
 ﻿[CmdletBinding()]
 param([string]$Exe)
 $ErrorActionPreference='Stop'
-if(!$Exe){$Exe=Join-Path $PSScriptRoot '..\..\clicknwin.exe'}
+if(!$Exe){$Exe=Join-Path $PSScriptRoot '..\..\cliknwin.exe'}
 Add-Type -AssemblyName WindowsBase,PresentationFramework,PresentationCore,System.IO.Compression
 $exePath=(Resolve-Path -LiteralPath $Exe).Path
 $assembly=[Reflection.Assembly]::LoadFrom($exePath)
@@ -71,5 +71,5 @@ try{
 & (Join-Path $PSScriptRoot 'QuickTools.ps1') -Exe $exePath
 & (Join-Path $PSScriptRoot 'Transfer.ps1') -Exe $exePath
 $info=[Diagnostics.FileVersionInfo]::GetVersionInfo((Resolve-Path -LiteralPath $Exe).Path)
-if($info.ProductName -cne "Click’n’Win" -or $info.FileDescription -cne "Click’n’Win"){throw 'Unexpected Windows product name'}
-"PASS Click’n’Win"
+if($info.ProductName -cne "cliknwin" -or $info.FileDescription -cne "cliknwin"){throw 'Unexpected Windows product name'}
+"PASS cliknwin"

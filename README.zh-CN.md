@@ -7,7 +7,7 @@
 
 [English](README.md) &nbsp; · &nbsp; [Русский](README.ru.md) &nbsp; · &nbsp; [Deutsch](README.de.md) &nbsp; · &nbsp; [Français](README.fr.md) &nbsp; · &nbsp; [Español](README.es.md) &nbsp; · &nbsp; **简体中文**
 
-[**下载 MSI 安装包 ↓**](https://github.com/jabrailkhalil/clicknwin/releases/latest/download/clicknwin-setup.msi) &nbsp; · &nbsp; [**Portable ZIP ↓**](https://github.com/jabrailkhalil/clicknwin/releases/latest/download/clicknwin-portable.zip) &nbsp; · &nbsp; [版本说明](https://github.com/jabrailkhalil/clicknwin/releases/latest) &nbsp; · &nbsp; [clickn.dev](https://clickn.dev/zh-CN/clicknwin/)
+[**下载 MSI 安装包 ↓**](https://github.com/jabrailkhalil/clicknwin/releases/latest/download/cliknwin-setup.msi) &nbsp; · &nbsp; [**Portable ZIP ↓**](https://github.com/jabrailkhalil/clicknwin/releases/latest/download/cliknwin-portable.zip) &nbsp; · &nbsp; [版本说明](https://github.com/jabrailkhalil/clicknwin/releases/latest) &nbsp; · &nbsp; [clickn.dev](https://clickn.dev/zh-CN/clicknwin/)
 
 [**macOS 14+ · 原生应用与构建说明**](Source/macOS/README.md)
 
@@ -34,10 +34,10 @@
 
 | Windows x64 | 选择版本 |
 | --- | --- |
-| [**MSI**](https://github.com/jabrailkhalil/clicknwin/releases/latest/download/clicknwin-setup.msi) | 在开始菜单添加 Click’n’Win 和搜索，并在 Windows 中注册卸载项。请以普通用户身份运行。 |
-| [**Portable ZIP**](https://github.com/jabrailkhalil/clicknwin/releases/latest/download/clicknwin-portable.zip) | 完整解压 ZIP 到可写文件夹，运行 clicknwin.exe。设置保存在 Data 目录，不自动注册安装信息或开机启动。请保留同目录的 portable.txt。 |
+| [**MSI**](https://github.com/jabrailkhalil/clicknwin/releases/latest/download/cliknwin-setup.msi) | 在开始菜单添加 Click’n’Win 和搜索，并在 Windows 中注册卸载项。请以普通用户身份运行。 |
+| [**Portable ZIP**](https://github.com/jabrailkhalil/clicknwin/releases/latest/download/cliknwin-portable.zip) | 完整解压 ZIP 到可写文件夹，运行 cliknwin.exe。设置保存在 Data 目录，不自动注册安装信息或开机启动。请保留同目录的 portable.txt。 |
 | [**Offline ZIP**](https://github.com/jabrailkhalil/clicknwin/releases/latest/download/clicknwin-offline.zip) | 扩展压缩包内含 Click’n’Translate、Visual C++ 和 DirectX 安装程序，以及 .NET Framework 工具。部分操作仍需联网。 |
-| [**Search EXE**](https://github.com/jabrailkhalil/clicknwin/releases/latest/download/ClickNWin.Search.exe) | Click’n’Win Search · *.pdf · *.png · *.docx |
+| [**Search EXE**](https://github.com/jabrailkhalil/clicknwin/releases/latest/download/cliknwin.Search.exe) | Click’n’Win Search · *.pdf · *.png · *.docx |
 
 🌐 点击地球图标，跟随 Windows 语言或手动选择。新增翻译仍在测试中。
 
@@ -115,7 +115,7 @@ C# · WPF · .NET Framework 4.8 · Windows PowerShell 5.1 · [WiX 5](Source/Pack
 ```powershell
 .\Source\build.ps1 -Destination .\bin
 .\Source\Standalone\BuildSearch.ps1 -Destination .\bin
-powershell.exe -STA -NoProfile -File .\Source\Checks\Verify.ps1 -Exe .\bin\clicknwin.exe
+powershell.exe -STA -NoProfile -File .\Source\Checks\Verify.ps1 -Exe .\bin\cliknwin.exe
 ```
 
 [Checks](Source/Checks) · [Libraries & licenses](Source/Libraries) · [W11 Cursors © Jepri Creations](https://www.deviantart.com/jepricreations) · [Softbeam](Source/Softbeam/README.md) · [GitHub Issues](https://github.com/jabrailkhalil/clicknwin/issues)

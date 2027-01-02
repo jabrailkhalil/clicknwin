@@ -30,7 +30,7 @@ namespace Clicknwin {
         static void ConfigureTask(dynamic definition,string user,StartupCandidate app){
             dynamic triggers=null,trigger=null,actions=null,action=null,settings=null,principal=null,meta=null;
             try{
-                meta=definition.RegistrationInfo;meta.Description=L.T("Click’n’Win · запуск программы при входе пользователя");
+                meta=definition.RegistrationInfo;meta.Description=L.T("cliknwin · запуск программы при входе пользователя");
                 principal=definition.Principal;principal.UserId=user;principal.LogonType=3;principal.RunLevel=0;
                 triggers=definition.Triggers;trigger=triggers.Create(9);trigger.UserId=user;trigger.Enabled=true;
                 settings=definition.Settings;settings.Enabled=true;settings.Hidden=false;
@@ -42,7 +42,7 @@ namespace Clicknwin {
         static string AddLogonTask(string name,StartupCandidate app){
             dynamic scheduler=null,folder=null,definition=null,created=null,current=null,actions=null,cmd=null,read=null;
             string user;using(var identity=WindowsIdentity.GetCurrent())user=identity.User.Value;
-            string title="clicknwin - "+name;
+            string title=Brand.DisplayName+" - "+name;
             try{
                 scheduler=Activator.CreateInstance(Type.GetTypeFromProgID("Schedule.Service"));scheduler.Connect();
                 folder=scheduler.GetFolder("\\");definition=scheduler.NewTask(0);

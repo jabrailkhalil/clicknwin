@@ -7,9 +7,11 @@
 
 **English** &nbsp; · &nbsp; [Русский](README.ru.md) &nbsp; · &nbsp; [Deutsch](README.de.md) &nbsp; · &nbsp; [Français](README.fr.md) &nbsp; · &nbsp; [Español](README.es.md) &nbsp; · &nbsp; [简体中文](README.zh-CN.md)
 
-[**Install with MSI ↓**](https://github.com/jabrailkhalil/clicknwin/releases/latest/download/clicknwin-setup.msi) &nbsp; · &nbsp; [**Portable ZIP ↓**](https://github.com/jabrailkhalil/clicknwin/releases/latest/download/clicknwin-portable.zip) &nbsp; · &nbsp; [Release notes](https://github.com/jabrailkhalil/clicknwin/releases/latest) &nbsp; · &nbsp; [clickn.dev](https://clickn.dev/en/clicknwin/)
+[**Install with MSI ↓**](https://github.com/jabrailkhalil/clicknwin/releases/latest/download/cliknwin-setup.msi) &nbsp; · &nbsp; [**Portable ZIP ↓**](https://github.com/jabrailkhalil/clicknwin/releases/latest/download/cliknwin-portable.zip) &nbsp; · &nbsp; [Release notes](https://github.com/jabrailkhalil/clicknwin/releases/latest) &nbsp; · &nbsp; [clickn.dev](https://clickn.dev/en/clicknwin/)
 
 [**macOS 14+ · Native Click’n’Win, Search and Portable · build instructions**](Source/macOS/README.md)
+
+**Windows 0.23.1** · The app now appears as **cliknwin**. Explorer icons for Desktop, Downloads and other personal folders stay in the Windows profile when you move the portable app. Existing Click’n’Win installations can use the built-in updater.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/home-dark-en.png">
@@ -34,10 +36,10 @@ Click’n’Win [checks the Windows build](Source/Platform.cs) at every launch, 
 
 | Windows x64 | Pick a format |
 | --- | --- |
-| [**MSI**](https://github.com/jabrailkhalil/clicknwin/releases/latest/download/clicknwin-setup.msi) | Adds Click’n’Win and Search to Start and registers the uninstaller in Windows. Run as a regular user. |
-| [**Portable ZIP**](https://github.com/jabrailkhalil/clicknwin/releases/latest/download/clicknwin-portable.zip) | Extract the entire ZIP into a writable folder and run clicknwin.exe. Settings stay in Data. No automatic startup or installer registration. Keep portable.txt beside the app. |
+| [**MSI**](https://github.com/jabrailkhalil/clicknwin/releases/latest/download/cliknwin-setup.msi) | Adds Click’n’Win and Search to Start and registers the uninstaller in Windows. Run as a regular user. |
+| [**Portable ZIP**](https://github.com/jabrailkhalil/clicknwin/releases/latest/download/cliknwin-portable.zip) | Extract the entire ZIP into a writable folder and run cliknwin.exe. Settings stay in Data. No automatic startup or installer registration. Keep portable.txt beside the app. |
 | [**Offline ZIP**](https://github.com/jabrailkhalil/clicknwin/releases/latest/download/clicknwin-offline.zip) | The extended archive includes installers for Click’n’Translate, Visual C++ and DirectX, plus tools for .NET Framework. Some tasks still require internet access. |
-| [**Search EXE**](https://github.com/jabrailkhalil/clicknwin/releases/latest/download/ClickNWin.Search.exe) | Click’n’Win Search · *.pdf · *.png · *.docx |
+| [**Search EXE**](https://github.com/jabrailkhalil/clicknwin/releases/latest/download/cliknwin.Search.exe) | Click’n’Win Search · *.pdf · *.png · *.docx |
 
 🌐 The globe menu follows Windows or sets a language manually. New translations are in beta.
 
@@ -115,7 +117,7 @@ C# · WPF · .NET Framework 4.8 · Windows PowerShell 5.1 · [WiX 5](Source/Pack
 ```powershell
 .\Source\build.ps1 -Destination .\bin
 .\Source\Standalone\BuildSearch.ps1 -Destination .\bin
-powershell.exe -STA -NoProfile -File .\Source\Checks\Verify.ps1 -Exe .\bin\clicknwin.exe
+powershell.exe -STA -NoProfile -File .\Source\Checks\Verify.ps1 -Exe .\bin\cliknwin.exe
 ```
 
 [Checks](Source/Checks) · [Libraries & licenses](Source/Libraries) · [W11 Cursors © Jepri Creations](https://www.deviantart.com/jepricreations) · [Softbeam](Source/Softbeam/README.md) · [GitHub Issues](https://github.com/jabrailkhalil/clicknwin/issues)

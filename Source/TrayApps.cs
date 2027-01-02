@@ -43,7 +43,7 @@ namespace Clicknwin {
             Id=id;Name=name;description=desc;Art=art;Package=package;Args=args;Family=family;AppId=appId;Task=task;
             Processes=processes.Split(',');
         }
-        internal static readonly TrayApp Find=new TrayApp("find",Brand.SearchName,"Поиск файлов","search","clicknwin");
+        internal static readonly TrayApp Find=new TrayApp("find",Brand.SearchName,"Поиск файлов","search","cliknwin,cliknwin.Search,clicknwin,ClickNWin.Search,ClickNSearch");
         // Retain legacy startup recognition for users of the old search integration.
         internal static readonly TrayApp[] All={
             new TrayApp("bin","MiniBin","Корзина в области уведомлений","clean","MiniBin"),

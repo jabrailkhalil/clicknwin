@@ -107,7 +107,7 @@ namespace Clicknwin {
                 if(String.IsNullOrEmpty(path))return null;
                 if(!File.Exists(path))throw new FileNotFoundException(L.T("Файл больше не существует."),path);
                 if(id=="lens"){
-                    if(!Sheet.Confirm(this,title,"Открыть Google Картинки? Click’n’Win выделит файл в Проводнике. Перетащите его в окно поиска по картинке, чтобы передать изображение Google.","Открыть"))return null;
+                    if(!Sheet.Confirm(this,title,"Открыть Google Картинки? cliknwin выделит файл в Проводнике. Перетащите его в окно поиска по картинке, чтобы передать изображение Google.","Открыть"))return null;
                     Platform.Open(Path.Combine(Platform.Win,"explorer.exe"),"/select,"+Platform.Quote(path));
                     Platform.Open("https://images.google.com/");
                     return new Outcome(L.T("Открыт поиск Google Картинки. Изображение остаётся на компьютере до загрузки пользователем."));

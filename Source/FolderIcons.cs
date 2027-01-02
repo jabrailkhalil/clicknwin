@@ -12,7 +12,7 @@ namespace Clicknwin {
         public string Id,Name,Path;
         public FolderTarget(string id,string name,string path){Id=id;Name=name;Path=path;}
     }
-    internal static class FolderIcons {
+    internal static partial class FolderIcons {
         internal const string ShellKey=Platform.Explorer+@"\Shell Icons";
         // Windows 10 has a different imageres layout. Use standalone files,
         // never the Windows 11 resource offsets or its thumbnail layers.
@@ -29,7 +29,9 @@ namespace Clicknwin {
             return Classic?ClassicTone(Registry.LocalMachine):WindowsIconFile.IsInstalled()?WindowsIconFile.Tone():null;
         }
         internal static readonly string LegacyRoot=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),"clicknwindows");
-        static string Store(bool system){return system?Platform.MachineStore:Platform.UserStore;}
+        // A shell customization outlives the executable, including a portable copy.
+        static readonly string Profile=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"clicknwin");
+        static string Store(bool system){return system?Platform.MachineStore:Profile;}
         static string Asset(bool system,string id,string tone="blue",string mark=""){
             return AssetPath(system,id,tone,mark,false);
         }
@@ -66,23 +68,20 @@ namespace Clicknwin {
         }
         internal static bool Owned(string current,bool machine,string id){
             if(String.IsNullOrEmpty(current))return false;
-            // Preserve undo when the previous generation is still referenced.
-            bool oldMarks=current.IndexOf(@"\Marks-v1\",StringComparison.OrdinalIgnoreCase)>=0;
-            if(!machine&&(oldMarks||current.IndexOf(@"\Marks-v2\",StringComparison.OrdinalIgnoreCase)>=0))
-                return IconPalette.Tones.Any(tone=>FolderMarks.Ids.Skip(1).Any(mark=>Matches(current,AssetPath(false,id,tone,mark,oldMarks))));
-            return IconPalette.Tones.Any(tone=>Matches(current,Asset(machine,id,tone))||
-                (!machine&&id!="folder"&&Matches(current,AssetPath(false,id,tone,"",true))));
+            if(machine)return IconPalette.Tones.Any(tone=>Matches(current,Asset(true,id,tone)));
+            return Identify(current,id)!=null;
         }
         internal static bool Configured(FolderTarget t,bool machine,string tone){
             if(String.IsNullOrEmpty(t.Path)||!Directory.Exists(t.Path))return false;
             string current=Platform.IniGet(Ini(t.Path),"IconResource");
-            return (Matches(current,Asset(machine,t.Id,tone)) || tone=="blue" && machine && Matches(current,Path.Combine(LegacyRoot,"BlueIcon",t.Id+".ico"))) &&
+            return (machine ? Matches(current,Asset(true,t.Id,tone)) || tone=="blue" && Matches(current,Path.Combine(LegacyRoot,"BlueIcon",t.Id+".ico")) : PersonalTone(t)==tone) &&
                 (File.GetAttributes(t.Path)&(FileAttributes.ReadOnly|FileAttributes.System))!=0;
         }
         internal static string PersonalTone(FolderTarget t){
             string current=Platform.IniGet(Ini(t.Path),"IconResource");
             if(String.IsNullOrEmpty(current)||(File.GetAttributes(t.Path)&(FileAttributes.ReadOnly|FileAttributes.System))==0)return null;
-            return IconPalette.Tones.FirstOrDefault(v=>Matches(current,Asset(false,t.Id,v)));
+            var icon=Identify(current,t.Id);
+            return icon!=null && File.Exists(icon.Path)?icon.Tone:null;
         }
         internal static List<Tuple<string,bool>> Status(string tone="blue"){
             var result=new List<Tuple<string,bool>>();
@@ -118,7 +117,11 @@ namespace Clicknwin {
             }else bytes=symbol!=""?FolderMarks.Build(tone,symbol):Platform.Resource(id+".ico");
             if(symbol==""&&id!="blank")bytes=IconPalette.Recolor(bytes,tone);
             Platform.EnsureNormal(path);
-            if(!File.Exists(path)||!File.ReadAllBytes(path).SequenceEqual(bytes))Platform.AtomicWrite(path,bytes);
+            if(!File.Exists(path)||new FileInfo(path).Length!=bytes.Length||!File.ReadAllBytes(path).SequenceEqual(bytes)){
+                ValidateIcon(bytes);
+                Platform.AtomicWrite(path,bytes);
+            }
+            if(!ValidIcon(path))throw new InvalidDataException(Path.GetFileName(path));
         }
         internal static XElement Baseline(string path){
             string ini=Ini(path);var e=new XElement("folder",new XAttribute("path",path),new XAttribute("dirFlags",(int)File.GetAttributes(path)));
@@ -188,7 +191,7 @@ namespace Clicknwin {
             Platform.EnsureNormal(journal);
             var done=new List<string>();var failed=new List<string>();
             using(var guard=new FileStream(Path.Combine(root,"theme.lock"),FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None)){
-                var state=File.Exists(journal)?XElement.Load(journal):new XElement("theme");
+                var state=machine?(File.Exists(journal)?XElement.Load(journal):new XElement("theme")):ReadTheme(journal);
                 bool classic=machine&&Classic;
                 var old=machine&&!classic?Legacy():null;
                 if(machine)ProcessSlots(Registry.LocalMachine,state,journal,old,undo,tone,classic);
@@ -204,7 +207,10 @@ namespace Clicknwin {
                             if(!machine && !single)KnownFolderIcons.Set(t.Id,asset,true,state,()=>Save(journal,state));
                             if(entry==null && legacy)entry=LegacyFolder(old,t);
                             if(entry==null){if(single)throw new IOException(L.T("Для этой папки нет сохранённого значка."));continue;}
-                            if(Matches(current,asset)||legacy||previous||String.Equals(current,asset+",0",StringComparison.OrdinalIgnoreCase))SetFolder(t.Path,(string)entry.Element("value"),entry);
+                            if(Matches(current,asset)||legacy||previous||String.Equals(current,asset+",0",StringComparison.OrdinalIgnoreCase)){
+                                string saved=(string)entry.Element("value");
+                                SetFolder(t.Path,machine?saved:RestoredIcon(saved,t.Id),entry);
+                            }
                             if(entry.Parent!=null)entry.Remove();
                             Save(journal,state);
                         }else{
@@ -212,6 +218,7 @@ namespace Clicknwin {
                             if(entry==null || (!Matches(current,asset) && !legacy && !previous)){
                                 if(entry!=null)entry.Remove();
                                 entry=(legacy?LegacyFolder(old,t):null)??Baseline(t.Path);
+                                if(!machine && previous)entry.Elements("value").Remove();
                                 state.Add(entry);Save(journal,state);
                             }
                             SetFolder(t.Path,asset+",0",null);

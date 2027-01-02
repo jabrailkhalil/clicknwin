@@ -100,7 +100,7 @@ namespace Clicknwin {
                 path=Manager();if(path!=null)return path;
             }
             var output=ManagedPath;Platform.EnsureNormal(output);
-            if(File.Exists(output))throw new IOException(L.T("Файл в папке clicknwin отличается от версии 3.3.3.1. Проверьте ")+output);
+            if(File.Exists(output))throw new IOException(L.T("Файл ContextMenuManager не найден или отличается от выпуска 3.3.3.1.")+" "+output);
             Directory.CreateDirectory(Path.GetDirectoryName(output));
             string temp=output+"."+Guid.NewGuid().ToString("N")+".download";
             try{

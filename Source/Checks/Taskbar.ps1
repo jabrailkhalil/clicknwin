@@ -45,11 +45,11 @@ try{
     if([IO.File]::Exists($path)){throw 'Login link left behind'}
     $link=$asm.GetType('Clicknwin.FindLink')
     $target=$link.GetProperty('Target',$flags).GetValue($null,$null)
-    $sibling=Join-Path ([IO.Path]::GetDirectoryName($asm.Location)) 'ClickNWin.Search.exe'
+    $sibling=Join-Path ([IO.Path]::GetDirectoryName($asm.Location)) 'cliknwin.Search.exe'
     $expected=$asm.Location
     if([IO.File]::Exists($sibling)){
         $other=[Reflection.AssemblyName]::GetAssemblyName($sibling)
-        if($other.Name -eq 'ClickNWin.Search' -and $other.Version -eq $asm.GetName().Version){$expected=$sibling}
+        if($other.Name -eq 'cliknwin.Search' -and $other.Version -eq $asm.GetName().Version){$expected=$sibling}
     }
     if($target -ne $expected){throw 'Search launcher mismatch'}
     $search=$link.GetMethod('Create',$flags).Invoke($null,@($temp,$target,$temp))
@@ -72,6 +72,21 @@ try{
     if($current -ne $search -or !$known.Invoke($null,@($search,'--find','ClicknWin.Search.Desktop')) -or
        $known.Invoke($null,@($search,'--find','ClicknWin.Tools.FileSearch'))){throw 'Search identity migration'}
     'PASS previous Search identity migrated in place'
+    $prior=[IO.Path]::Combine($temp,'ClickNWin Search.lnk')
+    [IO.File]::Move($search,$prior)
+    if($link.GetMethod('Create',$flags).Invoke($null,@($temp,$target,$temp)) -ne $search -or
+       [IO.File]::Exists($prior) -or !$known.Invoke($null,@($search,'--find','ClicknWin.Search.Desktop'))){throw 'Search shortcut rename'}
+    foreach($name in 'cliknwin.Search.exe','ClickNWin.Search.exe','ClickNSearch.exe'){
+        $launcher=[IO.Path]::Combine($temp,$name)
+        $locked=[IO.File]::Open($launcher,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None)
+        try{
+            $asm.GetType('Clicknwin.AppRelease').GetMethod('CheckSearchClosed',$flags).Invoke($null,@($temp))
+            throw "Update ignored locked launcher $name"
+        }catch{
+            if($_.Exception.GetBaseException() -isnot [IO.IOException]){throw}
+        }finally{$locked.Dispose();[IO.File]::Delete($launcher)}
+    }
+    'PASS previous Search filename and locked current and previous launchers'
     [IO.File]::Delete($search)
     $foreign=(New-Object -ComObject WScript.Shell).CreateShortcut($search)
     $foreign.TargetPath=$asm.Location;$foreign.Arguments='--uninstall';$foreign.Save()
@@ -82,10 +97,13 @@ try{
     [IO.File]::Delete((Join-Path $temp 'Icons\FileSearch-v3.ico'))
     'PASS Search shortcut identity, repeat creation, unrelated shortcut preserved'
     $file=$link.GetMethod('CreateTool',$flags).Invoke($null,@($temp,$asm.Location,$temp,$true))
+    $oldTool=[IO.Path]::Combine($temp,'ClickNWin Uninstaller.lnk')
+    [IO.File]::Move($file,$oldTool)
     $copy=$link.GetMethod('CreateTool',$flags).Invoke($null,@($temp,$asm.Location,$temp,$true))
+    if([IO.File]::Exists($oldTool)){throw 'Duplicate Uninstaller shortcut after rename'}
     $shortcut=(New-Object -ComObject WScript.Shell).CreateShortcut($file)
     if($file -ne $copy -or $shortcut.Arguments -ne '--uninstall' -or $shortcut.TargetPath -ne $asm.Location -or $shortcut.IconLocation -notmatch 'Uninstaller.ico'){throw 'Bad Uninstaller link'}
-    if($file -eq (Join-Path $temp "Click’n’Win Uninstaller.lnk")){[IO.File]::Delete($file)}
+    if($file -eq (Join-Path $temp "cliknwin Uninstaller.lnk")){[IO.File]::Delete($file)}
     [IO.File]::Delete((Join-Path $temp 'Icons\Uninstaller.ico'))
     [IO.Directory]::Delete((Join-Path $temp 'Icons'))
     'PASS temporary taskbar startup link and dedicated Uninstaller shortcut, no duplicate'

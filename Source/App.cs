@@ -17,10 +17,20 @@ using Microsoft.Win32;
 [assembly:System.Reflection.AssemblyTitle(Clicknwin.Brand.DisplayName)]
 [assembly:System.Reflection.AssemblyProduct(Clicknwin.Brand.DisplayName)]
 [assembly:System.Reflection.AssemblyDescription("Локальная настройка Windows")]
-[assembly:System.Reflection.AssemblyVersion("0.22.2.0")]
+[assembly:System.Reflection.AssemblyVersion("0.23.1.0")]
 [assembly:System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 namespace Clicknwin {
     internal class Program {
+        // Repoint only existing, identified links. Upgrading must not opt the
+        // user back into a disabled integration, or start a background host.
+        static void UpgradeTools(){
+            try{ShellCommands.UpgradePaths();}
+            catch(Exception ex){Trace.TraceWarning("Menu commands: "+ex.Message);}
+            foreach(var folder in new[]{Environment.SpecialFolder.Programs,Environment.SpecialFolder.DesktopDirectory}){
+                try{FindLink.UpgradePersonalTools(Environment.GetFolderPath(folder));}
+                catch(Exception ex){Trace.TraceWarning("Tool shortcut: "+ex.Message);}
+            }
+        }
         [STAThread] public static int Main(string[] args){
             try{
                 AppDomain.CurrentDomain.AssemblyResolve+=(s,e)=>{
@@ -38,6 +48,13 @@ namespace Clicknwin {
                 }
                 if(args.Length==1&&(args[0]=="--apply-release"||args[0]=="--apply-release-tray"))return AppRelease.Apply(args[0]=="--apply-release-tray");
                 L.Initialize();
+                if(args.Length==1&&args[0]=="--upgrade-links"){
+                    if(!AppRelease.Installed)return 2;
+                    try{ServiceLogin.UpgradeLogin();}
+                    catch(Exception ex){Trace.TraceWarning("Startup shortcut: "+ex.Message);}
+                    UpgradeTools();
+                    return 0;
+                }
                 if(args.Length==3 && args[0]=="--worker")return Worker.Serve(args[1],args[2]);
                 if(args.Length==1 && (args[0]==TaskbarEngine.Command||args[0]==TaskbarEngine.GlassCommand))return TaskbarEngine.Run(args[0]==TaskbarEngine.GlassCommand);
                 if(args.Length==1 && args[0]=="--probe-arrow")return ArrowCheck.Probe();
@@ -60,8 +77,7 @@ namespace Clicknwin {
                 if(args.Length==1 && (args[0]=="--find"||args[0]=="--pin-search"))return FindLink.Run(app,args[0]=="--pin-search");
                 Catalog.Init();
                 if(args.Length==0||args.Length==1&&args[0]==Shell.TrayCommand){
-                    // Upgrade only an existing folder command for this executable.
-                    // Explorer integration is optional and must not prevent startup.
+                    UpgradeTools();
                     try{ContextMenu.RefreshFolderVerb();}
                     catch(Exception ex){Trace.TraceWarning("Folder command: "+ex.Message);}
                     return Shell.RunMain(app,args.Length!=0);

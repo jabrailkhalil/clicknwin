@@ -7,7 +7,7 @@
 
 [English](README.md) &nbsp; · &nbsp; [Русский](README.ru.md) &nbsp; · &nbsp; **Deutsch** &nbsp; · &nbsp; [Français](README.fr.md) &nbsp; · &nbsp; [Español](README.es.md) &nbsp; · &nbsp; [简体中文](README.zh-CN.md)
 
-[**MSI herunterladen ↓**](https://github.com/jabrailkhalil/clicknwin/releases/latest/download/clicknwin-setup.msi) &nbsp; · &nbsp; [**Portable ZIP ↓**](https://github.com/jabrailkhalil/clicknwin/releases/latest/download/clicknwin-portable.zip) &nbsp; · &nbsp; [Versionshinweise](https://github.com/jabrailkhalil/clicknwin/releases/latest) &nbsp; · &nbsp; [clickn.dev](https://clickn.dev/de/clicknwin/)
+[**MSI herunterladen ↓**](https://github.com/jabrailkhalil/clicknwin/releases/latest/download/cliknwin-setup.msi) &nbsp; · &nbsp; [**Portable ZIP ↓**](https://github.com/jabrailkhalil/clicknwin/releases/latest/download/cliknwin-portable.zip) &nbsp; · &nbsp; [Versionshinweise](https://github.com/jabrailkhalil/clicknwin/releases/latest) &nbsp; · &nbsp; [clickn.dev](https://clickn.dev/de/clicknwin/)
 
 [**macOS 14+ · Native Apps und Build-Anleitung**](Source/macOS/README.md)
 
@@ -34,10 +34,10 @@ Click’n’Win [erkennt den Windows-Build](Source/Platform.cs) bei jedem Start,
 
 | Windows x64 | Paket wählen |
 | --- | --- |
-| [**MSI**](https://github.com/jabrailkhalil/clicknwin/releases/latest/download/clicknwin-setup.msi) | Fügt Click’n’Win und die Suche zum Startmenü hinzu und registriert die Deinstallation in Windows. Als normaler Benutzer starten. |
-| [**Portable ZIP**](https://github.com/jabrailkhalil/clicknwin/releases/latest/download/clicknwin-portable.zip) | ZIP vollständig in einen beschreibbaren Ordner entpacken und clicknwin.exe starten. Einstellungen bleiben in Data. Kein automatischer Start und kein Installationseintrag. portable.txt neben der App lassen. |
+| [**MSI**](https://github.com/jabrailkhalil/clicknwin/releases/latest/download/cliknwin-setup.msi) | Fügt Click’n’Win und die Suche zum Startmenü hinzu und registriert die Deinstallation in Windows. Als normaler Benutzer starten. |
+| [**Portable ZIP**](https://github.com/jabrailkhalil/clicknwin/releases/latest/download/cliknwin-portable.zip) | ZIP vollständig in einen beschreibbaren Ordner entpacken und cliknwin.exe starten. Einstellungen bleiben in Data. Kein automatischer Start und kein Installationseintrag. portable.txt neben der App lassen. |
 | [**Offline ZIP**](https://github.com/jabrailkhalil/clicknwin/releases/latest/download/clicknwin-offline.zip) | Das erweiterte Archiv enthält Installationsdateien für Click’n’Translate, Visual C++ und DirectX sowie Werkzeuge für .NET Framework. Einige Schritte erfordern weiterhin eine Internetverbindung. |
-| [**Search EXE**](https://github.com/jabrailkhalil/clicknwin/releases/latest/download/ClickNWin.Search.exe) | Click’n’Win Search · *.pdf · *.png · *.docx |
+| [**Search EXE**](https://github.com/jabrailkhalil/clicknwin/releases/latest/download/cliknwin.Search.exe) | Click’n’Win Search · *.pdf · *.png · *.docx |
 
 🌐 Im Globusmenü wählst du die Windows-Sprache oder eine feste Sprache. Neue Übersetzungen sind in der Beta.
 
@@ -115,7 +115,7 @@ C# · WPF · .NET Framework 4.8 · Windows PowerShell 5.1 · [WiX 5](Source/Pack
 ```powershell
 .\Source\build.ps1 -Destination .\bin
 .\Source\Standalone\BuildSearch.ps1 -Destination .\bin
-powershell.exe -STA -NoProfile -File .\Source\Checks\Verify.ps1 -Exe .\bin\clicknwin.exe
+powershell.exe -STA -NoProfile -File .\Source\Checks\Verify.ps1 -Exe .\bin\cliknwin.exe
 ```
 
 [Checks](Source/Checks) · [Libraries & licenses](Source/Libraries) · [W11 Cursors © Jepri Creations](https://www.deviantart.com/jepricreations) · [Softbeam](Source/Softbeam/README.md) · [GitHub Issues](https://github.com/jabrailkhalil/clicknwin/issues)

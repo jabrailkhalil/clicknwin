@@ -1,6 +1,6 @@
 ﻿# Run in a separate Windows PowerShell -STA process. The test only reads the
 # program inventory. It never invokes an installer or applies a Windows change.
-param([string]$Exe=(Join-Path $PSScriptRoot '..\..\clicknwin.exe'))
+param([string]$Exe=(Join-Path $PSScriptRoot '..\..\cliknwin.exe'))
 $ErrorActionPreference='Stop'
 Add-Type -AssemblyName WindowsBase,PresentationCore,PresentationFramework,System.Xaml
 $a=[Reflection.Assembly]::LoadFrom((Resolve-Path -LiteralPath $Exe).Path)
@@ -70,7 +70,7 @@ try{
     'PASS new profile leaves Windows Start search unchanged'
     'PASS Start search setting, Win10 and Win11 host paths, search field and negative checks'
     if((Find-Control $window.Content 'nav-find') -or (Field 'navButtons').ContainsKey('find')){throw 'Search must not be a sidebar page'}
-    foreach($q in 'Search',"Click’n’Win Search",'поиск файлов','file search','Dateisuche','buscar archivos','recherche de fichiers','文件搜索'){
+    foreach($q in 'Search',"cliknwin Search","Click'n'Win Search",'ClickNWin Search','поиск файлов','file search','Dateisuche','buscar archivos','recherche de fichiers','文件搜索'){
         $search.Text=$q; Wait-Layout
         if(!(Find-Control $window.Content 'tray-find') -or (Find-Control $window.Content 'act-disk-space')){throw "Not routed to Search: $q"}
     }
@@ -86,7 +86,8 @@ try{
     Wait-Layout
     $data=$shell.GetField('programSnapshot',$instance)
     $first=$data.GetValue($window)
-    if(!$first -or !(Find-Control $window.Content 'program-info-firefox')){throw 'Missing Firefox after reload'}
+    if(!$first){throw "No program inventory after reload. $(Field 'programReadError')"}
+    if(!(Find-Control $window.Content 'program-info-firefox')){throw "Missing Firefox after reload with $($first.Length) programs"}
     foreach($q in 'п','пр','про','f','fi','firefox'){$search.Text=$q}
     Wait-Layout
     if(![object]::ReferenceEquals($first,$data.GetValue($window))){throw 'Typing repeated discovery'}

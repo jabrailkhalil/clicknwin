@@ -8,8 +8,8 @@ $cert=Get-Item -LiteralPath "Cert:\CurrentUser\My\$thumb"
 if(!$cert.HasPrivateKey -or $cert.NotBefore -gt (Get-Date) -or $cert.NotAfter -le (Get-Date) -or
    $cert.Subject -ne $cert.Issuer -or $cert.EnhancedKeyUsageList.ObjectId -notcontains '1.3.6.1.5.5.7.3.3'){throw 'Missing or expired project code-signing key.'}
 $folder=[IO.Path]::GetFullPath($Directory)
-$productName=if($Mode -eq 'Search'){"Search"}else{"Click’n’Win"}
-$binaryName=if($Mode -eq 'Search'){'ClickNWin.Search.exe'}else{'clicknwin.exe'}
+$productName=if($Mode -eq 'Search'){"Search"}else{"cliknwin"}
+$binaryName=if($Mode -eq 'Search'){'cliknwin.Search.exe'}else{'cliknwin.exe'}
 $exe=Join-Path $folder $binaryName
 function Assert-CommunityBuild{
     $item=Get-Item -LiteralPath $exe
@@ -34,13 +34,13 @@ if($Mode -in 'Build','Search'){
 }
 Assert-CommunityBuild
 Add-Type -AssemblyName System.Security,System.IO.Compression.FileSystem
-$files='clicknwin.exe','ClickNWin.Search.exe','clicknwin-portable.zip','clicknwin-offline.zip','clicknwin-setup.msi','version.txt'
+$files='cliknwin.exe','cliknwin.Search.exe','clicknwin.exe','ClickNWin.Search.exe','cliknwin-portable.zip','cliknwin-setup.msi','clicknwin-portable.zip','clicknwin-offline.zip','clicknwin-setup.msi','version.txt'
 $hashes=foreach($name in $files){
     $path=Join-Path $folder $name
     if($name -like '*.zip'){
         $zip=[IO.Compression.ZipFile]::OpenRead($path)
         try{
-            $entries=@($zip.Entries|Where-Object {$_.FullName -eq 'clicknwin.exe'})
+            $entries=@($zip.Entries|Where-Object {$_.FullName -eq 'cliknwin.exe'})
             if($entries.Count -ne 1){throw "Missing or duplicate EXE in $name"}
             $stream=$entries[0].Open()
             try{$binaryHash=(Get-FileHash -InputStream $stream).Hash}finally{$stream.Dispose()}

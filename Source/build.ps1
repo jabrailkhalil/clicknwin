@@ -6,7 +6,7 @@ $framework=Join-Path ([Environment]::GetFolderPath('Windows')) 'Microsoft.NET\Fr
 $compiler=Join-Path $framework 'csc.exe'
 if(-not (Test-Path -LiteralPath $compiler)){throw 'Install .NET Framework 4.8 for Windows x64.'}
 [void][IO.Directory]::CreateDirectory($Destination)
-$output=[IO.Path]::GetFullPath((Join-Path $Destination 'clicknwin.exe'))
+$output=[IO.Path]::GetFullPath((Join-Path $Destination 'cliknwin.exe'))
 $argsCsc=@('/nologo','/target:winexe','/platform:x64','/optimize+','/warn:4','/codepage:65001',"/out:$output",
     "/resource:$PSScriptRoot\Assets\CatalogIcons.zip,CatalogIcons.zip",
     "/resource:$PSScriptRoot\messages.json,messages.json","/resource:$PSScriptRoot\europe.json,europe.json",

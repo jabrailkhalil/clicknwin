@@ -32,7 +32,18 @@ namespace Clicknwin {
     }
 
     internal partial class Shell {
-        internal const string StoreTitle="Store";
+        internal static string StoreTitle {
+            get {
+                switch(L.Code){
+                    case "ru":return "Магазин";
+                    case "de":return "Store";
+                    case "es":return "Tienda";
+                    case "fr":return "Boutique";
+                    case "zh":return "应用商店";
+                    default:return "Store";
+                }
+            }
+        }
         enum StoreFilter {All,Available,Installed,Favorites}
         StoreFilter storeFilter;
         TextBox storeSearch;

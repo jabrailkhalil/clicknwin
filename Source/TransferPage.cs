@@ -32,11 +32,44 @@ namespace Clicknwin {
             return text+"  ·  "+(parts[0]=="on"?L.T("Включено"):L.T("Выключено"));
         }
         static string TransferInfo{get{return L.S("Профиль Windows","Windows profile","Windows 配置");}}
+        // Keep both rows aligned. At narrow widths (or with long translations)
+        // the actions wrap below the label instead of squeezing it away.
+        sealed class HomeActions : Panel {
+            readonly TextBlock heading;
+            readonly WrapPanel actions=new WrapPanel();
+            bool stacked;
+            internal HomeActions(string label,params Button[] commands){
+                heading=V.Text(label,14,"Ink",true);
+                Children.Add(heading);Children.Add(actions);
+                foreach(var command in commands){
+                    command.MinHeight=30;
+                    if(Double.IsNaN(command.Width))command.Padding=new Thickness(12,5,12,5);
+                    else command.Width=command.Height=30;
+                    command.Margin=new Thickness(7,3,0,3);
+                    actions.Children.Add(command);
+                }
+            }
+            protected override Size MeasureOverride(Size available){
+                var room=new Size(available.Width,Double.PositiveInfinity);
+                heading.Measure(room);actions.Measure(room);
+                var title=heading.DesiredSize;var tools=actions.DesiredSize;
+                stacked=title.Width+tools.Width+12>available.Width||tools.Height>44;
+                return stacked?new Size(Math.Max(title.Width,tools.Width),title.Height+tools.Height+7):
+                    new Size(title.Width+tools.Width+12,Math.Max(title.Height,tools.Height));
+            }
+            protected override Size ArrangeOverride(Size size){
+                if(stacked){
+                    heading.Arrange(new Rect(0,3,size.Width,heading.DesiredSize.Height));
+                    actions.Arrange(new Rect(-7,heading.DesiredSize.Height+7,size.Width+7,actions.DesiredSize.Height));
+                }else{
+                    double width=actions.DesiredSize.Width;
+                    heading.Arrange(new Rect(0,0,Math.Max(0,size.Width-width-12),size.Height));
+                    actions.Arrange(new Rect(size.Width-width,0,width,size.Height));
+                }
+                return size;
+            }
+        }
         void TransferBar(StackPanel parent){
-            var row=new StackPanel{Margin=new Thickness(16,10,16,12)};
-            row.Children.Add(V.Text(Transfer.Title,14,"Ink",true));
-            row.Children.Add(V.Text(L.T("Сохраните поддерживаемые настройки Windows в файл. В полный профиль можно добавить список программ для установки."),12,"Muted"));
-            var actions=new WrapPanel{Margin=new Thickness(0,4,0,0)};
             var settings=V.Btn(L.T("Сохранить настройки"),ExportSettings);
             var write=V.Btn(L.T("Полный профиль…"),()=>TransferDialog(null));
             var read=V.Btn(L.S("Импорт","Import","导入"),()=>{
@@ -46,16 +79,15 @@ namespace Clicknwin {
             last.Visibility=File.Exists(Transfer.Rollback)?Visibility.Visible:Visibility.Collapsed;
             V.Name(read,"transfer-load",Transfer.Title);V.Name(write,"transfer-save",Transfer.Title);
             V.Name(settings,"transfer-settings",L.T("Сохранить настройки"));
-            foreach(var button in new[]{settings,write,read,last}){
-                button.Margin=new Thickness(0,5,7,0);actions.Children.Add(button);
-            }
-            row.Children.Add(actions);
-            parent.Children.Add(V.Rule());parent.Children.Add(row);
+            var line=V.Rule();line.Margin=V.M(6,6);parent.Children.Add(line);
+            parent.Children.Add(new HomeActions(Transfer.Title,settings,write,read,last));
+            var detail=V.Text(L.T("Сохраните поддерживаемые настройки Windows в файл. В полный профиль можно добавить список программ для установки."),12,"Muted");
+            detail.Margin=V.M(3,5);parent.Children.Add(detail);
         }
         async void ExportSettings(){
             if(busy)return;
             try{
-                var dlg=new Microsoft.Win32.SaveFileDialog{Title=Transfer.Title,Filter=L.T("Набор JSON|*.json"),FileName="ClicknWin-Settings.json",AddExtension=true};
+                var dlg=new Microsoft.Win32.SaveFileDialog{Title=Transfer.Title,Filter=L.T("Набор JSON|*.json"),FileName=Brand.DisplayName+"-Settings.json",AddExtension=true};
                 if(dlg.ShowDialog(this)!=true)return;
                 string path=dlg.FileName;
                 busy=true;EnableControls(false);
@@ -140,7 +172,7 @@ namespace Clicknwin {
             count();if(d.ShowDialog()!=true)return;
             var picked=choices.Where(x=>Marked(x.Value)).Select(x=>x.Key).ToArray();
             if(save){
-                var dlg=new Microsoft.Win32.SaveFileDialog{Title=Transfer.Title,Filter=L.T("Набор JSON|*.json"),FileName="ClicknWin-PC.json",AddExtension=true};
+                var dlg=new Microsoft.Win32.SaveFileDialog{Title=Transfer.Title,Filter=L.T("Набор JSON|*.json"),FileName=Brand.DisplayName+"-PC.json",AddExtension=true};
                 if(dlg.ShowDialog(this)!=true)return;
                 Transfer.Save(dlg.FileName,picked);SetStatus(L.T("Экспортировано")+" · "+picked.Length);return;
             }

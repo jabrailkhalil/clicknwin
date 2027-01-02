@@ -107,7 +107,7 @@ namespace Clicknwin {
                 Run(exe,"-nostdin -hide_banner -loglevel error -n -threads 4 -filter_threads 2 -protocol_whitelist file -i "+Platform.Quote(input)+
                     " -map_metadata -1 "+preset.Args+" -threads 4 "+Platform.Quote(tmp),Platform.SystemDir,ct);
                 ct.ThrowIfCancellationRequested();
-                return Finish(tmp,Path.Combine(dir,Path.GetFileNameWithoutExtension(input)+" · Click’n’Win"),preset.Extension);
+                return Finish(tmp,Path.Combine(dir,Path.GetFileNameWithoutExtension(input)+" · cliknwin"),preset.Extension);
             }finally{if(File.Exists(tmp))File.Delete(tmp);}
         }
         internal static string WatchUrl(string url){

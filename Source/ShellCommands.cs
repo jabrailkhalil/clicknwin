@@ -73,6 +73,30 @@ namespace Clicknwin {
             string args=verb=="cmd"||verb=="youtube"?" \"%V\\.\"":Rich(verb)||verb=="extract"||verb=="jpg"||verb=="ico"?" \"%1\"":"";
             return Platform.Quote(Platform.Exe)+" --menu "+verb+args;
         }
+        // Repair only exact, previously registered per-user commands after the
+        // executable rename. Do not register missing verbs or reset custom icons.
+        internal static void UpgradePaths(){
+            string old=Path.Combine(Platform.AppDir,Brand.PreviousExe);
+            if(!Brand.ReplacedExecutable(old))return;
+            string previous=Platform.Quote(old),current=Platform.Quote(Platform.Exe);
+            bool changed=false;
+            Action<string,string> upgrade=(path,command)=>{
+                string before=previous+command.Substring(current.Length);
+                using(var root=User.OpenSubKey(path,true)){
+                    if(root==null)return;
+                    using(var key=root.OpenSubKey("command",true)){
+                        if(key==null||!String.Equals(key.GetValue("") as string,before,StringComparison.OrdinalIgnoreCase))return;
+                        key.SetValue("",command);
+                        changed=true;
+                        if(String.Equals(root.GetValue("Icon") as string,previous+",0",StringComparison.OrdinalIgnoreCase))
+                            root.SetValue("Icon",current+",0");
+                    }
+                }
+            };
+            foreach(bool copy in new[]{true,false})upgrade(ContextMenu.PathFor(copy),ContextMenu.Command(copy));
+            foreach(string verb in Titles.Keys)foreach(string path in Keys(verb))upgrade(path,Command(verb));
+            if(changed&&User==Registry.CurrentUser)Platform.SHChangeNotify(0x08000000,0,null,IntPtr.Zero);
+        }
         internal static bool Active(string verb){
             return Keys(verb).All(path=>{
                 using(var cmd=User.OpenSubKey(path+@"\command"))return cmd!=null && String.Equals(cmd.GetValue("") as string,Command(verb),StringComparison.OrdinalIgnoreCase);

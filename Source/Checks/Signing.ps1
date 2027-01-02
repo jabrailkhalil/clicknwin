@@ -7,7 +7,7 @@ $source=Split-Path -Parent $PSScriptRoot
 $release=Join-Path $source 'SignRelease.ps1'
 $sign=Join-Path $source 'Softbeam\tools\SignWindows.ps1'
 $temp=New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) ('cnw-test-'+[guid]::NewGuid().ToString('N')))
-$build=Join-Path $temp.FullName 'clicknwin.exe'
+$build=Join-Path $temp.FullName 'cliknwin.exe'
 $failedRelease=Join-Path $temp.FullName 'release'
 $none='0'*40
 function Assert-SigningFailure([scriptblock]$Run,[string]$Reason) {
@@ -49,7 +49,7 @@ try {
         $temp.Parent.FullName -eq [IO.Path]::GetTempPath().TrimEnd('\') -and
         [IO.Directory]::Exists($temp.FullName) -and
         !([IO.File]::GetAttributes($temp.FullName) -band [IO.FileAttributes]::ReparsePoint)) {
-        foreach ($name in 'clicknwin.exe','ExplorerTAP.dll','ExplorerTAP-LICENSE.md','ExplorerTAP-2026.4-source.zip','Jepri-Cursors-LICENSE.txt') {
+        foreach ($name in 'cliknwin.exe','ExplorerTAP.dll','ExplorerTAP-LICENSE.md','ExplorerTAP-2026.4-source.zip','Jepri-Cursors-LICENSE.txt') {
             [IO.File]::Delete([IO.Path]::Combine($temp.FullName,$name))
         }
         [IO.Directory]::Delete($temp.FullName)

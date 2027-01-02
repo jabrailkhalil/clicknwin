@@ -89,7 +89,7 @@ namespace Clicknwin {
             }
             if(id=="drivers-export"){
                 string parent=Pick.Folder(L.T("Куда сохранить копию драйверов"));if(parent==null)throw new OperationCanceledException();
-                string dest=Path.Combine(parent,"clicknwin-drivers-"+DateTime.Now.ToString("yyyyMMdd-HHmmss")+"-"+Guid.NewGuid().ToString("N").Substring(0,4));
+                string dest=Path.Combine(parent,Brand.DisplayName+"-drivers-"+DateTime.Now.ToString("yyyyMMdd-HHmmss")+"-"+Guid.NewGuid().ToString("N").Substring(0,4));
                 Directory.CreateDirectory(dest);
                 string report=Platform.Command("pnputil.exe","/export-driver * "+Platform.Quote(dest)).Checked();
                 int count=Directory.EnumerateFiles(dest,"*.inf",SearchOption.AllDirectories).Count();

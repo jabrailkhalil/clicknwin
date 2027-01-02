@@ -13,7 +13,7 @@ if ($PSVersionTable.PSEdition -ne 'Desktop') { throw 'Run this script with Windo
 $sign = Join-Path $PSScriptRoot 'Softbeam\tools\SignWindows.ps1'
 $options = @{ Store=$Store; Thumbprint=$Thumbprint; SignToolPath=$SignToolPath }
 $destinationPath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Destination)
-$output = Join-Path $destinationPath 'clicknwin.exe'
+$output = Join-Path $destinationPath 'cliknwin.exe'
 if ($Mode -ne 'Verify') {
     & $sign -Mode Check @options
     if ($Mode -eq 'Check') { 'Signing identity and Microsoft SignTool ready.'; return }
@@ -66,7 +66,7 @@ try {
 
     $release = Join-Path $work 'release'
     & (Join-Path $source 'build.ps1') -Destination $release
-    $exe = Join-Path $release 'clicknwin.exe'
+    $exe = Join-Path $release 'cliknwin.exe'
     # Tests load the EXE, so keep them in a separate process to release its file lock.
     $powershell = Join-Path $PSHOME 'powershell.exe'
     & $powershell -NoProfile -NonInteractive -STA -File (Join-Path $PSScriptRoot 'Checks\Verify.ps1') -Exe $exe
@@ -74,7 +74,7 @@ try {
     & $sign -Mode Sign -Product ClickNWin -File $exe @options
     Test-ClickNWinRelease $exe $work
     $hash = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash.ToLowerInvariant()
-    [IO.File]::WriteAllText((Join-Path $release 'SHA256SUMS.txt'),$hash+"  clicknwin.exe"+[Environment]::NewLine,[Text.Encoding]::ASCII)
+    [IO.File]::WriteAllText((Join-Path $release 'SHA256SUMS.txt'),$hash+"  cliknwin.exe"+[Environment]::NewLine,[Text.Encoding]::ASCII)
     # Copy to the destination volume first, then expose the completed release atomically.
     $parent = Split-Path -Parent $destinationPath
     [void][IO.Directory]::CreateDirectory($parent)
@@ -82,11 +82,11 @@ try {
     $null = New-Item -ItemType Directory -Path $stage
     try {
         Copy-Item -LiteralPath $exe,(Join-Path $release 'SHA256SUMS.txt') -Destination $stage
-        if ((Get-FileHash -LiteralPath (Join-Path $stage 'clicknwin.exe')).Hash -ne $hash) { throw 'Copy mismatch.' }
+        if ((Get-FileHash -LiteralPath (Join-Path $stage 'cliknwin.exe')).Hash -ne $hash) { throw 'Copy mismatch.' }
         [IO.Directory]::Move($stage,$destinationPath)
     } finally {
         if ([IO.Directory]::Exists($stage)) {
-            foreach ($name in 'clicknwin.exe','SHA256SUMS.txt') { [IO.File]::Delete((Join-Path $stage $name)) }
+            foreach ($name in 'cliknwin.exe','SHA256SUMS.txt') { [IO.File]::Delete((Join-Path $stage $name)) }
             [IO.Directory]::Delete($stage)
         }
     }

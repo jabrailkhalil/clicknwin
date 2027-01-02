@@ -117,7 +117,7 @@ namespace Clicknwin {
                 key.SetValue("29",icon+",0",RegistryValueKind.String);
                 if(!PointsTo(Raw(key,"29"),icon))throw new IOException(L.T("Windows не подтвердила настройку стрелок."));
             }else{
-                if(!mine||!Object.Equals(Raw(store,"Owned"),icon))throw new IOException(L.T("Настройка изменилась вне Click’n’Win. Обновите список."));
+                if(!mine||!Object.Equals(Raw(store,"Owned"),icon))throw new IOException(L.T("Настройка изменилась вне cliknwin. Обновите список."));
                 var before=Raw(store,"Old");
                 if(before==null)key.DeleteValue("29",false);else key.SetValue("29",before,store.GetValueKind("Old"));
                 if(!Object.Equals(Raw(key,"29"),before))throw new IOException(L.T("Windows не подтвердила восстановление стрелок."));

@@ -34,10 +34,10 @@ namespace Clicknwin {
                 if(fromWinUtil&&!WinUtil.TryGetValue(value,out id)){skipped++;continue;}
                 if(id=="ttb"){skipped++;continue;} // removed legacy tray application
                 if(id=="everything")id="find";
-                if(!known.Contains(id))throw new InvalidDataException(L.T("Неизвестная программа в профиле Click’n’Win."));
+                if(!known.Contains(id))throw new InvalidDataException(L.T("Неизвестная программа в профиле cliknwin."));
                 chosen.Add(id);
             }
-            if(chosen.Count==0)throw new InvalidDataException(L.T("В списке нет программ, поддерживаемых Click’n’Win."));
+            if(chosen.Count==0)throw new InvalidDataException(L.T("В списке нет программ, поддерживаемых cliknwin."));
             return known.Where(chosen.Contains).ToArray();
         }
         internal static void Save(string path,string[] ids){
@@ -70,7 +70,7 @@ namespace Clicknwin {
                     if(doc.Version==0&&doc.Ids==null&&doc.WPFInstall!=null)return Validate(doc.WPFInstall,true,out skipped);
                 }
             }catch(SerializationException){throw new InvalidDataException(L.T("Не удалось прочитать список программ JSON."));}
-            throw new InvalidDataException(L.T("Выберите список Click’n’Win или профиль WinUtil."));
+            throw new InvalidDataException(L.T("Выберите список cliknwin или профиль WinUtil."));
         }
     }
 
@@ -100,12 +100,12 @@ namespace Clicknwin {
                 Action update=()=>{SetMaster(all,checks);save.IsEnabled=checks.Any(Marked);};
                 foreach(var c in checks){w.Body.Children.Add(c);V.OnCheck(c,update);}update();
                 if(w.ShowDialog()!=true)return;
-                var path=new SaveFileDialog{FileName="clicknwin-apps.json",Filter=filter};
+                var path=new SaveFileDialog{FileName=Brand.DisplayName+"-apps.json",Filter=filter};
                 if(path.ShowDialog(this)!=true)return;
                 var ids=programs.Where((x,i)=>Marked(checks[i])).Select(x=>x.App.Id).ToArray();
                 ProgramProfiles.Save(path.FileName,ids);SetStatus(L.T("Сохранено программ · ")+ids.Length);return;
             }
-            var dlg=new OpenFileDialog{Title=L.T("Список Click’n’Win или WinUtil"),Filter=filter};
+            var dlg=new OpenFileDialog{Title=L.T("Список cliknwin или WinUtil"),Filter=filter};
             if(dlg.ShowDialog(this)!=true)return;
             LoadPrograms(dlg.FileName,programs);
         }

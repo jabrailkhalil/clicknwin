@@ -447,7 +447,7 @@ namespace Clicknwin {
             if(running && (app.Id=="ear"||app.Id=="monitor"||app.Id=="rgb")){
                 RunAction(name,async()=>{
                     if(await Task.Run(()=>InvokeTray(app)))return new Outcome(L.T("Открыто из области уведомлений · ")+name);
-                    return new Outcome(L.T("Откройте ")+name+L.T(" в скрытых значках панели задач. Для открытия из Click’n’Win переместите значок в видимую часть трея."),L.T("Значок скрыт в области уведомлений."),true);
+                    return new Outcome(L.T("Откройте ")+name+L.T(" в скрытых значках панели задач. Для открытия из cliknwin переместите значок в видимую часть трея."),L.T("Значок скрыт в области уведомлений."),true);
                 });return;
             }
             RunAction(name,async()=>new Outcome(await Sta(()=>{

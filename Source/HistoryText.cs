@@ -13,8 +13,8 @@ namespace Clicknwin {
         }
         void ClipboardHistory(){
             string title=Item("clip-history").Title;
-            var w=new Sheet(this,title,L.S("Текст из журнала Windows (Win + V). Выберите запись, чтобы скопировать. Click’n’Win не сохраняет историю.",
-                "Text from Windows history (Win + V). Select a row to copy. Click’n’Win does not save these entries.","从 Windows 历史记录 (Win + V) 读取文本。选择即可复制，不保留记录。"),true);
+            var w=new Sheet(this,title,L.S("Текст из журнала Windows (Win + V). Выберите запись, чтобы скопировать. cliknwin не сохраняет историю.",
+                "Text from Windows history (Win + V). Select a row to copy. cliknwin does not save these entries.","从 Windows 历史记录 (Win + V) 读取文本。选择即可复制，不保留记录。"),true);
             var prompt=L.S("Поиск по тексту","Search text","搜索文本");
             var query=new TextBox{ToolTip=prompt,Padding=new Thickness(9,6,9,6)};
             V.Name(query,"history-filter",prompt);

@@ -30,7 +30,8 @@ namespace Clicknwin {
             if(!Personal(path))throw new IOException(L.T("Выберите локальный файл программы или ярлык."));
             string ext=Path.GetExtension(path).ToLowerInvariant(),dest=Path.GetFileNameWithoutExtension(path)+".lnk";
             if(ext!=".exe" && ext!=".lnk")throw new IOException(L.T("Подходят программы EXE и ярлыки LNK."));
-            if(dest.StartsWith("clicknwin-",StringComparison.OrdinalIgnoreCase))throw new IOException(L.T("Для этого ярлыка используйте «Автозагрузка»."));
+            if(dest.StartsWith("clicknwin-",StringComparison.OrdinalIgnoreCase)||dest.StartsWith(Brand.DisplayName+"-",StringComparison.OrdinalIgnoreCase))
+                throw new IOException(L.T("Для этого ярлыка используйте «Автозагрузка»."));
             var item=new StartupCandidate{Source=path,FileName=dest,Target=path,Arguments=""};
             if(ext==".lnk"){
                 if(new FileInfo(path).Length>1048576)throw new IOException(L.T("Некорректный ярлык."));

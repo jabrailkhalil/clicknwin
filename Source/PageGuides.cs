@@ -62,7 +62,7 @@ namespace Clicknwin {
             guideHost=null;
             string label=GuideText(key);
             guideButton.Visibility=label==null?Visibility.Hidden:Visibility.Visible;
-            string title=key=="home"?L.T("Как пользоваться Click’n’Win"):L.S("Подсказки по разделу","Page tips","页面提示");
+            string title=key=="home"?L.T("Как пользоваться cliknwin"):L.S("Подсказки по разделу","Page tips","页面提示");
             guideButton.ToolTip=title+" · F1";V.Name(guideButton,"page-help",title);
 
             if(label==null)return;
