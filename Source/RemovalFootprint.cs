@@ -65,6 +65,7 @@ namespace Clicknwin {
         }
         internal static void Capture(InstalledApp app){
             app.Bindings=null;app.RunBefore=null;app.Profiles=null;
+            app.CacheBefore=OrphanData.Observe(app);
             if(app.Store||app.History||String.IsNullOrEmpty(app.Folder))return;
             try{
                 var all=UninstallCatalog.Desktop(CancellationToken.None);

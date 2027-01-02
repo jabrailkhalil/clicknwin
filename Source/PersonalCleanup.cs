@@ -58,7 +58,7 @@ namespace Clicknwin {
         internal static CacheSweep ScanDownloads(string root,CancellationToken ct){
             ct.ThrowIfCancellationRequested();
             var scan=new CacheSweep("downloads",L.S("Загрузки","Downloads","下载"),
-                L.S("Выберите файлы для переноса в корзину. Вложенные папки останутся.","Review files before moving them to the Recycle Bin. Subfolders stay in place.","选择要移至回收站的文件。保留所有子文件夹。"),"\uE896"){Manual=true};
+                L.S("В следующем окне выберите файлы для корзины. Папки останутся.","Review files before moving them to the Recycle Bin. Subfolders stay in place.","选择要移至回收站的文件。保留所有子文件夹。"),"\uE896"){Manual=true};
             try{
                 if(!SafeDownloads(root)){scan.Skipped++;return scan;}
                 scan.DownloadRoot=Path.GetFullPath(root).TrimEnd('\\');

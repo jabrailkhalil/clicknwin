@@ -86,18 +86,31 @@ namespace Clicknwin {
         }
         static async Task<string> RemainingData(Window owner,InstalledApp app){
             var paths=await Task.Run(()=>OrphanData.Candidates(app));
-            if(paths.Count==0||!owner.IsVisible)return "";
-            var sheet=new Sheet(owner,app.Name,L.S("В этих папках могут быть проекты и настройки. Выберите только то, что хотите переместить в корзину.",
+            if(paths.Count==0){
+                var known=OrphanData.IsXynapse(app.Name)?OrphanData.EditorProfiles().Where(Directory.Exists).ToArray():new string[0];
+                if(known.Length!=0)return L.S("Профили сохранены","Profiles retained","已保留配置文件")+"\r\n"+String.Join("\r\n",known)+"\r\n";
+                return L.S("Подтверждённых папок для очистки нет.","No verified folders to clean.","未找到可确认清理的文件夹。")+"\r\n";
+            }
+            var labels=paths.ToDictionary(p=>p,OrphanData.ProfileDetail);
+            Func<IEnumerable<string>,string> kept=items=>String.Join("\r\n",items.Select(p=>L.S("Оставлено","Kept","已保留")+"   "+labels[p]));
+            if(!owner.IsVisible)return kept(paths)+"\r\n";
+            var sheet=new Sheet(owner,app.Name,OrphanData.IsXynapse(app.Name)?
+                L.S("Выберите данные для корзины. В профилях есть кэш, настройки и сеансы. Их может использовать Portable или Light.",
+                "Select data to recycle. Profiles contain caches, settings and sessions, and may be shared with Portable or Light.",
+                "请选择要移至回收站的数据。配置文件含缓存、设置和会话，便携版或轻量版也可能使用它们。"):L.S("В этих папках могут быть проекты и настройки. Выберите только то, что хотите переместить в корзину.",
                 "These folders may contain projects and settings. Select only the folders to move to the Recycle Bin.","文件夹中可能包含项目和设置。请只选择需要移到回收站的文件夹。"),true);
             var boxes=new Dictionary<string,CheckBox>();
-            foreach(string p in paths){var c=Choice("",false);c.Content=V.Text(p,13);c.ToolTip=p;sheet.Body.Children.Add(c);boxes.Add(p,c);}
+            var all=Master("removal-all-folders",on=>{foreach(var b in boxes.Values)b.IsChecked=on;});
+            sheet.Body.Children.Add(all);
+            foreach(string p in paths){var c=Choice("",false);c.Content=V.Text(labels[p],13);c.ToolTip=p;sheet.Body.Children.Add(c);boxes.Add(p,c);}
             var skip=sheet.ActionButton(L.S("Оставить","Keep","保留"),false,false);skip.IsCancel=true;skip.IsDefault=true;
             var clean=sheet.ActionButton(L.S("В корзину","Recycle","移到回收站"),true,true);clean.IsEnabled=false;
-            foreach(var c in boxes.Values)V.OnCheck(c,()=>clean.IsEnabled=boxes.Values.Any(v=>Marked(v)));
-            if(sheet.ShowDialog()!=true)return "";
+            foreach(var c in boxes.Values)V.OnCheck(c,()=>{clean.IsEnabled=boxes.Values.Any(v=>Marked(v));SetMaster(all,boxes.Values);});
+            if(sheet.ShowDialog()!=true)return kept(paths)+"\r\n";
             var selected=boxes.Where(k=>Marked(k.Value)).Select(k=>k.Key).ToArray();
             var hwnd=new System.Windows.Interop.WindowInteropHelper(owner).Handle;
-            var text=OrphanData.Clean(app,selected,hwnd);
+            var text=await Sta(()=>OrphanData.Clean(app,selected,hwnd));
+            if(selected.Length<paths.Count)text+="\r\n"+kept(paths.Except(selected));
             Journal.Add(RemovalReports+" · "+app.Name,L.T("Готово"),text);
             return text+"\r\n\r\n";
         }

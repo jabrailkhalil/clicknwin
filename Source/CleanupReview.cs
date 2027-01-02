@@ -52,10 +52,10 @@ namespace Clicknwin {
         bool ReviewPersonal(CacheSweep[] items,HashSet<TempFile> chosen){
             var downloads=items.FirstOrDefault(c=>c.Id=="downloads");
             var bin=items.FirstOrDefault(c=>c.Id=="recycle");
-            var w=new Sheet(this,L.S("Проверка очистки","Review cleanup","确认清理"),
-                downloads==null?null:L.S("В корзину попадут только отмеченные файлы. Сначала выбраны файлы старше 30 дней.",
-                    "Only checked files will move to the Recycle Bin. Files older than 30 days are preselected.",
-                    "仅将勾选的文件移至回收站。默认选中超过 30 天的文件。"),downloads!=null);
+            var w=new Sheet(this,L.S("Подтвердите очистку","Review cleanup","确认清理"),
+                downloads==null?null:L.S("Выберите загрузки для переноса в корзину. Папки и незавершённые загрузки останутся.",
+                    "Select downloads to move to the Recycle Bin. Folders and partial downloads stay in place.",
+                    "选择要移到回收站的下载文件。文件夹和未完成的下载将保留。"),downloads!=null);
             if(bin!=null){
                 var tip=V.Text(L.S("Безвозвратно очистить корзину на всех дисках","Permanently empty the Recycle Bin on all drives","永久清空所有驱动器上的回收站")+
                     " · "+bin.BinCount+" · "+Platform.Size(bin.Size),14,"Alert",true);
@@ -75,7 +75,8 @@ namespace Clicknwin {
                 var cutoff=DateTime.UtcNow.AddDays(-30);
                 var files=downloads.Files;
                 var old=files.Where(f=>CacheSweep.OlderDownload(f,cutoff)).ToArray();
-                chosen.UnionWith(old);
+                // Selecting a category does not authorize moving any personal file.
+                chosen.Clear();
                 var heading=V.Text(downloads.DownloadRoot,13,"Muted");heading.Margin=V.M(10,6);w.Body.Children.Add(heading);
                 var list=new StackPanel();
                 var counter=V.Text("",13,"Ink",true);counter.VerticalAlignment=VerticalAlignment.Center;
@@ -83,8 +84,9 @@ namespace Clicknwin {
                 Action draw=null,update=null;
                 var all=Master("downloads-all",on=>{if(on)chosen.UnionWith(files);else chosen.Clear();draw();});
                 var reset=V.Btn(L.S("Старше 30 дней","Older than 30 days","超过 30 天"),()=>{chosen.Clear();chosen.UnionWith(old);draw();});
-                reset.Margin=new Thickness(0,0,10,0);
-                var head=V.Grid(0,0,-1);V.At(head,all);V.At(head,reset,1);V.At(head,counter,2);head.Margin=V.M(4,6);
+                reset.Margin=new Thickness(0,0,10,0);reset.IsEnabled=old.Length>0;
+                var head=new WrapPanel{Margin=V.M(4,6)};
+                head.Children.Add(all);head.Children.Add(reset);head.Children.Add(counter);
                 w.Body.Children.Add(head);
                 var pager=V.Grid(-1,40,40);
                 var range=V.Text("",12,"Muted");range.VerticalAlignment=VerticalAlignment.Center;
@@ -95,10 +97,10 @@ namespace Clicknwin {
                 w.Body.Children.Add(list);
                 update=()=>{
                     confirm.IsEnabled=chosen.Count!=0||bin!=null||clearCaches;
-                    confirm.Content=PersonalAction(chosen.Count!=0,bin!=null,clearCaches);
+                    confirm.Content=PersonalAction(chosen.Count!=0||(!clearCaches&&bin==null),bin!=null,clearCaches)+(chosen.Count>0?" · "+chosen.Count:"");
                     V.Name(confirm,"review-confirm",confirm.Content.ToString());
                     all.IsChecked=chosen.Count==0?false:chosen.Count==files.Count?true:(bool?)null;
-                    counter.Text=L.T("Выбрано ")+chosen.Count+" / "+files.Count+" · "+Platform.Size(chosen.Sum(f=>f.Length));
+                    counter.Text=chosen.Count==0?L.S("Загрузки останутся на месте","Downloads will stay in place","保留所有下载文件"):L.S("В корзину ","Move to bin ","移至回收站 ")+chosen.Count+" / "+files.Count+" · "+Platform.Size(chosen.Sum(f=>f.Length));
                 };
                 draw=()=>{
                     list.Children.Clear();prev.IsEnabled=offset>0;next.IsEnabled=offset+page<files.Count;

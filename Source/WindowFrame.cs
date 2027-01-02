@@ -85,7 +85,7 @@ namespace Clicknwin {
             currentBody=body;currentSearch=search;
             V.At(rows,body,0,1);
             if(search!=null){
-                search.MaxWidth=462;
+                search.MaxWidth=296;search.VerticalAlignment=VerticalAlignment.Center;
                 WindowChrome.SetIsHitTestVisibleInChrome(search,true);
                 V.At(bar,search,1);
             }

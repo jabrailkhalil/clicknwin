@@ -156,8 +156,7 @@ try{
     }
     $shared.GetMethod('Configure',$st).Invoke($null,@($true))
     'PASS installer login in tray, removal checks exact target and preserves other copies'
-    $portable=$a.GetType('Clicknwin.Platform').GetField('Portable',$st).GetValue($null)
-    if($a.GetType('Clicknwin.Shell').GetMethod('StayInTray',$st).Invoke($null,$null) -eq $portable){throw 'Tray default must match package mode'}
+    if(!$a.GetType('Clicknwin.Shell').GetMethod('StayInTray',$st).Invoke($null,$null)){throw 'Both packages should close to tray by default'}
     $shared.GetMethod('Configure',$st).Invoke($null,@($false))
     if($shared.GetMethod('InitializeDefaults',$st).Invoke($null,$null) -or $shared.GetProperty('Enabled',$st).GetValue($null)){throw 'Reset opt out'}
     $shared.GetMethod('Configure',$st).Invoke($null,@($true))

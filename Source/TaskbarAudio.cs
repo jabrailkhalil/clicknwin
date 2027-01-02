@@ -39,6 +39,10 @@ namespace Clicknwin {
             return name.Split(' ','\u00a0','—','-','(',')',',').Contains(process,StringComparer.OrdinalIgnoreCase);
         }
         internal static int Visit(string title,string id,int steps){
+            string ignored;return Change(title,id,steps,out ignored);
+        }
+        static int Change(string title,string id,int steps,out string display){
+            display=null;
             Devices devices=null;Device device=null;object raw=null;Sessions sessions=null;
             var held=new List<object>();var matches=new List<Level>();
             try{
@@ -62,7 +66,12 @@ namespace Clicknwin {
                 Guid origin=Guid.Empty;
                 foreach(var session in matches){
                     float old;session.GetMasterVolume(out old);
-                    if(steps!=0)session.SetMasterVolume(Adjust(old,steps),ref origin);
+                    if(steps!=0){
+                        session.SetMasterVolume(Adjust(old,steps),ref origin);
+                        float actual;session.GetMasterVolume(out actual);
+                        string text=target+"   "+Math.Round(actual*100)+"%";
+                        display=display==null||display==text?text:target;
+                    }
                 }
                 return matches.Count;
             }finally{
@@ -72,28 +81,56 @@ namespace Clicknwin {
         }
         static readonly object gate=new object();
         static int left,top,pending;
+        static IntPtr taskbar;
         static bool running;
-        internal static void Queue(int x,int y,int steps){
+        internal static void Queue(IntPtr bar,int x,int y,int steps){
             lock(gate){
-                if(Math.Abs(left-x)+Math.Abs(top-y)>5)pending=0;
-                left=x;top=y;pending=Math.Max(-20,Math.Min(20,pending+steps));
+                if(taskbar!=bar||Math.Abs(left-x)+Math.Abs(top-y)>5)pending=0;
+                taskbar=bar;left=x;top=y;pending=Math.Max(-20,Math.Min(20,pending+steps));
                 if(running)return;
                 running=true;Task.Run((Action)Drain);
             }
         }
+        // XAML islands can return Shell_TrayWnd itself from ElementFromPoint.
+        // Query just this monitor's taskbar, in physical screen coordinates.
+        // Fetch geometry and identity together. Never cache rectangles across
+        // wheel events: taskbar icons move as windows are opened and closed.
+        internal static int ApplyAt(IntPtr bar,int x,int y,int steps){
+            if(bar==IntPtr.Zero)return 0;
+            var root=AutomationElement.FromHandle(bar);
+            if(root==null||!root.Current.BoundingRectangle.Contains(x,y))return 0;
+            var request=new CacheRequest{TreeScope=TreeScope.Element,AutomationElementMode=AutomationElementMode.None};
+            request.Add(AutomationElement.BoundingRectangleProperty);
+            request.Add(AutomationElement.AutomationIdProperty);
+            request.Add(AutomationElement.IsOffscreenProperty);
+            request.Add(AutomationElement.NameProperty);
+            string name=null,id=null;
+            using(request.Activate()){
+                var filter=new PropertyCondition(AutomationElement.ClassNameProperty,"Taskbar.TaskListButtonAutomationPeer");
+                foreach(AutomationElement button in root.FindAll(TreeScope.Descendants,filter)){
+                    var info=button.Cached;
+                    if(info.IsOffscreen||!info.BoundingRectangle.Contains(x,y))continue;
+                    if(id!=null||String.IsNullOrEmpty(info.AutomationId))return 0;
+                    name=info.Name;id=info.AutomationId;
+                }
+            }
+            if(id==null)return 0;
+            string display;
+            int count=Change(name,id,steps,out display);
+            var host=Shell.Resident;
+            if(steps!=0&&host!=null&&!host.Dispatcher.HasShutdownStarted)
+                host.Dispatcher.BeginInvoke(new Action(()=>host.VolumeFeedback(x,y,display)));
+            return count;
+        }
         static void Drain(){
             for(;;){
-                int x,y,steps;
+                int x,y,steps;IntPtr bar;
                 lock(gate){
                     if(pending==0){running=false;return;}
-                    x=left;y=top;steps=pending;pending=0;
+                    bar=taskbar;x=left;y=top;steps=pending;pending=0;
                 }
                 try{
-                    var item=AutomationElement.FromPoint(new System.Windows.Point(x,y));
-                    for(int i=0;i<5&&item!=null;i++,item=TreeWalker.ControlViewWalker.GetParent(item)){
-                        if(item.Current.ClassName!="Taskbar.TaskListButtonAutomationPeer")continue;
-                        Visit(item.Current.Name,item.Current.AutomationId,steps);break;
-                    }
+                    ApplyAt(bar,x,y,steps);
                 }catch(COMException){}catch(ElementNotAvailableException){}catch(InvalidOperationException){}
                 catch(Exception e){Shell.HostError("Audio",e);}
             }

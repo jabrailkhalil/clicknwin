@@ -43,7 +43,11 @@ try{
             }finally{$query.SetValue($w,$null)}
         }
     }
-    Assert-UpdatePreference '0' $false
+    Assert-UpdatePreference '1' $false
+    if(!$shell.GetMethod('StayInTray',$flags).Invoke($null,$null)){throw 'Tray should be on by default'}
+    [IO.File]::WriteAllText("$temp\keep-in-tray.txt",'0')
+    if($shell.GetMethod('StayInTray',$flags).Invoke($null,$null)){throw 'Tray opt-out ignored'}
+    [IO.File]::Delete("$temp\keep-in-tray.txt")
     if(Test-Path -LiteralPath "$temp\update-check.txt"){throw 'Startup must not persist a choice for the user'}
     Check-Mode $false
     foreach($value in '1','0','invalid','','AUTO',('1'*100),'auto'){
@@ -52,7 +56,7 @@ try{
         else{Assert-UpdatePreference '0' $false}
         Check-Mode ($value -ceq 'auto')
     }
-    'PASS first launch and invalid settings stay manual, explicit update preferences preserved'
+    'PASS first launch notifies and stays in tray, invalid settings stay manual, explicit update preferences preserved'
     foreach($key in 'busy','exitTray','updateSheet','stoppingUpdates'){
         $field=$shell.GetField($key,$inst)
         $field.SetValue($w,$true)

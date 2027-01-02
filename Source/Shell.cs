@@ -56,7 +56,7 @@ namespace Clicknwin {
                     e.Cancel=true;MinimizeToTray();ExplainTrayOnce();
                 }
             };
-            Closed+=(s,e)=>{StartSearchMode(false,false);if(quickWindow!=null)quickWindow.Close();if(spaceView!=null)spaceView.Stop();ReleaseSearch();noticeTimer.Stop();SystemEvents.UserPreferenceChanged-=Preferences;StopTimer();StopAwake();DesktopWatch.Change(false);ReleaseTray();CancelInspection();};
+            Closed+=(s,e)=>{quickLauncher=false;StartSearchMode(false,false);if(quickWindow!=null)quickWindow.Close();if(spaceView!=null)spaceView.Stop();ReleaseSearch();noticeTimer.Stop();SystemEvents.UserPreferenceChanged-=Preferences;StopTimer();StopAwake();DesktopWatch.Change(false);ReleaseTray();CancelInspection();};
             SystemEvents.UserPreferenceChanged+=Preferences;
             Build();Render();SizeChanged+=(s,e)=>{
                 sideCol.Width=new GridLength(ActualWidth<850?181:211);
@@ -230,14 +230,17 @@ namespace Clicknwin {
             searchArea=V.Grid(36,-1,0);
             var glass=V.Icon("\uE721",14,"Muted");glass.IsHitTestVisible=false;V.At(searchArea,glass);
             search=new TextBox{Background=Brushes.Transparent,BorderThickness=new Thickness(0),Padding=new Thickness(0,1,0,1),FontSize=13,MaxLength=160};
+            var contentHost=new FrameworkElementFactory(typeof(ScrollViewer),"PART_ContentHost");
+            contentHost.SetValue(FocusableProperty,false);
+            search.Template=new ControlTemplate(typeof(TextBox)){VisualTree=contentHost};
             V.Name(search,"Search",searchName);search.ToolTip=searchName+" · Ctrl+K";V.At(searchArea,search,1);
-            searchHint=V.Text(searchName,13,"Muted");searchHint.Margin=new Thickness(2,0,3,0);searchHint.IsHitTestVisible=false;searchHint.TextWrapping=TextWrapping.NoWrap;searchHint.TextTrimming=TextTrimming.CharacterEllipsis;V.At(searchArea,searchHint,1);
-            var shortcut=V.Text("Ctrl + K",10,"Muted",true);shortcut.TextAlignment=TextAlignment.Center;
-            var keys=V.Box(shortcut,"Canvas",4);keys.Width=50;keys.Height=21;keys.Margin=new Thickness(0,0,6,0);keys.VerticalAlignment=VerticalAlignment.Center;
+            searchHint=V.Text(searchName,13,"Muted");searchHint.Margin=new Thickness(5,0,3,0);searchHint.IsHitTestVisible=false;searchHint.TextWrapping=TextWrapping.NoWrap;searchHint.TextTrimming=TextTrimming.CharacterEllipsis;V.At(searchArea,searchHint,1);
+            var shortcut=V.Text("Ctrl K",10,"Muted",true);shortcut.TextAlignment=TextAlignment.Center;
+            var keys=V.Box(shortcut,"Canvas",4);keys.Width=46;keys.Height=18;keys.Margin=new Thickness(0,0,6,0);keys.VerticalAlignment=VerticalAlignment.Center;
             keys.IsHitTestVisible=false;V.At(searchArea,keys,2);
             var clear=V.IconButton("\uE711",L.T("Очистить поиск"),()=>{search.Clear();search.Focus();});
-            clear.Height=30;clear.Width=30;clear.Visibility=Visibility.Collapsed;V.At(searchArea,clear,2);
-            searchBox=V.Box(searchArea,"Card",9);searchBox.Height=33;
+            clear.MinHeight=0;clear.Height=24;clear.Width=26;clear.Visibility=Visibility.Collapsed;V.At(searchArea,clear,2);
+            searchBox=V.Box(searchArea,"Card",7);searchBox.Height=28;
             searchBox.MouseLeftButtonDown+=(s,e)=>{if(!e.Handled)search.Focus();};
             search.GotKeyboardFocus+=(s,e)=>searchBox.SetResourceReference(Border.BorderBrushProperty,"Accent");
             search.LostKeyboardFocus+=(s,e)=>searchBox.SetResourceReference(Border.BorderBrushProperty,"Line");

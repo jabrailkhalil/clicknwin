@@ -90,16 +90,15 @@ namespace Clicknwin {
             string value=UpdateSetting("update-check");
             return value=="0"||value=="1"||value=="auto"?value:null;
         }
-        // A missing, unreadable or damaged preference cannot opt into background requests.
-        static string UpdateMode(){return UpdatePreference()??"0";}
-        static string ReminderInvitation(){
-            return PortableRelease.Text(
-                "Сейчас проверка ручная. Выберите «Уведомлять», чтобы проверять GitHub при запуске и каждые 6 часов.",
-                "Checks are manual. Choose Notify me to check GitHub at startup and every 6 hours.",
-                "当前仅手动检查。选择“通知我”即可在启动时及每 6 小时检查一次 GitHub。",
-                "Manuelle Prüfung. Mit „Benachrichtigen“ wird GitHub beim Start und alle 6 Stunden geprüft.",
-                "Vérification manuelle. Choisissez « Me prévenir » pour consulter GitHub au démarrage puis toutes les 6 heures.",
-                "Comprobación manual. Elige «Avisarme» para consultar GitHub al iniciar y cada 6 horas.");
+        // A new profile gets notifications, never an unattended installation.
+        // Explicit opt-outs and unreadable existing settings remain manual.
+        static string UpdateMode(){
+            string saved=UpdatePreference();
+            if(saved!=null)return saved;
+            try{File.GetAttributes(UpdateFile("update-check"));return "0";}
+            catch(FileNotFoundException){return "1";}
+            catch(DirectoryNotFoundException){return "1";}
+            catch(Exception){return "0";}
         }
         void StartUpdates(){
             updateTimer.Interval=TimeSpan.FromMinutes(1);
@@ -109,6 +108,7 @@ namespace Clicknwin {
                 if(IsVisible){
                     startupPage=page;
                     RefreshReleaseBar();
+                    if(DateTime.UtcNow>=checkAfter)Dispatcher.BeginInvoke(new Action(CheckForNewVersion));
                     if(availableRelease!=null&&!busy&&page=="tray"&&programSection==2&&!showIgnored)ScheduleRender();
                 }
                 else if(!stoppingUpdates&&!exitTray&&availableRelease!=null){
@@ -170,7 +170,7 @@ namespace Clicknwin {
                     ApplyOwnUpdate(v,true);
                 }else if(NoticeDue(v,DateTime.UtcNow)){
                     updateBalloon=true;
-                    quickIcon.ShowBalloonTip(7000,UpdateTitle,L.S("Доступна версия ","Available version ","可用版本 ")+v.ToString(3),System.Windows.Forms.ToolTipIcon.Info);
+                    quickIcon.ShowBalloonTip(7000,UpdateTitle,AppRelease.DisplayVersion+" → "+v.ToString(3)+"   ·   "+L.S("Обновить?","Update now?","立即更新？"),System.Windows.Forms.ToolTipIcon.Info);
                     RememberNotice(v,DateTime.UtcNow);
                 }
             }catch(Exception ex){HostError(UpdateTitle,ex);}
@@ -254,7 +254,7 @@ namespace Clicknwin {
             bool canUpdate=Newer(offered);
             string version=AppRelease.DisplayVersion+(canUpdate?"   →   "+offered.ToString(3):"");
             var label=V.Stack(OneLine(Brand.DisplayName,14,"Ink",true),OneLine(version,12,"Muted"));
-            if(!canUpdate&&UpdatePreference()==null)label.Children.Add(V.Text(ReminderInvitation(),12,"Muted"));
+            if(!canUpdate&&UpdateMode()=="1")label.Children.Add(V.Text(L.S("Уведомлять о новых версиях","Notify me about new versions","新版本通知"),12,"Muted"));
             V.At(row,label,1);
             var actions=new StackPanel{Orientation=Orientation.Horizontal};
             var button=V.Btn(canUpdate?L.T("Обновить"):L.S("Проверить","Check","检查"),()=>{
@@ -306,9 +306,8 @@ namespace Clicknwin {
             var buttons=new Button[3];
             var hint=V.Text("",13,"Muted");hint.Margin=V.M(8,16);
             Action refresh=()=>{
-                string preference=UpdatePreference();
-                int selected=Array.IndexOf(keys,preference??"0");
-                hint.Text=preference==null?ReminderInvitation():selected==0&&!StayInTray()
+                int selected=Array.IndexOf(keys,UpdateMode());
+                hint.Text=selected==0&&!StayInTray()
                     ? L.S("Для автоматической установки включите «Сворачивать cliknwin в трей» в разделе «Автозагрузка».",
                         "For automatic installation, enable Keep cliknwin in the tray in Startup.",
                         "如需自动安装，请在启动设置中启用将 cliknwin 最小化到托盘。")

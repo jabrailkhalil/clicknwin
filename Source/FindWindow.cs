@@ -70,9 +70,57 @@ namespace Clicknwin {
         internal static void DesktopShortcut(){FindView.DesktopShortcut();}
         // Draw the rounded shell in the alpha channel. No binary region or
         // captured desktop image: the edge stays smooth at fractional scales.
-        const double BarHeight=90;
-        double targetHeight;
+        const double BarHeight=98;
         readonly FindView view;
+        static string LocationFile{get{return Path.Combine(Platform.UserStore,"search-position.txt");}}
+        [DllImport("user32.dll")]static extern bool SetWindowPos(IntPtr hwnd,IntPtr after,int x,int y,int w,int h,uint flags);
+        static string SavedPosition(){
+            try{
+                var f=new FileInfo(LocationFile);
+                if(f.Exists&&f.Length<250){Platform.EnsureNormal(f.FullName);return File.ReadAllText(f.FullName).Trim();}
+            }catch(IOException){}catch(UnauthorizedAccessException){}
+            return "";
+        }
+        internal static bool Remember{get{return SavedPosition()!="off";}}
+        internal void SavePosition(){
+            if(!Remember||WindowState!=WindowState.Normal)return;
+            var h=new WindowInteropHelper(this).Handle;Bounds b;
+            if(h==IntPtr.Zero||!GetWindowRect(h,out b))return;
+            var monitor=System.Windows.Forms.Screen.FromHandle(h);
+            var area=monitor.WorkingArea;
+            // Only a user move writes this. Fitting results near an edge must not
+            // replace the chosen anchor. Store physical offsets and source DPI.
+            int dpi=(int)Math.Round(VisualTreeHelper.GetDpi(this).PixelsPerInchX);
+            Platform.AtomicWrite(LocationFile,Encoding.UTF8.GetBytes(String.Join("|",monitor.DeviceName,b.X-area.Left,b.Y-area.Top,dpi)));
+        }
+        internal void Position(bool reset){
+            var h=new WindowInteropHelper(this).Handle;
+            var screen=System.Windows.Forms.Screen.FromHandle(h);
+            int x=0,y=0,dpi=96;
+            if(!reset){
+                var parts=SavedPosition().Split('|');
+                if(parts.Length!=4||!Int32.TryParse(parts[1],out x)||!Int32.TryParse(parts[2],out y)||
+                    !Int32.TryParse(parts[3],out dpi)||dpi<48||dpi>960)return;
+                var target=System.Windows.Forms.Screen.AllScreens.FirstOrDefault(m=>m.DeviceName==parts[0]);
+                if(target==null)return;
+                screen=target;
+            }
+            var a=screen.WorkingArea;
+            if(System.Windows.Forms.Screen.FromHandle(h).DeviceName!=screen.DeviceName)
+                SetWindowPos(h,IntPtr.Zero,a.Left,a.Top,0,0,0x15);
+            var scale=VisualTreeHelper.GetDpi(this);
+            int w=(int)Math.Ceiling(Width*scale.DpiScaleX),ht=(int)Math.Ceiling(Height*scale.DpiScaleY);
+            double factor=scale.PixelsPerInchX/dpi;
+            int dx=(int)Math.Max(0,Math.Min(a.Width-w,reset?(a.Width-w)/2:Math.Round(x*factor)));
+            int dy=(int)Math.Max(0,Math.Min(a.Height-ht,reset?a.Height*.23:Math.Round(y*factor)));
+            SetWindowPos(h,IntPtr.Zero,a.Left+dx,a.Top+dy,0,0,0x15);
+        }
+        internal void PositionOption(bool reset){
+            bool enable=Remember;
+            if(reset)Position(true);
+            else Platform.AtomicWrite(LocationFile,Encoding.ASCII.GetBytes(enable?"off":""));
+            if(Remember)SavePosition();
+        }
         internal FindWindow(SpaceScan scan):this(scan,null){}
         internal FindWindow(SpaceScan scan,FindView resident){
             Title=Brand.SearchName;Icon=SpaceArt.SearchIcon;Language=L.Tag;
@@ -80,25 +128,24 @@ namespace Clicknwin {
             WindowStartupLocation=WindowStartupLocation.Manual;UseLayoutRounding=true;
             ShowInTaskbar=true;SnapsToDevicePixels=true;
             var area=SystemParameters.WorkArea;
-            Width=Math.Min(738,Math.Max(280,area.Width-12));Height=BarHeight;
+            Width=Math.Min(772,Math.Max(280,area.Width-12));Height=BarHeight;
             Left=area.Left+(area.Width-Width)/2;
-            Top=area.Top+Math.Max(0,Math.Min(area.Height*.29,area.Height-510));
+            Top=area.Top+Math.Max(0,Math.Min(area.Height*.23,area.Height-510));
             FontFamily=new FontFamily("Segoe UI Variable Text, Segoe UI");FontSize=14;
             Background=Brushes.Transparent;SetResourceReference(ForegroundProperty,"Ink");
             Content=view=resident??new FindView(scan);
             view.VerticalAlignment=VerticalAlignment.Top;
-            view.BeginAnimation(HeightProperty,null);
             view.Height=Height=BarHeight+view.PanelHeight;
             V.Name(this,"find-window",Title);
             SourceInitialized+=(s,e)=>FindLink.IdentifyWindow(this);
-            Loaded+=(s,e)=>Fit(view.PanelHeight,false);
-            DpiChanged+=(s,e)=>Dispatcher.BeginInvoke(new Action(()=>{if(IsVisible)Fit(view.PanelHeight,false);}));
-            StateChanged+=(s,e)=>{if(WindowState==WindowState.Normal)Fit(view.PanelHeight,false);};
+            Loaded+=(s,e)=>{Position(false);Fit(view.PanelHeight);};
+            DpiChanged+=(s,e)=>Dispatcher.BeginInvoke(new Action(()=>{if(IsVisible)Fit(view.PanelHeight);}));
+            StateChanged+=(s,e)=>{if(WindowState==WindowState.Normal)Fit(view.PanelHeight);};
             Closed+=(s,e)=>{Content=null;if(resident==null)view.Stop();else view.ResetBar();};
         }
         [StructLayout(LayoutKind.Sequential)]struct Bounds {internal int X,Y,Right,Bottom;}
         [DllImport("user32.dll")]static extern bool GetWindowRect(IntPtr window,out Bounds rect);
-        internal void Fit(double extra,bool animate=true){
+        internal void Fit(double extra){
             double next=BarHeight+extra;
             var handle=new WindowInteropHelper(this).Handle;
             var source=PresentationSource.FromVisual(this);
@@ -115,22 +162,11 @@ namespace Clicknwin {
                 if(box.X<area.Left||box.X>right)Left+=(Math.Max(area.Left,Math.Min(box.X,right))-box.X)/dpi.M11;
                 if(box.Y<area.Top||box.Y>bottom)Top+=(Math.Max(area.Top,Math.Min(box.Y,bottom))-box.Y)/dpi.M22;
             }
-            if(targetHeight==next&&(animate||view.HasAnimatedProperties||Height==next))return;
-            targetHeight=next;
-            // The HWND needs its final bounds before the panel grows. Animate
-            // only the WPF surface; changing the native size on each frame
-            // would restart layout and snap the edge on some display drivers.
-            double current=view.Height;
-            if(!animate||!IsVisible||!SystemParameters.ClientAreaAnimation||SystemParameters.HighContrast||Math.Abs(next-current)<1){
-                view.BeginAnimation(HeightProperty,null);
-                view.Height=Height=next;return;
-            }
-            var glide=new DoubleAnimation(current,next,TimeSpan.FromMilliseconds(next>current?175:135)){
-                EasingFunction=new QuadraticEase{EasingMode=EasingMode.EaseOut},FillBehavior=FillBehavior.Stop};
-            if(next>Height)Height=next;
-            glide.Completed+=(s,e)=>{if(targetHeight==next&&Content==view&&IsVisible)Height=next;};
-            view.BeginAnimation(HeightProperty,glide);
-            view.Height=next;
+            // Lay out the final viewport once. Animate the contents in Expand;
+            // scrolling a virtualized list through fractional heights can hide
+            // the last hit and introduce a transient scrollbar.
+            if(Height!=next)Height=next;
+            if(view.Height!=next)view.Height=next;
         }
         internal void PinSearch(){BringForward();view.Shortcut(true);}
         internal void BringForward(){if(WindowState==WindowState.Minimized)WindowState=WindowState.Normal;Activate();view.FocusSearch();}
@@ -142,7 +178,7 @@ namespace Clicknwin {
         readonly Button scope,refresh;
         readonly Button[] kinds=new Button[4];
         readonly TextBlock[] kindIcons=new TextBlock[4],kindNames=new TextBlock[4];
-        const int ResultHeight=56;
+        const int ResultHeight=60;
         readonly ListBox results;
         readonly Grid suggestions;
         readonly FrameworkElement welcome;
@@ -227,7 +263,7 @@ namespace Clicknwin {
                     return File.ReadAllText(file.FullName).Trim()=="compact";
                 }
             }catch(IOException){}catch(UnauthorizedAccessException){}
-            return false;
+            return true;
         }
         void ToggleMode(){
             compact=!compact;
@@ -243,9 +279,9 @@ namespace Clicknwin {
             catch(Exception e){Feedback(e.GetBaseException().Message);}
         }
         void ShowFilterGlyph(){
-            bool iconOnly=modeText.Visibility==Visibility.Collapsed;
-            modeGlyph.FontSize=iconOnly?16:11;
-            modeGlyph.Text=iconOnly?"\uE71C":compact?"\uE70D":"\uE70E";
+
+            modeGlyph.FontSize=16;
+            modeGlyph.Text="\uE71C";
         }
         void SetMode(){
             toolbar.Visibility=compact?Visibility.Collapsed:Visibility.Visible;
@@ -260,6 +296,8 @@ namespace Clicknwin {
             if(compact&&kind!=3&&folder!=null)context+=(context==""?"":" · ")+folder;
             V.Name(toggle,"find-filters",label+(context==""?"":" · "+context));
             toggle.ToolTip=label+" · Ctrl+Shift+F"+(context==""?"":"\n"+context);
+            modeText.Visibility=compact&&context.Length>0&&ActualWidth>=520?Visibility.Visible:Visibility.Collapsed;
+            if(compact&&kind==0&&folder!=null)modeText.Text=scopeText.Text;
             ShowFilterGlyph();
             modeText.SetResourceReference(TextBlock.ForegroundProperty,compact?"Ink":"Accent");
             modeGlyph.SetResourceReference(TextBlock.ForegroundProperty,compact?"Ink":"Accent");
@@ -285,10 +323,10 @@ namespace Clicknwin {
             host.Fit(PanelHeight);
             if(opening&&IsVisible&&SystemParameters.ClientAreaAnimation&&!SystemParameters.HighContrast){
                 var ease=new QuadraticEase{EasingMode=EasingMode.EaseOut};
-                var duration=TimeSpan.FromMilliseconds(185);
+                var duration=TimeSpan.FromMilliseconds(115);
                 var rise=new TranslateTransform();
                 details.RenderTransform=rise;
-                rise.BeginAnimation(TranslateTransform.YProperty,new DoubleAnimation(9,0,duration){EasingFunction=ease,FillBehavior=FillBehavior.Stop});
+                rise.BeginAnimation(TranslateTransform.YProperty,new DoubleAnimation(4,0,duration){EasingFunction=ease,FillBehavior=FillBehavior.Stop});
                 details.BeginAnimation(OpacityProperty,new DoubleAnimation(0,1,duration){EasingFunction=ease,FillBehavior=FillBehavior.Stop});
             }
         }
@@ -310,7 +348,7 @@ namespace Clicknwin {
             var shadow=new Border{Background=Skin.Brush("#090A0C"),Margin=new Thickness(1),CornerRadius=new CornerRadius(13),IsHitTestVisible=false};
             if(!SystemParameters.HighContrast)shadow.Effect=new System.Windows.Media.Effects.DropShadowEffect{BlurRadius=12,ShadowDepth=2,Opacity=.32,Color=Tone("#090A0C")};
             V.At(card,shadow);
-            var layout=V.Grid(-1);V.Rows(layout,62,0,0,-1);layout.ClipToBounds=true;
+            var layout=V.Grid(-1);V.Rows(layout,70,0,0,-1);layout.ClipToBounds=true;
             glass=new Border{CornerRadius=new CornerRadius(14),BorderThickness=new Thickness(1),Child=layout};
             V.At(card,glass);Content=card;
             details=V.Grid(-1);V.Rows(details,-1,0);details.Margin=new Thickness(8,0,8,6);details.ClipToBounds=true;
@@ -321,19 +359,25 @@ namespace Clicknwin {
             dismiss.Tick+=(s,e)=>Dismiss();
             Unloaded+=(s,e)=>Dismiss();
             string prompt=L.S("Файл, папка или программа","File, folder or app","搜索文件、文件夹或应用");
-            var line=V.Grid(52,-1,0,0,0,34,37);line.Margin=new Thickness(5,0,9,0);
+            var line=V.Grid(58,-1,0,0,0,36);line.Margin=new Thickness(5,0,13,0);
             line.Background=Brushes.Transparent;
             line.MouseLeftButtonDown+=(s,e)=>{
                 var host=Window.GetWindow(this);
                 if(host==null||e.ButtonState!=MouseButtonState.Pressed||query.IsMouseOver)return;
                 host.DragMove();e.Handled=true;
+                var launcher=host as FindWindow;
+                if(launcher!=null)try{launcher.SavePosition();}catch(Exception ex){Feedback(ex.GetBaseException().Message);}
             };
             V.At(layout,line);
-            query=new TextBox{FontSize=23,Padding=new Thickness(0,3,0,3),BorderThickness=new Thickness(0),Background=Brushes.Transparent,
+            query=new TextBox{FontSize=25,Padding=new Thickness(4,0,4,0),VerticalContentAlignment=VerticalAlignment.Center,BorderThickness=new Thickness(0),Background=Brushes.Transparent,
                 MaxLength=32767,FlowDirection=FlowDirection.LeftToRight,VerticalAlignment=VerticalAlignment.Center,Height=46};
+            // The query is the launcher surface itself, not a second input frame.
+            var textHost=new FrameworkElementFactory(typeof(ScrollViewer),"PART_ContentHost");
+            textHost.SetValue(FocusableProperty,false);
+            query.Template=new ControlTemplate(typeof(TextBox)){VisualTree=textHost};
             V.Name(query,"find-query",prompt);V.At(line,query,1);
-            var loupe=V.Icon("\uE721",23,"Accent");loupe.IsHitTestVisible=false;V.At(line,loupe);
-            intro=One(prompt,21,"Muted");PaintGlass();intro.FlowDirection=query.FlowDirection;intro.Padding=new Thickness(3,0,0,0);intro.IsHitTestVisible=false;V.At(line,intro,1);
+            var loupe=V.Icon("\uE721",24,"Muted");loupe.IsHitTestVisible=false;V.At(line,loupe);
+            intro=One(prompt,23,"Muted");PaintGlass();intro.FlowDirection=query.FlowDirection;intro.Padding=new Thickness(10,0,0,0);intro.IsHitTestVisible=false;V.At(line,intro,1);
             var clear=V.IconButton("\uE894",L.S("Очистить запрос","Clear query","清除搜索内容"),()=>{query.Clear();query.Focus();});
             var clearMark=new Border{Width=17,Height=17,CornerRadius=new CornerRadius(8.5),Child=V.Icon("\uE711",9,"Canvas")};
             clearMark.SetResourceReference(Border.BackgroundProperty,"Muted");
@@ -347,20 +391,17 @@ namespace Clicknwin {
                 intro.Visibility=query.Text.Length==0?Visibility.Visible:Visibility.Collapsed;
                 Search(true);
             };
-            var switcher=V.Grid(0,19);switcher.Margin=new Thickness(8,0,6,0);
+            var switcher=V.Grid(0,20);switcher.Margin=new Thickness(8,0,8,0);
             modeText=One(L.S("Фильтры","Filters","筛选"),13,"Ink",true);
-            modeText.Margin=new Thickness(0,0,3,0);
+            modeText.Margin=new Thickness(0,0,6,0);modeText.MaxWidth=110;
             modeGlyph=V.Icon("\uE70D",11);
             V.At(switcher,modeText);V.At(switcher,modeGlyph,1);
             toggle=V.Flat(switcher,ToggleMode,modeText.Text);
-            toggle.Height=32;toggle.Margin=new Thickness(2,0,5,0);
-            toggle.SetResourceReference(BackgroundProperty,"Canvas");
+            toggle.Height=36;toggle.Margin=new Thickness(2,0,1,0);
             ToolTipService.SetShowsToolTipOnKeyboardFocus(toggle,true);V.At(line,toggle,3);
-            pin=V.Flat(null,ToggleOnTop,"Search");pin.Width=34;pin.Height=36;
+            pin=V.Flat(null,ToggleOnTop,"Search");pin.Width=36;pin.Height=36;
             ShowPinState(false);
             ToolTipService.SetShowsToolTipOnKeyboardFocus(pin,true);V.At(line,pin,4);
-            var quit=V.IconButton("\uE711",L.T("Закрыть")+" · Esc",()=>Window.GetWindow(this).Close());
-            quit.Content=V.Icon("\uE711",15);quit.Width=32;V.Name(quit,"find-close",L.T("Закрыть"));V.At(line,quit,6);
             toolbar=V.Grid(-1);V.Rows(toolbar,1,0);V.At(layout,toolbar,0,2);
             var separator=V.Rule();separator.Margin=new Thickness(14,0,14,0);V.At(toolbar,separator);
             var options=V.Grid(0,-1);V.Rows(options,0,0);
@@ -375,7 +416,7 @@ namespace Clicknwin {
                 glyph.Margin=new Thickness(0,0,7,0);V.At(chip,glyph);
                 var name=kindNames[i]=One(filters[i],13,"Ink",true);V.At(chip,name,1);
                 var b=V.Flat(chip,()=>{kind=k;examples=query.Text.Trim().Length==0&&k==1;Highlight();Search(false);query.Focus();},filters[i]);
-                b.Margin=new Thickness(0,0,4,0);b.Padding=new Thickness(10,5,10,5);b.MinHeight=30;b.ToolTip=filters[i];
+                b.Margin=new Thickness(0,0,4,0);b.Padding=new Thickness(10,5,10,5);b.MinHeight=30;b.ToolTip=filters[i]+" · Ctrl+"+(i+1);
                 V.Name(b,"find-kind-"+i,filters[i]);kinds[i]=b;V.At(tabs,b,i);
             }
             V.At(options,tabs);
@@ -402,11 +443,19 @@ namespace Clicknwin {
                 menu.Items.Add(new Separator{Style=(Style)FindResource("TrayLine")});
                 if(query.Text.Length==0)MenuItem(menu,"find-menu-reload",building==null?"\uE72C":"\uE71A",building==null?Reload:L.T("Остановить"),()=>{if(building!=null)building.Cancel();else RefreshIndex();});
                 ShortcutMenu(menu,()=>Shortcut(false),()=>Shortcut(true));
+                var launcher=Window.GetWindow(this) as FindWindow;
+                if(launcher!=null){
+                    Action<bool> placeWindow=reset=>{try{launcher.PositionOption(reset);}catch(Exception ex){Feedback(ex.GetBaseException().Message);}};
+                    MenuItem(menu,"find-remember",FindWindow.Remember?"\uE73E":"\uE7C3",L.S("Запоминать положение окна","Remember window position","记住窗口位置"),()=>placeWindow(false));
+                    MenuItem(menu,"find-center","\uE81D",L.S("Вернуть в центр","Center window","窗口居中"),()=>placeWindow(true));
+                }
+                menu.Items.Add(new Separator{Style=(Style)FindResource("TrayLine")});
+                MenuItem(menu,"find-close","\uE711",L.T("Закрыть")+"   Esc",()=>Window.GetWindow(this).Close());
                 more.ContextMenu=menu;menu.IsOpen=true;
             };
             more=V.IconButton("\uE712",ActionsLabel,showMore);
             more.PreviewMouseRightButtonUp+=(s,e)=>{e.Handled=true;showMore();};
-            V.Name(more,"find-more",ActionsLabel);more.Width=32;more.Height=32;
+            V.Name(more,"find-more",ActionsLabel);more.Width=36;more.Height=36;
             V.At(line,more,5);
             results=new ListBox{BorderThickness=new Thickness(0),Background=Brushes.Transparent,Padding=new Thickness(1,2,1,2),
                 HorizontalContentAlignment=HorizontalAlignment.Stretch};
@@ -474,14 +523,12 @@ namespace Clicknwin {
             shortcuts.SetResourceReference(Border.BackgroundProperty,"Card");
             shortcuts.SetBinding(VisibilityProperty,new System.Windows.Data.Binding("Visibility"){Source=welcome});
             V.At(details,shortcuts);
-            var bottom=V.Grid(-1,-1.4,32,32);bottom.Margin=new Thickness(8,4,0,0);
+            var bottom=V.Grid(-1,-1.4,32);bottom.Margin=new Thickness(8,4,0,0);
             var rule=V.Rule();rule.VerticalAlignment=VerticalAlignment.Top;rule.Margin=new Thickness(5,0,5,0);
             V.At(details,rule,0,1);
             notice=One("",12,"Muted");info=One("",12,"Muted");info.TextAlignment=TextAlignment.Right;info.Margin=new Thickness(6,0,9,0);
             V.At(bottom,notice);V.At(bottom,info,1);
-            var desktop=V.IconButton("\uE7F4",DesktopLabel,()=>Shortcut(false));desktop.Width=desktop.Height=32;
-            V.Name(desktop,"find-shortcut",DesktopLabel);
-            V.At(bottom,desktop,2);V.At(bottom,refresh,3);V.At(details,bottom,0,1);
+            V.At(bottom,refresh,2);V.At(details,bottom,0,1);
             // On narrow screens the drive moves underneath the type tabs.
             // Keep names visible instead of hiding choices behind icon menus.
             SizeChanged+=(s,e)=>{
@@ -501,11 +548,10 @@ namespace Clicknwin {
                     kindNames[i].Measure(new Size(Double.PositiveInfinity,Double.PositiveInfinity));
                     tabsWidth+=Math.Ceiling(kindNames[i].DesiredSize.Width)+2*x+4+(narrow?0:21);
                 }
-                line.ColumnDefinitions[0].Width=new GridLength(available<390?33:52);
-                query.FontSize=available<315?14:available<450?18:23;
-                intro.FontSize=available<450?15:available<600?18:21;
-                modeText.Visibility=available<535?Visibility.Collapsed:Visibility.Visible;
-                ShowFilterGlyph();
+                line.ColumnDefinitions[0].Width=new GridLength(available<390?33:58);
+                query.FontSize=available<315?14:available<450?18:25;
+                intro.FontSize=available<450?15:available<600?18:23;
+                SyncToggle();
                 if(available<345)line.ColumnDefinitions[0].Width=new GridLength(9);
                 loupe.Visibility=available<345?Visibility.Collapsed:Visibility.Visible;
                 bool stacked=available<tabsWidth+194;
@@ -583,11 +629,10 @@ namespace Clicknwin {
             finally{loadingApps=false;if(!closed&&(kind==3||kind==0&&IncludesApps(query.Text.Trim())))Search(false,results.Items.Count>0);}
         }
         void Highlight(){
-            SyncToggle();
             scope.Visibility=kind==3?Visibility.Collapsed:Visibility.Visible;
             scopeText.Text=folder==null?L.S("Все диски","All drives","全部磁盘"):folder.Length<=26?folder:folder.Substring(0,3)+"…\\"+Path.GetFileName(folder);
             scopeText.FlowDirection=folder==null?FlowDirection:FlowDirection.LeftToRight;
-            scope.ToolTip=folder??All;
+            scope.ToolTip=folder??All;SyncToggle();
             V.Name(scope,"find-scope",scopeText.Text);
             for(int i=0;i<kinds.Length;i++){
                 var b=kinds[i];
@@ -598,7 +643,10 @@ namespace Clicknwin {
             }
         }
         void OnFindKey(object sender,KeyEventArgs e){
-            if(e.Key==System.Windows.Input.Key.F&&Keyboard.Modifiers==(ModifierKeys.Control|ModifierKeys.Shift)){ToggleMode();}
+            if(e.Key>=Key.D1&&e.Key<=Key.D4&&Keyboard.Modifiers==ModifierKeys.Control){
+                kind=(int)e.Key-(int)Key.D1;examples=false;Highlight();Search(false);query.Focus();
+            }
+            else if(e.Key==System.Windows.Input.Key.F&&Keyboard.Modifiers==(ModifierKeys.Control|ModifierKeys.Shift)){ToggleMode();}
             else if(e.Key==System.Windows.Input.Key.T&&Keyboard.Modifiers==ModifierKeys.Control){
                 if(!e.IsRepeat)ToggleOnTop();
             }
@@ -863,7 +911,7 @@ namespace Clicknwin {
             if(searching!=null){searching.Cancel();searching=null;}
             if(!live){results.ItemsSource=null;empty.Visibility=Visibility.Visible;}
             string term=query.Text.Trim();
-            bool blank=term.Length==0&&(kind!=3||compact);
+            bool blank=term.Length==0&&kind!=3;
             welcome.Visibility=blank&&examples?Visibility.Visible:Visibility.Collapsed;
             if(blank)Expand(examples?exampleHeight:0);
             else if(paneHeight==0)Expand(129);
@@ -919,7 +967,7 @@ namespace Clicknwin {
                         empty.Visibility=Visibility.Visible;
                     }
                 }
-                Expand(found.Results.Count==0?109:50+Math.Min(6,found.Results.Count)*ResultHeight);
+                Expand(found.Results.Count==0?109:57+Math.Min(6,found.Results.Count)*ResultHeight);
                 if(!appsOnly&&building!=null&&found.Total==0){
                     Message(L.S("Идёт индексация","Indexing","正在编制索引"));return;
                 }
@@ -992,7 +1040,7 @@ namespace Clicknwin {
                 var panel=V.Grid(30,0);
                 V.At(panel,V.Icon(glyph,16,"Muted"));
                 var label=One(key,11,"Muted",true);
-                var hint=V.Box(label,"Card",4);
+                var hint=V.Box(label,"Card",4);hint.ClipToBounds=true;if(copy)hint.Visibility=Visibility.Collapsed;
                 hint.Style=SelectionOnly;hint.VerticalAlignment=VerticalAlignment.Center;
                 hint.Padding=new Thickness(5,1,5,2);hint.Margin=new Thickness(0,0,6,0);
                 V.At(panel,hint,1);
@@ -1002,7 +1050,7 @@ namespace Clicknwin {
                 button.Height=32;button.VerticalAlignment=VerticalAlignment.Center;
                 V.Name(button,copy?"find-row-copy":"find-row-open",verb+" · "+hit.Name);
                 shortcuts.SizeChanged+=(s,e)=>{
-                    if(e.WidthChanged)panel.ColumnDefinitions[1].Width=e.NewSize.Width<410?new GridLength(0):GridLength.Auto;
+                    if(e.WidthChanged)panel.ColumnDefinitions[1].Width=copy||e.NewSize.Width<410?new GridLength(0):GridLength.Auto;
                 };
                 return button;
             }
@@ -1018,7 +1066,7 @@ namespace Clicknwin {
                 DataContextChanged+=(s,e)=>{
                     var hit=e.NewValue as FindIndex.Hit;
                     if(hit==null){Child=null;return;}
-                    var row=V.Grid(56,-1,0,0);row.Height=ResultHeight;row.Margin=new Thickness(0,0,6,0);
+                    var row=V.Grid(60,-1,0,0);row.Height=ResultHeight;row.Margin=new Thickness(0,0,6,0);
                     var mark=new Border{Style=SelectionOnly,Width=3,Height=30,CornerRadius=new CornerRadius(1.5),
                         VerticalAlignment=VerticalAlignment.Center,HorizontalAlignment=HorizontalAlignment.Left};
                     mark.SetResourceReference(Border.BackgroundProperty,"Accent");V.At(row,mark);
@@ -1034,7 +1082,7 @@ namespace Clicknwin {
                     var meta=V.Grid(0,-1);meta.Margin=V.M(2,0);V.At(meta,pathLabel,1);
                     var size=One(hit.App||hit.Folder?"":Platform.Size(hit.Size)+"   ·   ",12,"Muted");
                     V.At(meta,size);
-                    var body=V.Stack(One(hit.Name,15,"Ink",true),meta);
+                    var body=V.Stack(One(hit.Name,16,"Ink",true),meta);
                     body.Margin=new Thickness(0,0,6,0);body.VerticalAlignment=VerticalAlignment.Center;
                     body.SizeChanged+=(s0,e0)=>{
                         if(!e0.WidthChanged)return;

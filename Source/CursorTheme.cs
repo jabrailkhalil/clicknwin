@@ -31,6 +31,10 @@ namespace Clicknwin {
             return Math.Max(32,Math.Min(128,px));
         }
         internal static Image SizePreview(string tone,string icon,int step,int extent){
+            if(tone=="local-dark"){
+                var local=LocalDark();if(local==null)throw new InvalidDataException(Title);
+                return NativePreview(local.Paths[0],extent);
+            }
             if(tone=="standard"){
                 var set=WindowsSet(step);if(set==null)throw new InvalidDataException(Title);
                 return NativePreview(set.Paths[0],extent);
@@ -63,6 +67,8 @@ namespace Clicknwin {
             step=CursorArt.Regular;
             using(var root=User.OpenSubKey(Key)){
                 if(root==null)return "";
+                var local=LocalDark();
+                if(local!=null&&Match(root,local.Paths))return local.Id;
                 string arrow=Convert.ToString(root.GetValue("Arrow"));
                 foreach(int size in new[]{32,48,64}){
                     var standard=WindowsSet(size);
@@ -77,6 +83,11 @@ namespace Clicknwin {
             return "";
         }
         static Set Prepare(string tone,int size){
+            if(tone=="local-dark"){
+                var local=LocalDark();if(local==null)throw new InvalidDataException(Title);
+                foreach(var file in local.Paths)Validate(file);
+                return local;
+            }
             if(tone=="standard"){
                 var standard=WindowsSet(size);
                 if(standard==null)throw new InvalidDataException(Title);
@@ -135,6 +146,7 @@ namespace Clicknwin {
             if(undo&&!CanRestore())throw new InvalidOperationException(Title);
             int native=size!=0?size:Size();
             native=native>=56?64:native>=40?48:32;
+            if(tone=="local-dark")native=CursorArt.Regular;
             var preset=undo?null:Prepare(tone,native);
             using(var key=User.CreateSubKey(Key)){
                 var before=new Snapshot(key);
@@ -174,7 +186,7 @@ namespace Clicknwin {
             var all=CursorTheme.Additional();
             int currentSize=CursorTheme.Size();
             int step=currentSize>=56?2:currentSize>=40?1:0;
-            string selectedId=String.IsNullOrEmpty(active)?CursorArt.Id(CursorArt.Arc):active;
+            string selectedId=String.IsNullOrEmpty(active)?CursorArt.Id(CursorArt.Contour):active;
             var sizeBar=new Slider{Style=(Style)FindResource("SettingSlider"),Minimum=0,Maximum=2,TickFrequency=1,SmallChange=1,LargeChange=1,IsSnapToTickEnabled=true,IsMoveToPointEnabled=true,Value=step};
             var sizeText=V.Text("",13,"Accent",true);
             var apply=V.Btn(L.T("Применить"),()=>{
@@ -189,6 +201,8 @@ namespace Clicknwin {
             string lastSample=null;
             Action sync=()=>{
                 int size=32+16*(int)sizeBar.Value;
+                sizeBar.IsEnabled=selectedId!="local-dark";
+                if(!sizeBar.IsEnabled)size=CursorArt.Regular;
                 sizeText.Text=CursorTheme.SizeName(size);
                 var picked=all.FirstOrDefault(k=>k.Id==selectedId);
                 uint dpi=(uint)Math.Round(System.Windows.Media.VisualTreeHelper.GetDpi(demo).PixelsPerInchX);
@@ -239,8 +253,8 @@ namespace Clicknwin {
                 row.Height=50;row.Margin=new Thickness(0,0,6,0);
                 if(standard){row.ColumnDefinitions[1].Width=GridLength.Auto;row.Height=35;row.HorizontalAlignment=HorizontalAlignment.Center;}
                 try{
-                    var view=standard?CursorTheme.Preview(kit.Paths[0]):CursorTheme.Sample(kit.Id,"pointer");
-                    if(!standard)view.Width=view.Height=36;
+                    var view=kit.Paths!=null?CursorTheme.Preview(kit.Paths[0]):CursorTheme.Sample(kit.Id,"pointer");
+                    if(kit.Paths==null)view.Width=view.Height=36;
                     else {view.Width=view.Height=35;var offset=view.Margin;view.Margin=new Thickness(offset.Left-7,offset.Top-8,offset.Right-7,offset.Bottom-8);}
                     V.At(row,view);
                 }catch(Exception){V.At(row,V.Icon("\uE962",22));}
@@ -252,6 +266,7 @@ namespace Clicknwin {
                 cards.Add(kit.Id,card);
                 var choose=V.Flat(card,()=>{
                     selectedId=kit.Id;
+                    if(selectedId=="local-dark")sizeBar.Value=1;
                     foreach(var pair in cards){
                         pair.Value.SetResourceReference(Border.BorderBrushProperty,pair.Key==selectedId?"Accent":"Line");
                         pair.Value.SetResourceReference(Border.BackgroundProperty,pair.Key==selectedId?"Selected":"Card");

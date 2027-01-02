@@ -8,6 +8,24 @@ $inst=[Reflection.BindingFlags]'Instance,NonPublic'
 $ct=[Threading.CancellationToken]::None
 $cache=$a.GetType('Clicknwin.CacheSweep',$true)
 $temp=$a.GetType('Clicknwin.TempScan',$true)
+# Regression: previously "12 of 14" made it unclear whether downloads
+# had been deleted, recycled or skipped. No access to the actual bin.
+$summary=$a.GetType('Clicknwin.Shell').GetMethod('CleanupSummary',$flags)
+$result=$a.GetType('Clicknwin.SweepResult')
+$parts=[array]::CreateInstance($result,2)
+foreach($i in 0,1){$parts[$i]=[Activator]::CreateInstance($result,$true)}
+$result.GetField('Downloads',$inst).SetValue($parts[0],$true)
+$result.GetField('Moved',$inst).SetValue($parts[0],152)
+$only=$summary.Invoke($null,@($parts,2,$false))
+if(!$only.Contains('152') -or $only.Contains('0 ')){throw 'Downloads-only report showed zero deleted files'}
+$result.GetField('Removed',$inst).SetValue($parts[1],4275)
+$result.GetField('Locked',$inst).SetValue($parts[1],3)
+$result.GetField('Excluded',$inst).SetValue($parts[1],11)
+$combined=$summary.Invoke($null,@($parts,2,$false))
+foreach($number in '152','4275','14'){
+    if(!$combined.Contains($number)){throw 'Missing count in cleanup summary'}
+}
+'PASS separate recycled, deleted and locked file counts'
 $tree=[IO.Path]::Combine([IO.Path]::GetTempPath(),('cnw-clean-'+[guid]::NewGuid().ToString('N')))
 $local=[IO.Path]::Combine($tree,'Local')
 $roaming=[IO.Path]::Combine($tree,'Roaming')

@@ -37,7 +37,7 @@ namespace Clicknwin {
         bool exitTray,standaloneTool;
         static bool StayInTray(){
             try{
-                if(!File.Exists(TrayFlag))return !Platform.Portable;
+                if(!File.Exists(TrayFlag))return true;
                 Platform.EnsureNormal(TrayFlag);
                 return new FileInfo(TrayFlag).Length==1&&File.ReadAllText(TrayFlag)=="1";
             }catch(Exception){return false;}
@@ -115,13 +115,26 @@ namespace Clicknwin {
             body.Children.Add(LoginRow());
             if(!showLoginOptions)body.Children.Add(TrayOptions());
         }
+        FrameworkElement IndexToggle(){
+            bool index=false;string loginError=null;
+            try{index=ServiceLogin.Has("index");}catch(Exception e){loginError=e.Message;}
+            string indexTitle=ServiceLogin.IndexTitle;
+            string detail=L.S("Имена файлов останутся в памяти. Поиск будет готов при открытии окна.","Keeps file names in memory so search is ready when you open it.","在内存中保留文件名，打开搜索即可使用。");
+            var indexRow=V.Grid(-1,0);indexRow.Margin=new Thickness(14,8,15,9);
+            var label=V.Stack(V.Text(indexTitle,14,"Ink",true),V.Text(detail,12,"Muted"));label.Margin=new Thickness(0,0,12,0);
+            V.At(indexRow,label);
+            var keep=Toggle("background-index",indexTitle,detail,index,on=>{
+                try{ServiceLogin.Change("index",on);SetResidentIndex(on);}
+                catch(Exception e){Error(indexTitle,e);}
+                Render(true);
+            });
+            keep.IsEnabled=loginError==null;V.At(indexRow,keep,1);return indexRow;
+        }
         FrameworkElement TrayOptions(){
             var panel=new StackPanel();
             string title=L.S("Сворачивать cliknwin в трей","Keep cliknwin in the tray","将 cliknwin 最小化到托盘");
             string hint=L.S("Крестик свернёт окно в трей. Правый клик по значку открывает быстрые действия и «Выход».",
                 "Closing the window hides it in the tray. Right-click for shortcuts and Exit.","关闭窗口时最小化到托盘。右键访问快捷操作和退出。");
-            bool index=false;string loginError=null;
-            try{index=ServiceLogin.Has("index");}catch(Exception e){loginError=e.Message;}
             var row=V.Grid(44,-1,0);row.Margin=new Thickness(13,8,15,8);
             var icon=V.IconTile("\uE9D9","#39C49C",34);icon.HorizontalAlignment=HorizontalAlignment.Left;V.At(row,icon);
             var description=V.Stack(V.Text(title,14,"Ink",true),V.Text(hint,12,"Muted"));description.Margin=new Thickness(0,0,12,0);V.At(row,description,1);
@@ -135,17 +148,7 @@ namespace Clicknwin {
                 catch(Exception e){Error(title,e);Render(true);}
             });V.At(row,toggle,2);panel.Children.Add(row);
             panel.Children.Add(V.Rule());
-            string indexTitle=ServiceLogin.IndexTitle;
-            string detail=L.S("Имена файлов останутся в памяти. Поиск будет готов при открытии окна.","Keeps file names in memory so search is ready when you open it.","在内存中保留文件名，打开搜索即可使用。");
-            var indexRow=V.Grid(-1,0);indexRow.Margin=new Thickness(14,8,15,9);
-            var label=V.Stack(V.Text(indexTitle,14,"Ink",true),V.Text(detail,12,"Muted"));label.Margin=new Thickness(0,0,12,0);
-            V.At(indexRow,label);
-            var keep=Toggle("background-index",indexTitle,detail,index,on=>{
-                try{ServiceLogin.Change("index",on);SetResidentIndex(on);}
-                catch(Exception e){Error(indexTitle,e);}
-                Render(true);
-            });
-            keep.IsEnabled=loginError==null;V.At(indexRow,keep,1);panel.Children.Add(indexRow);
+            panel.Children.Add(IndexToggle());
             var card=V.Box(panel);card.Margin=V.M(0,8);return card;
         }
         internal static int RunMain(Application app,bool hidden){

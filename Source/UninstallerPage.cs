@@ -257,7 +257,13 @@ namespace Clicknwin {
                 if(ask.ShowDialog()!=true)return;
                 app.AutoClean=Marked(auto);
             }else if(!Sheet.Confirm(this,title,detail,proceed))return;
-            if(fallback){RemovalTraces.Capture(app);pendingRemoval=app;Render(true);try{Platform.Open("ms-settings:appsfeatures");}catch(Exception e){Error(RemovalTitle,e);}return;}
+            if(fallback){
+                RunAction(RemovalTitle+" · "+app.Name,async()=>{
+                    await Task.Run(()=>RemovalTraces.Capture(app));
+                    pendingRemoval=app;Platform.Open("ms-settings:appsfeatures");
+                    return new Outcome(L.S("Завершите удаление в Windows и вернитесь для проверки.","Finish in Windows, then return for a check.","在 Windows 中完成卸载后返回检查。"));
+                });return;
+            }
             RunRemoval(app,plan);
         }
         void RunRemoval(InstalledApp app,ProcessStartInfo plan){
@@ -296,28 +302,35 @@ namespace Clicknwin {
                 "\r\nHKCU\\"+UninstallCatalog.Branch+"\\"+app.Id);
             SetStatus(L.S("Проверяем реестр и папки приложения…","Checking registry and app folders…","正在检查注册表和应用文件夹…"),"Accent");
             if(app.Store)return Receipt(done,"",L.S("Пакет удалён через Windows","Package removed by Windows","已由 Windows 卸载软件包"));
-            string footprint=app.Footprint==null?"":await Task.Run(()=>app.Footprint.Report());
+            string registration=(app.Machine?"HKLM":"HKCU")+"\\"+UninstallCatalog.Branch+"\\"+app.Id+(app.X86?" (32-bit)":"");
+            string footprint=L.S("Запись удаления больше не найдена","Uninstall entry no longer present","卸载记录已不存在")+"\r\n"+registration+"\r\n\r\n";
+            if(app.Footprint!=null)footprint+=await Task.Run(()=>app.Footprint.Report());
+            if(!String.IsNullOrEmpty(app.Folder))footprint+=(Directory.Exists(app.Folder)?
+                L.S("Папка установки осталась","Installation folder remains","安装目录仍存在"):
+                L.S("Папка установки не найдена","Installation folder not found","未找到安装目录"))+"   "+app.Folder+"\r\n";
+            footprint+="\r\n"+L.S("Профили и кэш","Profiles and cache","配置文件与缓存")+"\r\n";
+            var fileResult=footprint+await Task.Run(()=>OrphanData.CacheChanges(app))+await RemainingData(this,app)+"\r\n";
             var traces=await Task.Run(()=>RemovalTraces.Scan(app));
             if(app.AutoClean){
                 pendingRemoval=app;
                 var verified=RemovalTraces.Automatic(app,traces);
-                string autoLog=footprint;
+                string autoLog=fileResult+L.S("Реестр и автозагрузка","Registry and startup","注册表与启动项")+"\r\n";
                 if(verified.Length>0){
                     string backup=await Task.Run(()=>RemovalTraces.Clean(app,verified));
                     if(verified.Any(v=>v.Startup!=null))startups=null;
-                    autoLog+=String.Join("\r\n",verified.Select(t=>t.ShortPath))+"\r\nREG · "+backup+"\r\n";
+                    autoLog+=String.Join("\r\n",verified.Select(t=>L.S("Удалён","Removed","已删除")+"   "+t.ShortPath))+"\r\nREG · "+backup+"\r\n";
                 }
-                var remaining=traces.Except(verified).ToList();
+                var remaining=verified.Length==0?traces:await Task.Run(()=>RemovalTraces.Scan(app));
                 pendingRemoval=remaining.Count==0?null:app;
                 app.AutoClean=false;
-                string status=verified.Length==0?"":L.S("Удалено записей · ","Entries removed · ","已清理 · ")+verified.Length;
+                string status=L.S("Удалено записей · ","Entries removed · ","已清理 · ")+verified.Length;
                 if(remaining.Count>0){
                     status+=(status==""?"":"   ·   ")+L.S("Оставлено записей · ","Entries kept · ","已保留 · ")+remaining.Count;
-                    autoLog+=String.Join("\r\n",remaining.Select(t=>t.ShortPath));
+                    autoLog+=String.Join("\r\n",remaining.Select(t=>L.S("Оставлен","Kept","已保留")+"   "+t.ShortPath));
                 }
+                if(traces.Count==0)autoLog+=L.S("Нет подтверждённых записей для очистки.","No verified entries to clean.","没有可确认清理的条目。");
                 return Receipt(done,status,autoLog);
             }
-            var fileResult=footprint+await RemainingData(this,app);
             string details=fileResult+await Task.Run(()=>RemovalReview.Inspect(app.Name,app.Vendor,traces));
             if(traces.Count==0)return Receipt(done,"",details);
             pendingRemoval=app;

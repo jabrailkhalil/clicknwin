@@ -92,8 +92,37 @@ namespace Clicknwin {
             var apply=w.ActionButton(L.T("Применить"),true,true);V.Name(apply,"folder-apply",L.T("Применить"));
             return w;
         }
-        void IconsPage(){
-            string installed=DisplayTone();
+        // Hashing imageres and resolving redirected personal folders can block
+        // for seconds. Only the still-current page may consume this snapshot.
+        sealed class FolderSnapshot {
+            internal readonly string Installed=DisplayTone();
+            internal readonly List<FolderTarget> Folders=new List<FolderTarget>();
+            internal readonly Dictionary<string,string> Tones=new Dictionary<string,string>();
+            internal FolderSnapshot(){
+                foreach(var folder in FolderIcons.PersonalFolders()){
+                    if(String.IsNullOrEmpty(folder.Path)||!Directory.Exists(folder.Path))continue;
+                    try{Tones[folder.Id]=FolderIcons.PersonalTone(folder);Folders.Add(folder);}
+                    catch(IOException){}catch(UnauthorizedAccessException){}
+                }
+            }
+        }
+        Task<FolderSnapshot> folderRead;
+        async void IconsPage(){
+            int revision=renderRevision;
+            var loading=V.Text(L.S("Читаем настройки значков…","Reading icon settings…","正在读取图标设置…"),13,"Muted");
+            body.Children.Add(loading);
+            try{
+                if(folderRead==null||folderRead.IsCompleted)folderRead=Task.Run(()=>new FolderSnapshot());
+                var snapshot=await folderRead;
+                if(revision!=renderRevision||page!="appearance"||appearanceFilter!="Значки"||!body.Children.Contains(loading))return;
+                body.Children.Remove(loading);
+                DrawIcons(snapshot);
+            }catch(Exception ex){
+                if(revision==renderRevision){loading.Text=ex.GetBaseException().Message;SetStatus(loading.Text,"Alert");}
+            }
+        }
+        void DrawIcons(FolderSnapshot snapshot){
+            string installed=snapshot.Installed;
             var headingTop=V.Grid(-1,0,0);headingTop.Margin=V.M(0,4);
             V.At(headingTop,V.Text(L.T("Цвет папок"),17,"Ink",true));
             Button appButton=null;
@@ -109,7 +138,7 @@ namespace Clicknwin {
             var cache=V.Btn(L.S("Обновить кэш","Refresh cache","刷新缓存"),()=>Operate(Item("refresh"),null));
             V.Name(cache,"refresh-icons",Item("refresh").Title);cache.ToolTip=Item("refresh").Detail;
             cache.Margin=new Thickness(8,0,0,0);V.At(headingTop,cache,2);body.Children.Add(headingTop);
-            var all=FolderIcons.PersonalFolders().Where(t=>!String.IsNullOrEmpty(t.Path)&&Directory.Exists(t.Path)).ToList();
+            var all=snapshot.Folders;
             var checks=new Dictionary<string,CheckBox>();
             var top=V.Grid(0,-1,0,0);Action update=null;
             bool batching=false;
@@ -131,7 +160,7 @@ namespace Clicknwin {
             var miniatures=new Dictionary<string,Image>();
             body.Children.Add(PaletteStrip("folder",selectedTone,v=>{selectedTone=v;foreach(var m in miniatures)m.Value.Source=FolderMarks.Paint(v,m.Key,64);foreach(var pair in samples)pair.Value.Source=IconPalette.ColorPreview(pair.Key,38,v);}));
             var single=V.Grid(-1,0);
-            var examples=new StackPanel{Orientation=Orientation.Horizontal};
+            var examples=new StackPanel{Orientation=Orientation.Horizontal,ClipToBounds=true};
             foreach(var symbol in new[]{"star","code","heart","work","school","photo"}){
                 string symbolId=symbol;
                 var icon=new Image{Width=32,Height=32,Margin=new Thickness(2,0,5,0),Source=FolderMarks.Paint(selectedTone,symbolId,64)};
@@ -140,10 +169,14 @@ namespace Clicknwin {
                 V.Name(tile,"quick-folder-"+symbolId,FolderMarks.Name(symbolId));tile.ToolTip=FolderMarks.Name(symbolId);
                 examples.Children.Add(tile);
             }
-            single.SizeChanged+=(s,e)=>{examples.Visibility=e.NewSize.Width<510?Visibility.Collapsed:Visibility.Visible;};
             V.At(single,examples);
             var gallery=V.Btn(L.S("Выбрать значок для папки…","Choose a folder icon…","选择文件夹图标…"),()=>SelectedFolder(null));
             V.Name(gallery,"folder-picker",gallery.Content.ToString());V.At(single,gallery,1);
+            examples.Measure(new Size(Double.PositiveInfinity,Double.PositiveInfinity));
+            gallery.Measure(new Size(Double.PositiveInfinity,Double.PositiveInfinity));
+            double minimum=examples.DesiredSize.Width+gallery.DesiredSize.Width+12;
+            examples.Visibility=Visibility.Collapsed;
+            single.SizeChanged+=(s,e)=>{examples.Visibility=e.NewSize.Width<minimum?Visibility.Collapsed:Visibility.Visible;};
             single.Margin=V.M(0,10);body.Children.Add(single);
             var heading=V.Grid(-1,0);heading.Margin=V.M(4,8);
             V.At(heading,V.Text(L.T("Где изменить значки"),15,"Ink",true));
@@ -152,8 +185,11 @@ namespace Clicknwin {
             }),1);body.Children.Add(heading);
             var shellOptions=V.Grid(-1,-1.35);shellOptions.Margin=V.M(0,14);
             V.Rows(shellOptions,0,0);
-            shellOptions.SizeChanged+=(s,e)=>{
-                bool narrow=e.NewSize.Width<765;
+            bool? stacked=null;
+            Action<double> layoutOptions=width=>{
+                bool narrow=width<765;
+                if(stacked==narrow)return;
+                stacked=narrow;
                 for(int n=0;n<shellOptions.Children.Count;n++){
                     var box=(Border)shellOptions.Children[n];Grid.SetColumn(box,narrow?0:n);Grid.SetRow(box,narrow?n:0);
                     Grid.SetColumnSpan(box,narrow?2:1);
@@ -181,6 +217,8 @@ namespace Clicknwin {
                 }
                 var wrap=V.Box(choice);wrap.Margin=new Thickness(index==0?0:4,0,index==0?4:0,0);V.At(shellOptions,wrap,index++);
             }
+            layoutOptions(body.ActualWidth);
+            shellOptions.SizeChanged+=(s,e)=>{if(e.WidthChanged)layoutOptions(e.NewSize.Width);};
             body.Children.Insert(body.Children.IndexOf(heading),shellOptions);
             var pile=new StackPanel();
             var restart=Choice(L.T("Перезапустить Проводник и сбросить кэш"),restartIcons);restart.Margin=new Thickness(45,0,10,12);
@@ -200,7 +238,7 @@ namespace Clicknwin {
                 (installed!=null?L.T("Сейчас · ")+IconPalette.Label(installed)+". ":"")+description);
             pile.Children.Add(restart);
             foreach(var t in all){
-                string current=FolderIcons.PersonalTone(t);
+                string current=snapshot.Tones[t.Id];
                 add(t.Id,t.Id,t.Name,current==null?L.T("Свой значок Windows"):L.T("Сейчас · ")+IconPalette.Label(current));
             }
             update=()=>{

@@ -31,13 +31,23 @@ namespace Clicknwin {
             }
             return null;
         }
+        // Reference the installed theme in place. Never package or overwrite it.
+        static Set LocalDark(){
+            string root=Path.Combine(Platform.Win,"Cursors","W11_dark_v2.2");
+            if(!Directory.Exists(root))return null;
+            var paths=Files.Select(f=>Path.Combine(root,f=="working.cur"?"working.ani":f=="busy.cur"?"busy.ani":f)).ToArray();
+            if(!paths.All(File.Exists))return null;
+            return new Set{Id="local-dark",Name="W11 Dark",Scheme="W11 Dark",Paths=paths};
+        }
         internal static List<Set> Additional(){
             var sets=new List<Set>();
             var standard=WindowsSet(32);
             if(standard!=null)sets.Add(standard);
+            sets.Add(new Set{Id=CursorArt.Id(CursorArt.Contour),Name="Contour"});
+            var local=LocalDark();if(local!=null)sets.Add(local);
             sets.Add(new Set{Id=CursorArt.Id(CursorArt.Arc),Name=CursorArt.Names[CursorArt.Arc]});
             for(int i=0;i<CursorArt.Names.Length;i++)
-                if(i!=CursorArt.Arc)sets.Add(new Set{Id=CursorArt.Id(i),Name=CursorArt.Names[i]});
+                if(i!=CursorArt.Arc&&i!=CursorArt.Contour)sets.Add(new Set{Id=CursorArt.Id(i),Name=CursorArt.Names[i]});
             return sets;
         }
         static void Validate(string path){

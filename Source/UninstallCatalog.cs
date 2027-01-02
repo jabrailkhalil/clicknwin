@@ -15,6 +15,7 @@ namespace Clicknwin {
         internal string Name,Vendor,Version,Id,Command,Folder,Icon,Date,Package,Family;
         internal System.Windows.Media.Imaging.BitmapSource Image;
         internal string Logo;
+        internal string[] CacheBefore;
         internal MsiFootprint Footprint;
         internal List<RemovalTraces.Binding> Bindings;
         internal List<RemovalTraces.ProductProfile> Profiles;

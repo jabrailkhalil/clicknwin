@@ -4,7 +4,7 @@ Use a fresh staging directory outside the source tree. Build the Windows x64 bin
 
 ```powershell
 $src = (Resolve-Path .\Source).Path
-$out = [IO.Directory]::CreateDirectory((Join-Path $PWD 'dist\0.23.1')).FullName
+$out = [IO.Directory]::CreateDirectory((Join-Path $PWD 'dist\0.23.2')).FullName
 .\Source\build.ps1 -Destination $out
 .\Source\Standalone\BuildSearch.ps1 -Destination $out
 $version = [Reflection.AssemblyName]::GetAssemblyName("$out\cliknwin.exe").Version.ToString(3)

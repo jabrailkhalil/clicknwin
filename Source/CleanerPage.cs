@@ -142,6 +142,22 @@ namespace Clicknwin {
             row.Margin=new Thickness(13,10,12,10);
             var border=V.Box(row,"Card",10);border.Margin=V.M(0,12);return border;
         }
+        internal static string CleanupSummary(IList<SweepResult> results,int selected,bool stopped){
+            var lines=new List<string>();
+            if(stopped)lines.Add(L.T("Остановлено. ").Trim());
+            int removed=results.Sum(x=>x.Removed);
+            if(removed>0)lines.Add(L.T("Удалено ")+removed+" · "+Platform.Size(results.Sum(x=>x.Bytes)));
+            var downloads=results.FirstOrDefault(x=>x.Downloads);
+            if(downloads!=null)lines.Add(L.S("Загрузки в корзине","Downloads moved to bin","移入回收站的下载文件")+" · "+downloads.Moved);
+            int locked=results.Sum(x=>x.Locked+x.Excluded);
+            if(locked>0)lines.Add(L.S("Заняты программами","Files in use","使用中的文件")+" · "+locked);
+            int skipped=results.Sum(x=>Math.Max(0,x.Left-x.Locked-x.Denied)+x.Denied+x.Unseen);
+            if(skipped>0)lines.Add(L.S("Пропущено файлов","Skipped files","已跳过文件")+" · "+skipped);
+            if(results.Any(x=>x.Fresh))lines.Add(L.S("Кэш создан заново","Cache recreated","缓存已重新生成"));
+            int failed=results.Count(x=>x.Reason!=null)+Math.Max(0,selected-results.Count);
+            if(failed>0)lines.Add(L.S("Не обработано категорий","Categories not processed","未处理的类别")+" · "+failed);
+            return lines.Count>0?String.Join("   •   ",lines):L.S("Нечего удалять","Nothing to delete","没有要删除的文件");
+        }
         void DrawClean(){
             Heading(L.T("Очистка"),null);
             bool discover=discoverCaches;
@@ -190,7 +206,7 @@ namespace Clicknwin {
             var stop=V.Btn(L.T("Остановить"),()=>{if(cleanup!=null){cleanup.Cancel();current.Text=L.T("Завершаем текущую операцию…");}});V.At(active,stop,2);
             var running=Bar(active);running.Visibility=Visibility.Collapsed;shelf.Children.Add(running);
             if(cleanResult!=null){
-                var summary=V.Text(cleanResult,13,"Ink",true);summary.Margin=V.M(0,10);body.Children.Add(summary);
+                var summary=V.Text(cleanResult,13,"Ink",true);summary.TextWrapping=TextWrapping.Wrap;summary.Margin=V.M(0,10);body.Children.Add(summary);
             }
             update=()=>{
                 var selected=controls.Where(x=>x.Value.IsEnabled&&Marked(x.Value)).Select(x=>x.Key).ToList();
@@ -201,7 +217,7 @@ namespace Clicknwin {
                 long bytes=controls.Where(x=>x.Value.IsEnabled&&!x.Key.Personal).Sum(x=>x.Key.Size);
                 total.Text=selected.Count==0?L.T("Доступно ")+Platform.Size(bytes):L.T("Выбрано ")+selected.Count;
                 compactTotal.Text=total.Text;
-                apply.Content=selected.Any(x=>x.Personal||x.Nvidia!=null)?L.T("Очистить")+"…":selected.Count==0?L.T("Очистить"):L.T("Очистить · ")+Platform.Size(selected.Sum(x=>x.Size));
+                apply.Content=selected.Count==1&&selected[0].Id=="downloads"?L.S("Выбрать файлы…","Select files…","选择文件…"):selected.Count==1&&selected[0].Id=="recycle"?L.S("Очистить корзину","Empty bin","清空回收站"):selected.Any(x=>x.Personal||x.Nvidia!=null)?L.T("Очистить")+"…":selected.Count==0?L.T("Очистить"):L.T("Очистить · ")+Platform.Size(selected.Sum(x=>x.Size));
             };
             if(scanning){
                 scanLabel=V.Text("",13,"Muted");UpdateScanLabel();
@@ -307,9 +323,7 @@ namespace Clicknwin {
                         if(cleaned.TryGetValue(c.Id,out result))result.Verify(c);
                     }
                     bool allDone=!cancel.IsCancellationRequested&&results.Count==selected.Length&&results.All(x=>x.Done);
-                    cleanResult=(cancel.IsCancellationRequested?L.T("Остановлено. "):"")+L.T("Очищено ")+results.Count(x=>x.Done)+L.T(" из ")+selected.Length+L.T(" · удалено файлов ")+results.Sum(x=>x.Removed)+" · "+Platform.Size(results.Sum(x=>x.Bytes));
-                    if(results.Any(x=>x.Fresh))cleanResult+=L.S(" · снова есть файлы"," · files available again"," · 再次检测到文件");
-                    if(results.Any(x=>x.Moved>0))cleanResult+=L.S(" · в корзину "," · moved to bin "," · 移至回收站 ")+results.Sum(x=>x.Moved);
+                    cleanResult=CleanupSummary(results,selected.Length,cancel.IsCancellationRequested);
                     Record(L.T("Очистка"),allDone?L.T("Готово"):L.T("Частично"),cleanResult+"\r\n"+String.Join("\r\n",results.Select(r=>r.Message)));
                     SetStatus(cleanResult,allDone?"Good":"Alert");
                 }catch(Exception ex){Error(L.T("Очистка"),ex);caches=null;}

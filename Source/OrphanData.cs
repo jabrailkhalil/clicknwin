@@ -34,11 +34,60 @@ namespace Clicknwin {
             }
             return true;
         }
+        internal static bool IsXynapse(string name){
+            return new[]{"Xynapse","Xynapse IDE","Xynapse IDE (User)","Xynapse IDE (System)"}.Contains(name,StringComparer.OrdinalIgnoreCase);
+        }
+        // Exact profile aliases for this editor. Do not infer profile ownership by
+        // substring or enumerate projects. A shared profile always needs review.
+        internal static string[] EditorProfiles(){
+            return new[]{Path.Combine(Roots[0],"Xynapse"),Path.Combine(Roots[1],"Xynapse"),
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),".xynapse")};
+        }
+        static readonly string[] Caches={"Cache","CachedData","Code Cache","GPUCache","DawnGraphiteCache","DawnWebGPUCache","GrShaderCache","ShaderCache","GPUPersistentCache"};
+        // A before/after record is evidence for reporting only. Never pass it
+        // to the recycler or to registry cleanup as permission to delete.
+        internal static string[] Observe(InstalledApp app){
+            var paths=new List<string>();
+            try{
+                string product=RemovalTraces.Product(app.Name);
+                if(String.IsNullOrWhiteSpace(product)||product.Length<4||product!=Path.GetFileName(product)||
+                    product.IndexOfAny(Path.GetInvalidFileNameChars())>=0)return paths.ToArray();
+                var profiles=IsXynapse(app.Name)?EditorProfiles():Roots.Take(2).Select(x=>Path.Combine(x,product)).ToArray();
+                foreach(string root in profiles){
+                    if(!Directory.Exists(root))continue;
+                    Platform.EnsureNormal(root);
+                    foreach(string cache in Caches){
+                        string path=Path.Combine(root,cache);
+                        if(Directory.Exists(path))paths.Add(path);
+                    }
+                }
+            }catch(IOException){}catch(UnauthorizedAccessException){}catch(ArgumentException){}
+            return paths.ToArray();
+        }
+        internal static string CacheChanges(InstalledApp app){
+            if(app.CacheBefore==null)return "";
+            var lines=new List<string>();
+            foreach(var path in app.CacheBefore){
+                try{File.GetAttributes(path);}
+                catch(DirectoryNotFoundException){lines.Add(path);}
+                catch(FileNotFoundException){lines.Add(path);}
+                catch(IOException){}catch(UnauthorizedAccessException){}
+            }
+            return lines.Count==0?"":L.S("После удаления исчезли папки кэша","Cache folders gone after uninstall","卸载后消失的缓存文件夹")+
+                "\r\n"+String.Join("\r\n",lines)+"\r\n";
+        }
+        internal static string ProfileDetail(string path){
+            try{
+                var found=Caches.Where(c=>Directory.Exists(Path.Combine(path,c))).ToArray();
+                return path+(found.Length==0?"":"\r\n    "+L.S("Кэш","Cache","缓存")+" · "+String.Join(", ",found));
+            }catch(Exception){return path;}
+        }
         internal static List<string> Candidates(InstalledApp app){
             var list=new List<string>();
             if(app.Store||app.History&&!RemovalReview.Recent().Any(e=>RemovalReview.Label(e)==app.Name))return list;
             string name=RemovalTraces.Product(app.Name);
-            bool known=name=="PowerToys"||name=="Insta360 Studio"||name=="Everything";
+            bool editor=IsXynapse(app.Name);
+            bool known=editor||name=="PowerToys"||name=="Insta360 Studio"||name=="Everything";
             if(!known&&(app.History||String.IsNullOrWhiteSpace(app.Folder)||!UninstallCatalog.ValidLocal(app.Folder)))return list;
             try{
                 var inventory=UninstallCatalog.Desktop(CancellationToken.None);
@@ -46,6 +95,14 @@ namespace Clicknwin {
                 if(new Windows.Management.Deployment.PackageManager().FindPackagesForUser("").Any(p=>p.Id.Name.Replace(" ","").IndexOf(name.Replace(" ",""),StringComparison.OrdinalIgnoreCase)>=0))return list;
                 if(known&&(Directory.Exists(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),name))||
                    Directory.Exists(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),name))))return list;
+                if(editor){
+                    if(Running("Xynapse",false)||inventory.Apps.Any(p=>IsXynapse(p.Name)))return list;
+                    foreach(var path in EditorProfiles()){
+                        if(!NormalFolder(path)||File.Exists(Path.Combine(path,"Xynapse.exe")))continue;
+                        list.Add(path);
+                    }
+                    return list;
+                }
                 if(!known){
                     // Generic orphan: an exact, previously registered install root in a standard program directory.
                     if(UninstallCatalog.Present(app)||name.Length<5||name.IndexOfAny(Path.GetInvalidFileNameChars())>=0||name.Contains("..")||String.IsNullOrEmpty(app.Vendor))return list;
@@ -56,6 +113,18 @@ namespace Clicknwin {
                         foreach(string root in Roots){
                             string profile=Path.Combine(root,app.Vendor,name);
                             if(NormalFolder(profile)&&!Directory.EnumerateFiles(profile,"*.exe",SearchOption.AllDirectories).Any())list.Add(profile);
+                        }
+                    }
+                    // An exact registered product folder plus recognisable app
+                    // cache and settings. No fuzzy matching, no other editions.
+                    if(name.Length>=6&&!new[]{"Windows","Microsoft","Programs","Packages","Common Files","Documents","Downloads","Desktop","Application Data","Google","Temp","Cache","Mozilla","Adobe","NVIDIA","Microsoft Shared"}.Contains(name,StringComparer.OrdinalIgnoreCase)){
+                        foreach(string root in Roots.Take(2)){
+                            string profile=Path.Combine(root,name);
+                            if(!Directory.Exists(profile)||list.Contains(profile)||
+                               !Caches.Any(c=>Directory.Exists(Path.Combine(profile,c)))||
+                               !(File.Exists(Path.Combine(profile,"Preferences"))||File.Exists(Path.Combine(profile,"settings.json")))||
+                               !NormalFolder(profile)||Directory.EnumerateFiles(profile,"*.exe",SearchOption.AllDirectories).Any())continue;
+                            if(!inventory.Apps.Any(p=>!String.IsNullOrEmpty(p.Folder)&&(p.Folder+"\\").StartsWith(profile+"\\",StringComparison.OrdinalIgnoreCase)))list.Add(profile);
                         }
                     }
                     string parent=Path.GetDirectoryName(app.Folder);
@@ -91,11 +160,12 @@ namespace Clicknwin {
             if(paths.Any(p=>!allowed.Contains(p))||paths.Distinct().Count()!=paths.Length)throw UninstallCatalog.Changed();
             var report=new List<string>();
             foreach(var path in paths){
+                string detail=ProfileDetail(path);
                 bool ok=false;
                 try{
                     if(Candidates(app).Contains(path)&&NormalFolder(path))ok=RecycleFile.Folder(owner,path);
                 }catch(Exception e){report.Add(e.GetBaseException().Message);}
-                report.Add((ok?L.S("В корзине","Recycled","已移到回收站"):L.S("Не перемещено","Not moved","未移动"))+"   "+path);
+                report.Add((ok?L.S("В корзине","Recycled","已移到回收站"):L.S("Не перемещено","Not moved","未移动"))+"   "+detail);
             }
             return String.Join("\r\n",report);
         }

@@ -73,11 +73,50 @@ namespace Clicknwin {
             if(cls.ToString()!="Shell_TrayWnd"&&cls.ToString()!="Shell_SecondaryTrayWnd"){wheelRemainder=0;return;}
             wheelRemainder+=mouse.Delta;
             int steps=Math.Min(Math.Abs(wheelRemainder)/120,5);
-            if(appVolume&&steps>0)TaskbarAudio.Queue(point.X,point.Y,wheelRemainder>0?steps:-steps);
+            if(appVolume&&steps>0)TaskbarAudio.Queue(h,point.X,point.Y,wheelRemainder>0?steps:-steps);
             else for(int i=0;i<steps;i++)PostMessage(h,0x319,h,new IntPtr((wheelRemainder>0?10:9)<<16));
             wheelRemainder%=120;
         }
+        Window volumeTip;
+        TextBlock volumeText;
+        readonly System.Windows.Threading.DispatcherTimer volumeTimer=new System.Windows.Threading.DispatcherTimer{Interval=TimeSpan.FromMilliseconds(1150)};
+        [DllImport("user32.dll")]static extern bool SetWindowPos(IntPtr hwnd,IntPtr after,int x,int y,int w,int h,uint flags);
+        void CloseVolumeTip(){
+            volumeTimer.Stop();
+            if(volumeTip==null)return;
+            volumeTip.Close();volumeTip=null;volumeText=null;
+        }
+        internal void VolumeFeedback(int x,int y,string level){
+            if(!wheel||!appVolume||Resident!=this)return;
+            if(volumeTip==null){
+                volumeText=V.Text("",13,"Ink",true);
+                volumeText.TextTrimming=TextTrimming.CharacterEllipsis;volumeText.TextWrapping=TextWrapping.NoWrap;
+                volumeText.MaxWidth=260;volumeText.Margin=new Thickness(14,9,14,9);
+                volumeTip=new Window{ShowActivated=false,ShowInTaskbar=false,Topmost=true,Focusable=false,
+                    WindowStyle=WindowStyle.None,ResizeMode=ResizeMode.NoResize,AllowsTransparency=true,
+                    Background=System.Windows.Media.Brushes.Transparent,IsHitTestVisible=false,Opacity=0,
+                    SizeToContent=SizeToContent.WidthAndHeight,Content=V.Box(volumeText,"Card",9)};
+                volumeTip.Show();
+            }
+            volumeText.Text=level??L.S("Звук приложения не найден","No matching audio session","未找到应用音频");
+            volumeTip.UpdateLayout();
+            var area=System.Windows.Forms.Screen.FromPoint(new System.Drawing.Point(x,y)).WorkingArea;
+            var hwnd=new WindowInteropHelper(volumeTip).Handle;
+            // Position using physical pixels. Recheck the actual DPI after the
+            // first move, in case the destination monitor uses another scale.
+            for(int i=0;i<2;i++){
+                var scale=PresentationSource.FromVisual(volumeTip).CompositionTarget.TransformToDevice;
+                int w=(int)Math.Ceiling(volumeTip.ActualWidth*scale.M11),h=(int)Math.Ceiling(volumeTip.ActualHeight*scale.M22);
+                int left=Math.Max(area.Left+6,Math.Min(x-w/2,area.Right-w-6));
+                int top=y<=area.Top?area.Top+10:area.Bottom-h-10;
+                SetWindowPos(hwnd,IntPtr.Zero,left,top,0,0,0x15);
+            }
+            volumeTip.Opacity=1;volumeTimer.Stop();volumeTimer.Start();
+        }
         void DesktopBindings(){
+            PrimeLauncher();
+            volumeTimer.Tick+=(s,e)=>CloseVolumeTip();
+            Closed+=(s,e)=>CloseVolumeTip();
             try{if(StartSearch.Enabled)StartSearchMode(true,false);}catch(Exception e){HostError(StartSearch.Title,e);SetStatus(e.Message);}
             try{BindSearch(SavedShortcut(),false);}catch(Exception e){HostError(Brand.DisplayName,e);SetStatus(e.Message);}
             try{if(ServiceLogin.Has("wheel"))EnableWheel(true,false);}catch(Exception e){HostError(Brand.DisplayName,e);}
@@ -123,9 +162,16 @@ namespace Clicknwin {
                 });
                 panel.Children.Add(apps);
             }
-            panel.Children.Add(V.Rule());
+            var audioPanel=V.Box(panel,"Card",10,14);audioPanel.Margin=V.M(0,9);body.Children.Add(audioPanel);
+            var head=V.Grid(-1,0);
+            V.At(head,V.Text(L.S("Настройки Search","Search settings","搜索设置"),16,"Ink",true));
+            var open=V.Btn(L.S("Открыть Search","Open Search","打开搜索"),OpenQuickSearch);
+            V.Name(open,"search-settings-open",open.Content.ToString());
+            V.At(head,open,1);head.Margin=V.M(6,8);body.Children.Add(head);
+            panel=new StackPanel();
             var keys=V.Grid(-1,0);keys.Margin=V.M(10,0);V.At(keys,V.Text(KeyHeading,14,"Ink",true));
             V.At(keys,SearchKeyButton(),1);panel.Children.Add(keys);
+            panel.Children.Add(V.Rule());panel.Children.Add(IndexToggle());
             panel.Children.Add(V.Rule());panel.Children.Add(StartSearchOption());
             var card=V.Box(panel,"Card",10,14);card.Margin=V.M(0,9);body.Children.Add(card);
         }

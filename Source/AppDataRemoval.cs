@@ -10,7 +10,7 @@ namespace Clicknwin {
     // restore state may still be in use after the MSI is removed.
     internal static class AppDataRemoval {
         static readonly string[] Settings={
-            "store-favorites.txt","wheel-mode.txt","reviewed-removals.txt","ignored-updates.txt","clean-selection.txt","language.txt","journal.tsv","my-setup.json","search-key.txt","keep-in-tray.txt",
+            "store-favorites.txt","wheel-mode.txt","reviewed-removals.txt","ignored-updates.txt","clean-selection.txt","language.txt","journal.tsv","my-setup.json","search-key.txt","search-position.txt","search-layout.txt","keep-in-tray.txt",
             "background-services.txt","taskbar-style.txt","music-source.txt","music-launch.txt","music-excluded.txt","start-search.txt",
             "music-layout.txt","page-tips.txt","update-day.txt","latest-release.txt","skip-release.txt",
             "update-check.txt","download-only-release.txt","previews.lock","theme.lock","winget-install.lock","explorer-icons.xml.lock"

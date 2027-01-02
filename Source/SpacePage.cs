@@ -16,6 +16,11 @@ namespace Clicknwin {
         FindView fileSearch;
         FindWindow quickWindow;
         FindLink.Session searchHost;
+        bool quickLauncher;
+        void PrimeLauncher(){
+            if(Resident!=this||Platform.Admin)return;
+            try{quickLauncher=ClaimSearch(false,false);}catch(Exception ex){HostError(Brand.SearchName,ex);}
+        }
         bool ClaimSearch(bool pin,bool notify){
             if(searchHost!=null)return true;
             var session=new FindLink.Session(Application.Current,pin,ShowSearch,notify);
@@ -26,7 +31,7 @@ namespace Clicknwin {
         }
         void ReleaseSearch(){
             CancelSearchTakeover();
-            if(searchHost!=null&&startSearch==null){searchHost.Dispose();searchHost=null;}
+            if(searchHost!=null&&startSearch==null&&!quickLauncher){searchHost.Dispose();searchHost=null;}
             if(fileSearch!=null){fileSearch.Stop();fileSearch=null;}
         }
         void EnsureFindView(){
@@ -41,7 +46,7 @@ namespace Clicknwin {
                     return;
                 }
                 // Outside resident mode the search process can outlive the main window.
-                if(!searchResident&&startSearch==null){
+                if(!searchResident&&startSearch==null&&!quickLauncher){
                     if(!FindLink.Session.Wake(pin))Platform.Open(FindLink.Target,pin?"--pin-search":"--find");
                     return;
                 }

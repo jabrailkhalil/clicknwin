@@ -11,7 +11,7 @@
 
 [**macOS 14+ · Нативные Click’n’Win, Search и Portable**](Source/macOS/README.md#русский) · [Сравнение с Windows](Source/macOS/PARITY.ru.md)
 
-**Windows 0.23.1** · В окне приложения теперь написано **cliknwin**. Значки рабочего стола, загрузок и других личных папок хранятся в профиле Windows и сохраняются при переносе Portable. Обновление доступно из Click’n’Win.
+**Windows 0.23.2** · После удаления программы можно проверить её профили, кэш и записи реестра. Search запоминает положение окна. Portable может оставаться в трее и проверять обновления.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/home-dark.png">

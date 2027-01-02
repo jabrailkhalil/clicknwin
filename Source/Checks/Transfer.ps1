@@ -180,6 +180,11 @@ try{
     if($audio.GetMethod('Adjust',$flags).Invoke($null,@([single]0.99,2)) -ne 1 -or
        $audio.GetMethod('Adjust',$flags).Invoke($null,@([single]0.01,-2)) -ne 0){throw 'volume bounds'}
     'PASS application matching and volume limits without changing system audio'
+    $probe=$audio.GetMethod('ApplyAt',$flags)
+    if($probe.Invoke($null,@([IntPtr]::Zero,5,5,0)) -ne 0){throw 'Invalid taskbar accepted'}
+    if(!$match.Invoke($null,@('Firefox','Appid: A0AE3D7A22234E36','firefox')) -or
+        $match.Invoke($null,@('Firefox','Appid: A0AE3D7A22234E36','Steam'))){throw 'Opaque Firefox button ID'}
+    'PASS opaque app ID and missing taskbar'
     $set=$a.GetType('Clicknwin.Choices')
     $store=$a.GetType('Clicknwin.Platform').GetField('UserStore',$flags)
     $original=$store.GetValue($null)

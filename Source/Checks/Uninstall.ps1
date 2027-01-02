@@ -13,6 +13,18 @@ if($product.Invoke($null,@('PowerToys (Preview) x64')) -cne 'PowerToys'){throw '
 if($product.Invoke($null,@('Orchid Notes (Preview) x64')) -cne 'Orchid Notes (Preview) x64'){throw 'Unknown edition stripped'}
 if($product.Invoke($null,@('Orchid Notes 2025')) -cne 'Orchid Notes 2025'){throw 'Edition stripped'}
 'PASS localized installer suffixes and edition guard'
+$folders=$asm.GetType('Clicknwin.OrphanData')
+$isEditor=$folders.GetMethod('IsXynapse',$flags)
+if(!$isEditor.Invoke($null,@('Xynapse IDE (User)')) -or $isEditor.Invoke($null,@('Xynapse Light')) -or $isEditor.Invoke($null,@('Xynapse IDE Pro'))){throw 'Profile alias is too broad'}
+$fixture=[Activator]::CreateInstance($asm.GetType('Clicknwin.InstalledApp'),$true)
+$dir=Join-Path ([IO.Path]::GetTempPath()) ('cache-evidence-'+[guid]::NewGuid().ToString('N'))
+try{
+    [void][IO.Directory]::CreateDirectory($dir)
+    $fixture.GetType().GetField('CacheBefore',$ins).SetValue($fixture,[string[]]@($dir,"$dir\missing"))
+    $changes=$folders.GetMethod('CacheChanges',$flags).Invoke($null,@($fixture))
+    if(!$changes.Contains("$dir\missing") -or $changes.Split([char]10).Count -ne 3){throw 'Inaccurate cache report'}
+}finally{if([IO.Directory]::Exists($dir)){[IO.Directory]::Delete($dir)}}
+'PASS Xynapse user profile, edition isolation and before/after cache report'
 $platform=$asm.GetType('Clicknwin.Platform')
 $root=$platform.GetField('UserStore',$flags);$saved=$root.GetValue($null)
 $name='CnwDemo'+[Guid]::NewGuid().ToString('N')

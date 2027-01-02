@@ -261,7 +261,7 @@ namespace Clicknwin {
                             bool empty=false;int missed=0;
                             var result=dataLog+await System.Threading.Tasks.Task.Run(()=>RemovalReview.InspectDetailed(name,null,matches,(v,m)=>{empty=v&&OrphanData.Candidates(app).Count==0;missed=m;}));
                             if(!dialog.IsVisible)return;
-                            if(empty){finish(e,result,missed);return;}
+                            if(empty){finish(e,result,missed);if(!String.IsNullOrWhiteSpace(dataLog))Sheet.Report(dialog,name,result);return;}
                             if(matches.Count==0){Sheet.Report(dialog,name,result);return;}
                             var check=new Sheet(dialog,name,L.S("Можно убрать пустой раздел. Сначала сохраним REG-копию. Файлы останутся на месте.",
                                 "Back up and remove the empty registry key. Files will stay in place.","可在备份后删除空注册表项，保留文件。"),true);
@@ -305,7 +305,7 @@ namespace Clicknwin {
         Outcome Receipt(string done,string status,string details){
             removalSummary=String.IsNullOrEmpty(status)?done:done+"   ·   "+status;
             removalDetails=String.IsNullOrWhiteSpace(details)?null:removalSummary+"\r\n\r\n"+details;
-            return new Outcome(removalDetails??removalSummary,removalSummary);
+            return new Outcome(removalDetails??removalSummary,removalSummary,removalDetails!=null);
         }
     }
 }

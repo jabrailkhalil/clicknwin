@@ -11,7 +11,7 @@
 
 [**macOS 14+ · Native Click’n’Win, Search and Portable · build instructions**](Source/macOS/README.md)
 
-**Windows 0.23.1** · The app now appears as **cliknwin**. Explorer icons for Desktop, Downloads and other personal folders stay in the Windows profile when you move the portable app. Existing Click’n’Win installations can use the built-in updater.
+**Windows 0.23.2** · Review leftover profiles, caches and registry entries after uninstalling an app. Search remembers its position. Portable can stay in the tray and check for updates.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/home-dark-en.png">

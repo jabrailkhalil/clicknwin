@@ -32,7 +32,7 @@ namespace Clicknwin {
     // vector paths, independent of installed themes, fonts and other software.
     internal static class CursorArt {
         internal static readonly string[] Names={
-            "Ink","Slice","Kite","Dart","Arc","Needle","Paper","Wing","Loop","Pulse","Chester","Doc"
+            "Ink","Slice","Kite","Dart","Arc","Needle","Paper","Wing","Loop","Pulse","Chester","Doc","Contour"
         };
         internal static string Id(int n){return "cn-"+Names[n].ToLowerInvariant();}
         internal static int Find(string id){
@@ -43,7 +43,7 @@ namespace Clicknwin {
         // Store every style size at each stock resolution. The visible shape,
         // not the bitmap extent, determines how large the pointer will look.
         static readonly int[] Extents={32,48,64,96,128};
-        internal const int Arc=4;
+        internal const int Arc=4,Contour=12;
         internal const int Regular=48;
         // A path is flattened at subpixel tolerance before rasterization.
         // Using GDI+ for the pixel buffer lets Apply work off the UI thread.
@@ -109,6 +109,11 @@ namespace Clicknwin {
                         Shape("M11 19 L11 12 Q11 10 13 11 L17 15 Q20 14 23 15 L27 11 Q29 10 29 12 L29 19 C32 26 26 29 20 29 C13 29 8 26 11 19 Z");
                         Dot(15.7f,21,1.35f);Dot(24.4f,21,1.35f);
                         White("M18 24 Q19 25.5 20 24 Q21 25.5 22 24",1.2f);break;
+                    case Contour:
+                        // Dark rounded pointer with a crisp white rim, anchored
+                        // at the same tip as the compact W11 dark pointer.
+                        Shape("M5 5 C5 2.1 7.1 1.9 9 3.6 L25.2 18.6 Q28 21.6 24.4 22.8 C17.4 23.9 14.2 25.1 9 29.2 Q5 32.3 5 27.8 Z");
+                        X=5.9f;Y=3.8f;break;
                     case 11: // Doc, antenna and rounded visor.
                         Shape("M3 3 L19 10 11 12 8 19 Z");
                         Line("M21 12 V16",1.8f);Dot(21,11,2.6f);Dot(21,11,1.5f,false);
@@ -172,6 +177,9 @@ namespace Clicknwin {
             int wide=size*samples;
             float fraction=step==32?.485f:step==48?.68f:.947f;
             float inset=16*(1-fraction);
+            bool crisp=style==Contour&&role==0;
+            if(crisp){fraction=step==32?.49f:step==48?.635f:.84f;inset=step==32?9.1f:step==48?7.4f:3.4f;}
+            float left=crisp?-.4f:inset;
             var raw=new byte[wide*wide*4];
             float scale=size/32f;
             Drawing drawing;
@@ -179,7 +187,7 @@ namespace Clicknwin {
                 using(var canvas=Graphics.FromImage(bitmap)){
                     canvas.SmoothingMode=SmoothingMode.AntiAlias;canvas.PixelOffsetMode=PixelOffsetMode.Half;
                     canvas.ScaleTransform(scale*samples,scale*samples);
-                    canvas.TranslateTransform(inset,inset);canvas.ScaleTransform(fraction,fraction);
+                    canvas.TranslateTransform(left,inset);canvas.ScaleTransform(fraction,fraction);
                     drawing=new Drawing(canvas,scale*fraction);drawing.Draw(style,role);
                 }
                 var bits=bitmap.LockBits(new Rectangle(0,0,wide,wide),ImageLockMode.ReadOnly,PixelFormat.Format32bppPArgb);
@@ -210,7 +218,7 @@ namespace Clicknwin {
                 w.Write(0);w.Write(pixels.Length);w.Write(0);w.Write(0);w.Write(0);w.Write(0);
                 w.Write(pixels);w.Flush();
                 return new Frame{Size=size,Dib=buffer.ToArray(),
-                    X=(ushort)Math.Floor((inset+drawing.X*fraction)*scale),
+                    X=(ushort)Math.Floor((left+drawing.X*fraction)*scale),
                     Y=(ushort)Math.Floor((inset+drawing.Y*fraction)*scale)};
             }
         }
